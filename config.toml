@@ -377,12 +377,12 @@ steps = 16
 
 # HiDream-O1-Image 8B Full (#125), fp8_scaled checkpoint (~8.1 GB, MIT licence, public repo): ~/imagegen/models/hidream-o1.sh.
 # A pixel-space transformer: no VAE file and no separate text encoder (one checkpoint), native ComfyUI nodes (PR #13817).
-# Full model settings from ComfyUI's template: ~40 steps (the repo says 50), cfg 5, dpmpp_2m_sde_gpu; `noise_scale` 8 is the
+# Full model settings: 50 steps (the repo's number; the template has 40, a 30/40/50/60 sweep at 2560x1440 picked 50), cfg 5, dpmpp_2m_sde_gpu; `noise_scale` 8 is the
 # base model's training noise (the Dev model uses 7.5). It is trained near 4 MP (2048x2048, 2560x1440...), so the
 # preset defaults to 2048x2048; the comparison also runs it at the shared 1344x768. The edit takes the source as image 1.
 # Not used: Dev-2604 (weak at editing), the Gemma prompt rewriter (changes the prompt), int8 files (black on gfx1201).
 [presets.hidream]
-description = "HiDream-O1-Image 8B Full (fp8, 40 steps, cfg 5): text-to-image, and gen edit IMAGE \"...\" -p hidream"
+description = "HiDream-O1-Image 8B Full (fp8, 50 steps, cfg 5): text-to-image, and gen edit IMAGE \"...\" -p hidream"
 model = "HiDream-O1 8B fp8"
 workflow = "hidream_o1_t2i.json"
 edit_workflow = "hidream_o1_edit.json"
@@ -393,7 +393,7 @@ checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
 noise_scale = 8.0
 width = 2048
 height = 2048
-steps = 40
+steps = 50
 cfg = 5.0
 
 # A 16:9 4K wallpaper that draws the character from a reference image (klein models, as above). The scene
