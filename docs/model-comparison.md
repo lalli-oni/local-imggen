@@ -14,6 +14,7 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 | `klein` | FLUX.2 klein 4B fp8 | 3.8 GB + 7.5 GB encoder | 4 (16 for fewer quirks) | Apache-2.0 | `models/flux2-klein.sh` |
 | `klein3` | FLUX 3 Image Klein 5.6B bf16 (no fp8 exists) | 11.1 GB + 8.9 GB encoder | 16, no CFG | FLUX Kommunity (free under $5M), gated on Hugging Face | `models/flux3-klein.sh` |
 | `qwen` | Qwen-Image 2.1 bf16 | 14 GB + 17 GB encoder | 25 | Qwen Research (non-commercial) | `models/qwen-image-2.1.sh` |
+| `hidream` | HiDream-O1-Image 8B Full, fp8_scaled (#125) | 8.1 GB, one file (no VAE, no encoder) | 40, cfg 5 | MIT, public repo | `models/hidream-o1.sh` |
 
 ## Test set (fixed: every model gets exactly this, and a new model later gets run on it too)
 Same prompts, seeds (1, 2) and size (1344x768) for every model, all in one session so timings compare.
@@ -147,6 +148,33 @@ klein3 and qwen both swapped into system RAM during the run, so their times incl
 ### Edit decision
 Not made yet. klein stays the default for `gen edit` (PR #49). The pick between klein and klein3 for edits, and whether
 qwen's fidelity is worth its time, waits for the table above and Þór's pick (see #108).
+
+## HiDream-O1-Image (#125)
+
+Added as a different family that does both jobs, to see whether it is **noticeably better at both generation and edit** than
+klein3 and qwen (Þór's bar for switching family). Sources checked 2026-11-28: ComfyUI docs, the HiDream repo, the Comfy-Org
+repack (nothing run on tulu yet).
+
+- 8B pixel-space transformer: no VAE and no separate text encoder, so one 8.07 GB `checkpoints` file (`hidream_o1_image_fp8_scaled.safetensors`).
+- MIT licence, public repo, native ComfyUI nodes (PR #13817), so no custom node and no pip install. The `drbaph` FP8 builds need a custom
+  node and `transformers==4.57.1`, so they are not used.
+- Full model only (50 steps in the repo, 40 in ComfyUI's template; the repo recommends Full for editing). Dev-2604 is skipped.
+- Trained near 4 MP (2048x2048, 2560x1440, ...), so the shared 1344x768 may undersell it: the native-size pass below is part of the test.
+- Not downloaded: the Gemma 4 prompt rewriter (changes the prompt), the bf16 file (16.4 GB, does not fit 16 GB VRAM), mxfp8.
+- Unknowns to measure: fp8 matmul on gfx1201 (a black image would mean falling back to bf16 with offload), RAM/VRAM at 2048x2048, time per image.
+
+### How to run it (same seeds as the final grids, so rows line up)
+```
+gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=40 --seed 2139207221 --seeds 4 --size 1344x768 --label hidream-cabin
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=40 --seed 2299944486 --seeds 4 --size 1344x768 --style synthwave --label hidream-arcade
+gen sweep "a busy harbour market at dawn, photorealistic documentary photograph, fishermen, crates of fish, gulls, a tilted rowing boat, many people" -p hidream --steps hidream=40 --seed 3336029649 --seeds 4 --size 1344x768 --label hidream-market
+gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=28,40,50 --seed 2139207221 --seeds 2 --size 1344x768 --label hidream-steps
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=40 --seed 2299944486 --seeds 2 --size 2560x1440 --style synthwave --label hidream-arcade-native
+gen bakeoff 'C:\Users\lalli\Pictures\lil-tulu.png' "<the six instructions above>" -p hidream --steps hidream=40 --seed 1 -n 2 --label hidream-edit
+```
+
+### Results
+Pending Þór's run.
 
 ## LoRA support and tooling
 A LoRA works for one model family only, so this can outweigh a small quality gap. Plan: a character LoRA used in

@@ -168,3 +168,53 @@ def test_gated_hint_only_when_every_script_is_gated(comfy):
     comfy.models["vae"] = []
     c = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}["model flux2-vae.safetensors"]
     assert "flux2-klein.sh" in c["fix"] and "huggingface/token" not in c["fix"]  # klein4B's script is public
+
+
+def test_hidream_text_to_image(comfy):
+    imagegen.generate("a lighthouse", "hidream", seed=4, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "CheckpointLoaderSimple")["ckpt_name"] == "hidream_o1_image_fp8_scaled.safetensors"
+    assert _node(wf, "ModelNoiseScale")["noise_scale"] == 8.0
+    sc = _node(wf, "SamplerCustom")
+    assert (sc["noise_seed"], sc["cfg"]) == (4, 5.0)
+    assert _node(wf, "BasicScheduler")["steps"] == 40
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")
+    assert (lat["width"], lat["height"]) == (1344, 768)
+    assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
+    assert not any(n["class_type"] in ("VAELoader", "CLIPLoader", "UNETLoader") for n in wf.values())  # one checkpoint
+
+
+def test_hidream_defaults_to_its_native_size_and_takes_steps(comfy):
+    imagegen.generate("a lighthouse", "hidream", seed=1, steps=28)
+    wf = comfy.workflows()[0]
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")
+    assert (lat["width"], lat["height"]) == (2048, 2048)
+    assert _node(wf, "BasicScheduler")["steps"] == 28
+
+
+def test_hidream_edit_passes_the_image_as_a_reference(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream", seed=2)
+    wf = comfy.workflows()[0]
+    ref = _node(wf, "HiDreamO1ReferenceImages")
+    scaled = wf[ref["images.image_1"][0]]
+    assert scaled["class_type"] == "ImageScaleToTotalPixels" and scaled["inputs"]["megapixels"] == 1.0
+    assert wf[scaled["inputs"]["image"][0]]["class_type"] == "LoadImage"
+    sc = _node(wf, "SamplerCustom")
+    assert sc["positive"][1] == 0 and sc["negative"][1] == 1  # the reference node returns both conditionings
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")  # the source's shape at about 1 MP, sides in multiples of 32
+    assert lat["width"] % 32 == 0 and lat["height"] % 32 == 0
+    assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
+
+
+def test_hidream_has_no_sdxl_img2img_graphs():
+    p = imagegen.list_presets()["hidream"]
+    assert imagegen.mode_workflow(p, "img2img_workflow") is None
+    assert imagegen.mode_workflow(p, "inpaint_workflow") is None
+    assert imagegen.mode_workflow(imagegen.list_presets()["draft"], "img2img_workflow")  # SDXL presets keep them
+
+
+def test_hidream_doctor_offers_the_public_download(comfy):
+    comfy.models["checkpoints"] = []
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    c = checks["model hidream_o1_image_fp8_scaled.safetensors"]
+    assert c["status"] == "warn" and "models/hidream-o1.sh" in c["fix"] and "huggingface/token" not in c["fix"]

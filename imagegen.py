@@ -89,9 +89,11 @@ def load_config() -> dict:
 
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
-              "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles"}
+              "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
+              "no_default_modes", "edit_multiple"}
 
-# Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen) get none.
+# Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
+# `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
 DEFAULT_MODE_WORKFLOWS = {"img2img_workflow": "sdxl_img2img.json", "inpaint_workflow": "sdxl_inpaint.json"}
 
 
@@ -99,7 +101,7 @@ def mode_workflow(p: dict, key: str) -> str | None:
     """The workflow file a preset uses for a mode key (workflow, img2img_workflow, ...), or None."""
     if key in p:
         return p[key]
-    if "workflow" in p and "unet" not in p:
+    if "workflow" in p and "unet" not in p and not p.get("no_default_modes"):
         return DEFAULT_MODE_WORKFLOWS.get(key)
     return None
 
@@ -925,6 +927,15 @@ def kontext_size(w: int, h: int) -> tuple[int, int]:
     return min(KONTEXT_SIZES, key=lambda s: abs(s[0] / s[1] - w / h))
 
 
+def size_fn_for(p: dict):
+    """The edit size picker for a preset: Kontext's buckets, rounded to `edit_multiple` when the model needs it
+    (HiDream-O1 works on 32 px patches; the buckets are multiples of 16)."""
+    m = int(p.get("edit_multiple") or 0)
+    if not m:
+        return kontext_size
+    return lambda w, h: tuple(max(m, round(v / m) * m) for v in kontext_size(w, h))
+
+
 def _on_canvas(im, canvas: tuple[int, int]):
     """im scaled to fit inside canvas (w, h), centred on a canvas of its corners' average colour."""
     from PIL import Image
@@ -1255,7 +1266,7 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
     if edit:
         workflow = p["edit_workflow"]
         canvas = tuple(int(v) for v in p["ref_canvas"]) if p.get("ref_canvas") else None
-        src_png, mask_png, src_size = prepare_source(src_path, size_fn=kontext_size, canvas=canvas)
+        src_png, mask_png, src_size = prepare_source(src_path, size_fn=size_fn_for(p), canvas=canvas)
     elif src_path is not None:
         if mask is not None:
             mask_path = to_linux_path(mask)
