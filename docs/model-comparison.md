@@ -134,8 +134,15 @@ prompt (a prop in a specific hand) is unreliable for all three, so it should not
 Þór's own notes (Þór): the earlier klein3 edit smoke test was 2 of 3 decent, with one stray tentacle growing from the head.
 
 ### Time and memory
-TODO: paste the table that `gen bakeoff` printed for run folder `2026-11-28/181951-bakeoff-edit-final` (time per image,
-peak VRAM and RAM, cold and warm). No timings or VRAM were recorded in this write-up yet.
+From run folder `2026-11-28/181951-bakeoff-edit-final` (6 prompts x 2 seeds per model, 944x1104 output, `run_info`):
+
+| Model @ steps | First image | Median per image | Total (12 images) | Peak VRAM GiB | Peak RAM GiB (comfy) | Peak swap GiB |
+|---|---|---|---|---|---|---|
+| klein @4 | 57 s | 10 s | 223 s | 10.7 | 16.1 (15.5) | 0 |
+| klein3 @16 | 118 s | 94 s | 1185 s | 11.7 | 22.2 (20.9) | 5.5 |
+| qwen @15 | 249 s | 205 s | 2531 s | 12.1 | 22.6 (20.8) | 8.7 |
+
+klein3 and qwen both swapped into system RAM during the run, so their times include swap pressure.
 
 ### Edit decision
 Not made yet. klein stays the default for `gen edit` (PR #49). The pick between klein and klein3 for edits, and whether
