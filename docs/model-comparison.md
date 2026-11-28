@@ -14,7 +14,7 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 | `klein` | FLUX.2 klein 4B fp8 | 3.8 GB + 7.5 GB encoder | 4 (16 for fewer quirks) | Apache-2.0 | `models/flux2-klein.sh` |
 | `klein3` | FLUX 3 Image Klein 5.6B bf16 (no fp8 exists) | 11.1 GB + 8.9 GB encoder | 16, no CFG | FLUX Kommunity (free under $5M), gated on Hugging Face | `models/flux3-klein.sh` |
 | `qwen` | Qwen-Image 2.1 bf16 | 14 GB + 17 GB encoder | 25 | Qwen Research (non-commercial) | `models/qwen-image-2.1.sh` |
-| `hidream` | HiDream-O1-Image 8B Full, fp8_scaled (#125) | 8.1 GB, one file (no VAE, no encoder) | 50, cfg 5 | MIT, public repo | `models/hidream-o1.sh` |
+| `hidream` | HiDream-O1-Image 8B Full, fp8_scaled (#125) | 8.1 GB, one file (no VAE, no encoder) | 60, cfg 5 | MIT, public repo | `models/hidream-o1.sh` |
 
 ## Test set (fixed: every model gets exactly this, and a new model later gets run on it too)
 Same prompts, seeds (1, 2) and size (1344x768) for every model, all in one session so timings compare.
@@ -165,12 +165,12 @@ repack (nothing run on tulu yet).
 
 ### How to run it (same seeds as the final grids, so rows line up)
 ```
-gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=50 --seed 2139207221 --seeds 4 --size 1344x768 --label hidream-cabin
-gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=50 --seed 2299944486 --seeds 4 --size 1344x768 --style synthwave --label hidream-arcade
-gen sweep "a busy harbour market at dawn, photorealistic documentary photograph, fishermen, crates of fish, gulls, a tilted rowing boat, many people" -p hidream --steps hidream=50 --seed 3336029649 --seeds 4 --size 1344x768 --label hidream-market
+gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=60 --seed 2139207221 --seeds 4 --size 1344x768 --label hidream-cabin
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=60 --seed 2299944486 --seeds 4 --size 1344x768 --style synthwave --label hidream-arcade
+gen sweep "a busy harbour market at dawn, photorealistic documentary photograph, fishermen, crates of fish, gulls, a tilted rowing boat, many people" -p hidream --steps hidream=60 --seed 3336029649 --seeds 4 --size 1344x768 --label hidream-market
 gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=30,40,50,60 --seed 2139207221 --seeds 2 --size 2560x1440 --label hidream-steps-native   # done, see Results
-gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=50 --seed 2299944486 --seeds 2 --size 2560x1440 --style synthwave --label hidream-arcade-native
-gen bakeoff 'C:\Users\lalli\Pictures\lil-tulu.png' "<the six instructions above>" -p hidream --steps hidream=50 --seed 1 -n 2 --label hidream-edit
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=60 --seed 2299944486 --seeds 2 --size 2560x1440 --style synthwave --label hidream-arcade-native
+gen bakeoff 'C:\Users\lalli\Pictures\lil-tulu.png' "<the six instructions above>" -p hidream --steps hidream=60 --seed 1 -n 2 --label hidream-edit
 ```
 
 ### Results
@@ -186,7 +186,7 @@ soft ("like an upscaled JPEG", Þór); 50 looked clearly better. Sweep 30/40/50/
 | 60 | 108 s | same layout as 50, +18 s for no visible change in the preview |
 
 About 1.8 s per step. The first image of a run was slower (cold load; 30 steps took 104 s total on seed 1). Previews are 768 px wide, so I could not judge sharpness from them: that rests on Þór's
-two lighthouse renders (40 soft, 50 good). **Chosen: 50 steps** (the repo's number; layout stops changing from 50 on). The preset default is now 50.
+two lighthouse renders (40 soft, 50 good). Layout stops changing from 50 on; 60 costs 18 s more. **Chosen: 60 steps** (Þór: "I like 60 a bit better"). The preset default is now 60.
 The sweep's full-size files are still to be compared for sharpness (Þór); the like-for-like grids and the edit pass are next.
 
 Pending Þór's run of the rest (cabin, arcade, market at 1344x768 and 2560x1440; edit).

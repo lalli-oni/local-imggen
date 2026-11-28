@@ -177,7 +177,7 @@ def test_hidream_text_to_image(comfy):
     assert _node(wf, "ModelNoiseScale")["noise_scale"] == 8.0
     sc = _node(wf, "SamplerCustom")
     assert (sc["noise_seed"], sc["cfg"]) == (4, 5.0)
-    assert _node(wf, "BasicScheduler")["steps"] == 50
+    assert _node(wf, "BasicScheduler")["steps"] == 60
     lat = _node(wf, "EmptyHiDreamO1LatentImage")
     assert (lat["width"], lat["height"]) == (1344, 768)
     assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
