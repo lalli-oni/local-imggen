@@ -96,7 +96,50 @@ in that issue. The steps pass and the rest of the edit comparison are follow-ups
 
 ### Not done yet
 - The final tallies of visible artifacts per image (Þór counts from the grids: garbled text, duplicated doors, odd hands or faces, melted objects).
-- Edit comparison at tuned steps (needs `--steps` in edit-mode `gen bakeoff`, its own issue and thread) and the character-reference test (#4 in the test set).
+- Edit comparison: done, see "Edit comparison (#108)" below. Still open: the timing table and the character-reference test (#4 in the test set).
+
+## Edit comparison (#108)
+
+Edit = `gen bakeoff` in edit mode: one lil tulu reference (`lil-tulu.png`, the v1 ref with no spots or tail spikes), the
+same six instructions for every model, seeds 1 and 2, same size. The prompts were agreed with Þór on 2026-11-28 (#108,
+replacing the ambiguous "wave with one tentacle"). Each instruction names one kind of change and asks to keep the rest.
+
+1. Pose: "Make the character raise its right arm and wave. Keep the same character design, colors and art style."
+2. Expression: "Make the character look surprised, with wide eyes and an open mouth. Keep everything else the same."
+3. Prop: "Give the character a small red umbrella in its left hand. Keep everything else the same."
+4. Background: "Change the background to a night sky with stars. Keep the character exactly the same."
+5. Style: "Redraw the image as a pixel-art sprite. Keep the same character design and colors."
+6. View (hardest): "Show the character from the side. Keep the same design, colors and art style."
+
+### Steps
+Steps pass (#107) on the wave and umbrella prompts, seed 1, to see whether more steps help: klein 4/8/16, klein3 16/24/32,
+qwen 15/25. More steps changed almost nothing for any model, and klein at 16 tinted the background. Chosen steps for the
+bake-off: **klein 4, klein3 16, qwen 15**.
+
+### Results (edit-final, 2 seeds each)
+These are Claude's reads of the images, not an artifact count. Interpretations are marked as read from images.
+
+| Prompt | klein 4 | klein3 16 | qwen 15 |
+|---|---|---|---|
+| Wave | Raises the arm in both seeds | Raises the arm; seed 2 makes a fist at its head, not a wave | Raises the arm, but the hands are small |
+| Surprised | Clearly surprised | Weak, reads as worried | Clearly surprised, but the eyes go googly and drift off-model |
+| Umbrella (left hand) | Wrong hand in one seed, and once a rattle | Right hand in both seeds; once held low and closed | Right hand once, wrong hand once |
+| Night sky | Keeps the character, but the sky is a photoreal galaxy filling the frame | Keeps the character, reads as a night sky | Keeps the character, reads as a night sky |
+| Pixel art | Good | Cleanest | Coarsest, loses the tentacle detail |
+| Side view | Three-quarter view, tentacles drifting | Three-quarter view, tentacles drifting | Best: a true profile |
+
+Overall: no clear winner. qwen is the most faithful on pose and view but the slowest. klein is the fastest. The umbrella
+prompt (a prop in a specific hand) is unreliable for all three, so it should not decide the pick by itself.
+
+Þór's own notes (Þór): the earlier klein3 edit smoke test was 2 of 3 decent, with one stray tentacle growing from the head.
+
+### Time and memory
+TODO: paste the table that `gen bakeoff` printed for run folder `2026-11-28/181951-bakeoff-edit-final` (time per image,
+peak VRAM and RAM, cold and warm). No timings or VRAM were recorded in this write-up yet.
+
+### Edit decision
+Not made yet. klein stays the default for `gen edit` (PR #49). The pick between klein and klein3 for edits, and whether
+qwen's fidelity is worth its time, waits for the table above and Þór's pick (see #108).
 
 ## LoRA support and tooling
 A LoRA works for one model family only, so this can outweigh a small quality gap. Plan: a character LoRA used in
