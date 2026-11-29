@@ -239,8 +239,8 @@ def test_generate_without_a_terminal_prints_only_the_header(comfy, capsys, monke
     err = capsys.readouterr().err
     assert "\x1b[" not in err
     assert "draft: sd_xl_base_1.0 · 1 pass, 25 steps · 1024x1024 · 1 image" in err
-    assert ("GET", "/system_stats") in comfy.requests  # wait_ready, plus the version numbers run.json keeps (debug)
-    assert comfy.requests.count(("GET", "/system_stats")) == 2  # no polling for progress bars off a terminal
+    assert ("GET", "/system_stats") in comfy.requests
+    assert comfy.requests.count(("GET", "/system_stats")) == 1  # no polling for progress bars off a terminal
 
 
 def test_no_block_without_the_websocket(comfy, capsys, monkeypatch):

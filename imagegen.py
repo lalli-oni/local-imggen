@@ -1501,7 +1501,9 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, "prompt": prompt, "base_seed": base_seed, "count": count,
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
-               "timing": run_timing, "debug": _debug_info(comfy, run_dir, jobs, params, workflow)}
+               "timing": run_timing}
+        if DEBUG_RUNS or os.environ.get("IMAGEGEN_DEBUG") == "1":
+            run["debug"] = _debug_info(comfy, run_dir, jobs, params, workflow)
         (run_dir / "run.json").write_text(json.dumps(run, indent=2))
         sheet = write_contact_sheet(run_dir, run)
         run["contact_sheet"] = str(sheet)
@@ -1799,8 +1801,15 @@ def _add_style_arg(parser, help: str = "a [styles.NAME] look from config.toml (r
     parser.add_argument("--style", action="append", dest="styles", metavar="NAME", help=help)
 
 
+DEBUG_RUNS = False  # `gen --debug ...` / IMAGEGEN_DEBUG=1: keep workflow.json + versions in each run
+
+
 def main(argv: list[str]) -> int:
     import argparse
+    global DEBUG_RUNS
+    if "--debug" in argv:
+        DEBUG_RUNS = True
+        argv = [a for a in argv if a != "--debug"]
     if argv and argv[0] == "presets":
         for name, p in list_presets().items():
             look = f" [style: {', '.join(p['styles'])}]" if p.get("styles") else ""

@@ -217,7 +217,22 @@ def test_hidream_tpl_edit_keeps_seam_smoothing(comfy, make_image):
     assert _node(wf, "BasicScheduler")["steps"] == 40
 
 
-def test_runs_keep_the_workflow_and_comfy_version_for_debugging(comfy):
+def test_runs_have_no_debug_info_by_default(comfy):
+    result = imagegen.generate("a lighthouse", "hidream", seed=3, width=1344, height=768)
+    run_dir = Path(result["run_dir"])
+    assert not (run_dir / "workflow.json").exists()
+    assert "debug" not in json.loads((run_dir / "run.json").read_text())
+
+
+def test_debug_flag_is_global_and_stripped(comfy, monkeypatch):
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", False)
+    imagegen.main(["--debug", "presets"])
+    assert imagegen.DEBUG_RUNS is True
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", False)
+
+
+def test_runs_keep_the_workflow_and_comfy_version_for_debugging(comfy, monkeypatch):
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", True)
     result = imagegen.generate("a lighthouse", "hidream", seed=3, width=1344, height=768)
     run_dir = Path(result["run_dir"])
     saved = json.loads((run_dir / "workflow.json").read_text())

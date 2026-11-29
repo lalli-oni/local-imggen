@@ -154,6 +154,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   turns the `executing` events into `<stage>_s` seconds (stages from the node class, `STAGES`). Without the
   socket it falls back to `/history` timestamps (queue_s and comfy_s only). `run.json` `timing.summary` is the
   one-line breakdown that `gen`, the MCP result and the contact sheet show.
+- Debug: `gen --debug ...` (any command; or `IMAGEGEN_DEBUG=1`) saves the submitted `workflow.json` in each run and a `debug` block in run.json (workflow file, scalar params, ComfyUI/PyTorch/Python versions). Off by default.
 - Logs: `journalctl -u comfyui -f`.
 
 ## Issue labels
