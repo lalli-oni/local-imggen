@@ -189,6 +189,10 @@ About 1.8 s per step. The first image of a run was slower (cold load; 30 steps t
 two lighthouse renders (40 soft, 50 good). Layout stops changing from 50 on; 60 costs 18 s more. **Chosen: 60 steps** (Þór: "I like 60 a bit better"). The preset default is now 60.
 The sweep's full-size files are still to be compared for sharpness (Þór); the like-for-like grids and the edit pass are next.
 
+**Edit (first try, 2026-11-29): failed.** All four images (waving and surprised, seeds 1-2, 60 steps, about 4 min each) were pure noise textures, and ComfyUI
+then timed out on the third prompt. Text-to-image on the same checkpoint is fine, so the edit graph is the suspect. First change: the edit graph no longer uses
+`HiDreamO1PatchSeamSmoothing` (an unproven guess: its shifted passes may not line up with the reference patches). Retest pending.
+
 Pending Þór's run of the rest (cabin, arcade, market at 1344x768 and 2560x1440; edit).
 
 ## LoRA support and tooling

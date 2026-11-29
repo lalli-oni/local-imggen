@@ -201,6 +201,10 @@ def test_hidream_edit_passes_the_image_as_a_reference(comfy, make_image):
     assert wf[scaled["inputs"]["image"][0]]["class_type"] == "LoadImage"
     sc = _node(wf, "SamplerCustom")
     assert sc["positive"][1] == 0 and sc["negative"][1] == 1  # the reference node returns both conditionings
+    # no seam smoothing in the edit graph: its shifted passes may not line up with the reference patches (pure
+    # noise on tulu 2026-11-29 with it); the text-to-image graph keeps it
+    assert not any(n["class_type"] == "HiDreamO1PatchSeamSmoothing" for n in wf.values())
+    assert wf[sc["model"][0]]["class_type"] == "ModelNoiseScale"
     lat = _node(wf, "EmptyHiDreamO1LatentImage")  # the source's shape at about 1 MP, sides in multiples of 32
     assert lat["width"] % 32 == 0 and lat["height"] % 32 == 0
     assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
