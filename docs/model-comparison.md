@@ -203,7 +203,7 @@ At about 3.7 MP, so about 4x the pixels of the 1344x768 grids. RAM stays 4 to 8 
 ("NOCADE", "8CCADE"); people and the cat are coherent; the market is dense and photographic (fishermen, boxes of fish, gulls) with no obvious melted hands.
 
 **Edit (2026-11-29).** The first tries gave pure noise: the edit latent was only about 1 MP, and HiDream is trained near 4 MP. With the edit size at about 4 MP
-(`edit_megapixels = 4.0`, 32 px steps) the edit works, with or without `HiDreamO1PatchSeamSmoothing` (ComfyUI's template graph was tested as `hidream_tpl`).
+(`edit_megapixels = 4.0`, 32 px steps) the edit works, with or without `HiDreamO1PatchSeamSmoothing` (ComfyUI's template graph was tested too).
 Run `2026-11-29/144354-bakeoff-edit-hidream`, six agreed prompts on the tulu ref, seeds 1-2, 60 steps, cfg 5, source 960x1088 -> 1920x2112 latent:
 about 400 to 470 s per image (86 min for 12), VRAM peak 14.9 of 15.8 GiB, RAM peak 13.2 GiB.
 
@@ -216,13 +216,37 @@ about 400 to 470 s per image (86 min for 12), VRAM peak 14.9 of 15.8 GiB, RAM pe
 | pixel-art sprite | clean pixel sprite, background kept | adds an unrequested forest background |
 | side view | true profile, on-model, wing and ear correct | same |
 
-Every image has a faint blocky mosaic in flat areas (background, the head, the belly), about 32 px squares: the patch grid showing. It is the "noise" Þór saw. It
-did not go away with 60 steps or without seam smoothing; not yet tried: fewer or more steps, other samplers, a different noise scale, or a ComfyUI update.
-Claude's read of 768 px previews, not an artifact count. Against the others (klein: seconds, qwen: 2-9 min and the most faithful): instruction following is on par
-(side view is as good as qwen's, the umbrella is as unreliable as everyone's), but the mosaic is a defect none of the three has, and it is slower than all.
-No noticeable edit win over klein3 or qwen, so by Þór's bar (both must be noticeably better) the edit side does not justify a family change as it stands.
+Every image has a faint blocky mosaic in flat areas (background, the head, the belly), about 32 px squares: the patch grid showing. Seam smoothing and more steps
+did not remove it; the sampler did. One prompt (wave, seed 1, same graph), about 7.2 min each:
 
-Pending Þór's run of the rest (cabin, arcade, market at 1344x768 and 2560x1440; edit).
+| Variant | Result |
+|---|---|
+| `dpmpp_2m_sde_gpu`, normal, noise scale 8 (the first run) | mosaic in flat areas |
+| `euler`, normal | clean, but the grey background turns blue-grey, shading flatter, invented tail stripes and arm scales |
+| `euler`, simple | like `euler`, the cleanest |
+| noise scale 4 | featureless grey field, no character |
+| noise scale 12 | character covered in speckle |
+
+So `hidream`'s edit now uses `euler` + `simple` (noise scale 8). Text-to-image still uses `dpmpp_2m_sde_gpu` and looked fine at native size.
+
+Same six prompts, seeds 1-2, 60 steps, `euler` + `simple` (run `edit-hidream-euler`; 408 to 433 s per image, 85 min for 12; VRAM peak 12.0 GiB, RAM peak 14.1 GiB):
+
+| Prompt | Result |
+|---|---|
+| wave | both wave; seed 2 adds a cave background and a hand on the hip; the grey background becomes blue-grey; scale stripes on the arm |
+| surprised | both clearly surprised; mouth tentacles shrink to stubs and ears appear (off-model) |
+| red umbrella, left hand | both in the character's left hand, as asked (seed 1 was the wrong hand with the SDE sampler), but both add a street or park background |
+| night sky | both good, a moon on seed 1; shading kept, a little flatter |
+| pixel-art sprite | seed 1 clean; seed 2 adds a sky and meadow background |
+| side view | both a true profile, on-model, with an ear added; the cleanest of the six |
+
+The mosaic is nearly gone (faint in the backgrounds only). The price is style drift (a flatter "sticker" look, an unrequested background in 5 of 12) and tentacles and ears
+that are not in the ref. Claude's read of 768 px previews, not an artifact count. Against the others (klein: seconds, qwen: 2 to 9 min and the most faithful):
+instruction following is on par, but it is the slowest of the four at 7 min and it invents more than qwen does. No noticeable edit win over klein3 or qwen, so by Þór's
+bar (generation and edit both noticeably better) it does not justify a family change.
+
+**Verdict (#125):** HiDream-O1 text-to-image is good at its native size but not clearly better than klein3 or qwen, and its edit is no better than theirs and
+the slowest (7 min per image). By Þór's bar it does not justify changing model family. It stays as a comparison preset.
 
 ## LoRA support and tooling
 A LoRA works for one model family only, so this can outweigh a small quality gap. Plan: a character LoRA used in

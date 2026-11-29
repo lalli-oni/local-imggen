@@ -210,11 +210,11 @@ def test_hidream_edit_passes_the_image_as_a_reference(comfy, make_image):
     assert 3.5e6 < lat["width"] * lat["height"] < 4.5e6
 
 
-def test_hidream_tpl_edit_keeps_seam_smoothing(comfy, make_image):
-    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream_tpl", seed=2)
+def test_hidream_edit_uses_the_euler_sampler(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream", seed=2)
     wf = comfy.workflows()[0]
-    assert any(n["class_type"] == "HiDreamO1PatchSeamSmoothing" for n in wf.values())
-    assert _node(wf, "BasicScheduler")["steps"] == 40
+    assert _node(wf, "KSamplerSelect")["sampler_name"] == "euler"  # the SDE sampler left a blocky mosaic (#125)
+    assert _node(wf, "BasicScheduler")["scheduler"] == "simple"
 
 
 def test_runs_have_no_debug_info_by_default(comfy):

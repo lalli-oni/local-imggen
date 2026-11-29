@@ -392,82 +392,11 @@ edit_megapixels = 4.0            # edit at the source's aspect, about 4 MP (trai
 download = "hidream-o1.sh"
 checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
 noise_scale = 8.0
-sampler = "dpmpp_2m_sde_gpu"
-scheduler = "normal"
+sampler = "euler"                # edit sampler: dpmpp_2m_sde_gpu left a blocky mosaic in flat areas (#125); steps 60
+scheduler = "simple"
 width = 2048
 height = 2048
 steps = 60
-cfg = 5.0
-
-# TEMPORARY (#125): edit variants to chase the blocky patch noise (sampler, scheduler, noise scale). Remove after the test.
-[presets.hidream_euler]
-description = "HiDream-O1 edit variant (temporary, #125): euler"
-model = "HiDream-O1 8B fp8 (euler)"
-edit_workflow = "hidream_o1_edit.json"
-download = "hidream-o1.sh"
-checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
-noise_scale = 8.0
-sampler = "euler"
-scheduler = "normal"
-edit_multiple = 32
-edit_megapixels = 4.0
-steps = 60
-cfg = 5.0
-
-[presets.hidream_ns4]
-description = "HiDream-O1 edit variant (temporary, #125): ns4"
-model = "HiDream-O1 8B fp8 (ns4)"
-edit_workflow = "hidream_o1_edit.json"
-download = "hidream-o1.sh"
-checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
-noise_scale = 4.0
-sampler = "dpmpp_2m_sde_gpu"
-scheduler = "normal"
-edit_multiple = 32
-edit_megapixels = 4.0
-steps = 60
-cfg = 5.0
-
-[presets.hidream_ns12]
-description = "HiDream-O1 edit variant (temporary, #125): ns12"
-model = "HiDream-O1 8B fp8 (ns12)"
-edit_workflow = "hidream_o1_edit.json"
-download = "hidream-o1.sh"
-checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
-noise_scale = 12.0
-sampler = "dpmpp_2m_sde_gpu"
-scheduler = "normal"
-edit_multiple = 32
-edit_megapixels = 4.0
-steps = 60
-cfg = 5.0
-
-[presets.hidream_euler_simple]
-description = "HiDream-O1 edit variant (temporary, #125): euler_simple"
-model = "HiDream-O1 8B fp8 (euler_simple)"
-edit_workflow = "hidream_o1_edit.json"
-download = "hidream-o1.sh"
-checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
-noise_scale = 8.0
-sampler = "euler"
-scheduler = "simple"
-edit_multiple = 32
-edit_megapixels = 4.0
-steps = 60
-cfg = 5.0
-
-# TEMPORARY (#125): ComfyUI's own template graph for the edit (seam smoothing on, no ImageScaleToTotalPixels, 40 steps),
-# to find why the `hidream` edit gave noise on tulu. Remove once the edit works.
-[presets.hidream_tpl]
-description = "HiDream-O1 edit, ComfyUI template graph (temporary, #125): gen edit IMAGE \"...\" -p hidream_tpl"
-model = "HiDream-O1 8B fp8 (template edit)"
-edit_workflow = "hidream_o1_edit_tpl.json"
-download = "hidream-o1.sh"
-checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
-noise_scale = 8.0
-edit_multiple = 32
-edit_megapixels = 4.0
-steps = 40
 cfg = 5.0
 
 # A 16:9 4K wallpaper that draws the character from a reference image (klein models, as above). The scene
