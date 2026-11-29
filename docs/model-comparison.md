@@ -202,9 +202,25 @@ At about 3.7 MP, so about 4x the pixels of the 1344x768 grids. RAM stays 4 to 8 
 (not an artifact count, full-size sharpness not checked): the arcade "GAME ON" neon sign is spelled right on both seeds I opened, but the secondary signs garble
 ("NOCADE", "8CCADE"); people and the cat are coherent; the market is dense and photographic (fishermen, boxes of fish, gulls) with no obvious melted hands.
 
-**Edit (first try, 2026-11-29): failed.** All four images (waving and surprised, seeds 1-2, 60 steps, about 4 min each) were pure noise textures, and ComfyUI
-then timed out on the third prompt. Text-to-image on the same checkpoint is fine, so the edit graph is the suspect. First change: the edit graph no longer uses
-`HiDreamO1PatchSeamSmoothing` (an unproven guess: its shifted passes may not line up with the reference patches). Retest pending.
+**Edit (2026-11-29).** The first tries gave pure noise: the edit latent was only about 1 MP, and HiDream is trained near 4 MP. With the edit size at about 4 MP
+(`edit_megapixels = 4.0`, 32 px steps) the edit works, with or without `HiDreamO1PatchSeamSmoothing` (ComfyUI's template graph was tested as `hidream_tpl`).
+Run `2026-11-29/144354-bakeoff-edit-hidream`, six agreed prompts on the tulu ref, seeds 1-2, 60 steps, cfg 5, source 960x1088 -> 1920x2112 latent:
+about 400 to 470 s per image (86 min for 12), VRAM peak 14.9 of 15.8 GiB, RAM peak 13.2 GiB.
+
+| Prompt | Seed 1 | Seed 2 |
+|---|---|---|
+| wave | raises the right arm and waves; design kept; a stray armband squiggle | same, with a stitched-seam artifact on the arm |
+| surprised | wide eyes, open mouth, fists up; mouth tentacles shrink to three stubs (off-model) | same |
+| red umbrella, left hand | held in the wrong hand (the character's right) | right hand, umbrella clear |
+| night sky | fine stars; character kept but tinted blue-green and flatter | same |
+| pixel-art sprite | clean pixel sprite, background kept | adds an unrequested forest background |
+| side view | true profile, on-model, wing and ear correct | same |
+
+Every image has a faint blocky mosaic in flat areas (background, the head, the belly), about 32 px squares: the patch grid showing. It is the "noise" Þór saw. It
+did not go away with 60 steps or without seam smoothing; not yet tried: fewer or more steps, other samplers, a different noise scale, or a ComfyUI update.
+Claude's read of 768 px previews, not an artifact count. Against the others (klein: seconds, qwen: 2-9 min and the most faithful): instruction following is on par
+(side view is as good as qwen's, the umbrella is as unreliable as everyone's), but the mosaic is a defect none of the three has, and it is slower than all.
+No noticeable edit win over klein3 or qwen, so by Þór's bar (both must be noticeably better) the edit side does not justify a family change as it stands.
 
 Pending Þór's run of the rest (cabin, arcade, market at 1344x768 and 2560x1440; edit).
 
