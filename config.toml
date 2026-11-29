@@ -375,6 +375,35 @@ width = 1024
 height = 1024
 steps = 16
 
+# Boogu-Image-0.1 (10B, Apache 2.0, fp8, ~20 GB with the shared Qwen3-VL-8B fp8 encoder qwen_lite already uses):
+# ~/imagegen/models/boogu-image.sh. Compared against klein3 and qwen for the one-model-family decision (#64).
+# Two presets, since Turbo (4 steps, no CFG) has no edit twin in fp8: Edit-Turbo exists only as bf16 (20.6 GB) and int8.
+# Not used: the Base model (25-50 steps), the int8-convrot/nvfp4 files (black images on gfx1201), the Turbo LoRA.
+[presets.boogu]
+description = "Boogu-Image-0.1 Turbo 10B (fp8, 4 steps): text-to-image; its ref test goes through boogu_edit"
+model = "Boogu-Image 0.1 Turbo"
+workflow = "boogu_turbo_t2i.json"
+ref_preset = "boogu_edit"
+download = "boogu-image.sh"
+unet = "boogu_image_turbo_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+width = 1024
+height = 1024
+steps = 4
+
+# Edit-only (instruction edit, one reference image, stable at about 1 MP): gen edit IMAGE "..." -p boogu_edit
+[presets.boogu_edit]
+description = "Boogu-Image-0.1 Edit 10B (fp8, 25 steps, cfg 3.5): gen edit IMAGE \"...\" -p boogu_edit"
+model = "Boogu-Image 0.1 Edit"
+edit_workflow = "boogu_edit.json"
+download = "boogu-image.sh"
+unet = "boogu_image_edit_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+steps = 25
+cfg = 3.5
+
 # A 16:9 4K wallpaper that draws the character from a reference image (klein models, as above). The scene
 # comes from the prompt; the ref only shows the character, so it stays on-model. gen daily uses it.
 # By hand: gen edit REF.png "lil tulu reading in a rainy window nook, only one character" -p wallpaper_ref

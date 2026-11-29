@@ -168,3 +168,37 @@ def test_gated_hint_only_when_every_script_is_gated(comfy):
     comfy.models["vae"] = []
     c = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}["model flux2-vae.safetensors"]
     assert "flux2-klein.sh" in c["fix"] and "huggingface/token" not in c["fix"]  # klein4B's script is public
+
+
+# ---- Boogu-Image-0.1 (compared against klein3 and qwen)
+
+def test_boogu_text_to_image(comfy):
+    imagegen.generate("a lighthouse", "boogu", seed=3, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UNETLoader")["unet_name"] == "boogu_image_turbo_fp8_scaled.safetensors"
+    clip = _node(wf, "CLIPLoader")
+    assert (clip["clip_name"], clip["type"]) == ("qwen3vl_8b_fp8_scaled.safetensors", "boogu")
+    ks = _node(wf, "KSampler")  # the ComfyUI template: 4 steps, cfg 1, lcm + sgm_uniform, zeroed negative
+    assert (ks["seed"], ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"]) == (3, 4, 1.0, "lcm", "sgm_uniform")
+    assert wf[ks["negative"][0]]["class_type"] == "ConditioningZeroOut"
+    assert (_node(wf, "EmptyLatentImage")["width"], _node(wf, "EmptyLatentImage")["height"]) == (1344, 768)
+    assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
+
+
+def test_boogu_edit_passes_one_image_and_samples_with_cfg(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="boogu_edit", seed=5, steps=12)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UNETLoader")["unet_name"] == "boogu_image_edit_fp8_scaled.safetensors"
+    enc = _node(wf, "TextEncodeBooguEdit")
+    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage" and enc["prompt"] == "make it wave"
+    sc = _node(wf, "SamplerCustom")
+    assert (sc["noise_seed"], sc["cfg"]) == (5, 3.5) and sc["negative"][1] == 1
+    assert _node(wf, "BasicScheduler")["steps"] == 12
+    assert _node(wf, "ModelSamplingAuraFlow")["shift"] == 3.16
+    lat = _node(wf, "EmptyLatentImage")  # the edit keeps the source's shape
+    assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
+
+
+def test_boogu_edit_preset_is_edit_only_and_turbo_points_its_ref_test_at_it():
+    presets = imagegen.list_presets()
+    assert "workflow" not in presets["boogu_edit"] and presets["boogu"]["ref_preset"] == "boogu_edit"
