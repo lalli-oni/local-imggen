@@ -1,6 +1,8 @@
 """FLUX.2 klein and Qwen-Image-2.1 presets (#40): workflow filling for text-to-image and edit,
 no img2img for unet presets, overrides a workflow can't use, doctor's opt-in handling."""
 import io
+import json
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -196,18 +198,34 @@ def test_hidream_edit_passes_the_image_as_a_reference(comfy, make_image):
     imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream", seed=2)
     wf = comfy.workflows()[0]
     ref = _node(wf, "HiDreamO1ReferenceImages")
-    scaled = wf[ref["images.image_1"][0]]
-    assert scaled["class_type"] == "ImageScaleToTotalPixels" and scaled["inputs"]["megapixels"] == 1.0
-    assert wf[scaled["inputs"]["image"][0]]["class_type"] == "LoadImage"
+    assert wf[ref["images.image_1"][0]]["class_type"] == "LoadImage"  # already at the edit size: no scale node
     sc = _node(wf, "SamplerCustom")
     assert sc["positive"][1] == 0 and sc["negative"][1] == 1  # the reference node returns both conditionings
-    # no seam smoothing in the edit graph: its shifted passes may not line up with the reference patches (pure
-    # noise on tulu 2026-11-29 with it); the text-to-image graph keeps it
+    # no seam smoothing in the edit graph: its shifted passes may not line up with the reference patches
     assert not any(n["class_type"] == "HiDreamO1PatchSeamSmoothing" for n in wf.values())
     assert wf[sc["model"][0]]["class_type"] == "ModelNoiseScale"
-    lat = _node(wf, "EmptyHiDreamO1LatentImage")  # the source's shape at about 1 MP, sides in multiples of 32
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")  # the source's shape at about 4 MP (its trained size), 32 px steps
     assert lat["width"] % 32 == 0 and lat["height"] % 32 == 0
     assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
+    assert 3.5e6 < lat["width"] * lat["height"] < 4.5e6
+
+
+def test_hidream_tpl_edit_keeps_seam_smoothing(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream_tpl", seed=2)
+    wf = comfy.workflows()[0]
+    assert any(n["class_type"] == "HiDreamO1PatchSeamSmoothing" for n in wf.values())
+    assert _node(wf, "BasicScheduler")["steps"] == 40
+
+
+def test_runs_keep_the_workflow_and_comfy_version_for_debugging(comfy):
+    result = imagegen.generate("a lighthouse", "hidream", seed=3, width=1344, height=768)
+    run_dir = Path(result["run_dir"])
+    saved = json.loads((run_dir / "workflow.json").read_text())
+    assert saved == comfy.workflows()[0]  # exactly what ComfyUI was given
+    debug = json.loads((run_dir / "run.json").read_text())["debug"]
+    assert debug["workflow_saved"] == "workflow.json" and debug["workflow_file"] == "hidream_o1_t2i.json"
+    assert debug["params"]["steps"] == 60 and debug["params"]["width"] == 1344
+    assert "prompt" not in debug["params"]  # the prompt is in run.json already
 
 
 def test_hidream_has_no_sdxl_img2img_graphs():

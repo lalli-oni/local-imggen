@@ -90,7 +90,7 @@ def load_config() -> dict:
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
-              "no_default_modes", "edit_multiple"}
+              "no_default_modes", "edit_multiple", "edit_megapixels"}
 
 # Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
 # `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
@@ -931,6 +931,13 @@ def size_fn_for(p: dict):
     """The edit size picker for a preset: Kontext's buckets, rounded to `edit_multiple` when the model needs it
     (HiDream-O1 works on 32 px patches; the buckets are multiples of 16)."""
     m = int(p.get("edit_multiple") or 0)
+    mp = float(p.get("edit_megapixels") or 0)
+    if mp:  # the source's own aspect ratio at about `mp` megapixels (HiDream-O1 is trained near 4 MP)
+        step = m or 16
+        def sized(w, h):
+            k = (mp * 1_000_000 / (w * h)) ** 0.5
+            return max(step, round(w * k / step) * step), max(step, round(h * k / step) * step)
+        return sized
     if not m:
         return kontext_size
     return lambda w, h: tuple(max(m, round(v / m) * m) for v in kontext_size(w, h))
@@ -1494,7 +1501,7 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, "prompt": prompt, "base_seed": base_seed, "count": count,
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
-               "timing": run_timing}
+               "timing": run_timing, "debug": _debug_info(comfy, run_dir, jobs, params, workflow)}
         (run_dir / "run.json").write_text(json.dumps(run, indent=2))
         sheet = write_contact_sheet(run_dir, run)
         run["contact_sheet"] = str(sheet)
@@ -1558,6 +1565,26 @@ def edit(path: str, instruction: str, count: int = 1, preset: str = EDIT_PRESET,
     return generate(instruction, preset, count, seed, steps=steps, guidance=guidance,
                     label=label or f"edit-{slug(stem, 20)}-{slug(instruction, 20)}",
                     source_image=path, edit=True, styles=styles, refs=refs)
+
+
+def _debug_info(comfy, run_dir: Path, jobs: list, params: dict, workflow_file: str) -> dict:
+    """What a failed run needs to be reproduced (#125): the exact workflow ComfyUI was given (first job, saved as
+    workflow.json: API format, so it loads in ComfyUI's "Load (API)"), the values filled into it, the workflow
+    file and ComfyUI's own version numbers. Never raises: debug info must not fail a finished run."""
+    info: dict = {"workflow_file": workflow_file,
+                  "params": {k: v for k, v in params.items() if isinstance(v, (str, int, float, bool)) and k != "prompt"}}
+    try:
+        if jobs:
+            (run_dir / "workflow.json").write_text(json.dumps(jobs[0][3], indent=2))
+            info["workflow_saved"] = "workflow.json"
+    except (OSError, TypeError, ValueError) as e:
+        info["workflow_error"] = str(e)
+    try:
+        sysinfo = comfy.system_stats().get("system", {})
+        info.update({k: sysinfo[k] for k in ("comfyui_version", "pytorch_version", "python_version") if k in sysinfo})
+    except Exception as e:  # noqa: BLE001 - a down /system_stats must not fail the run
+        info["system_stats_error"] = str(e)[:100]
+    return info
 
 
 SHEET_TEMPLATE = ROOT / "templates" / "contact_sheet.html"

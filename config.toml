@@ -388,6 +388,7 @@ workflow = "hidream_o1_t2i.json"
 edit_workflow = "hidream_o1_edit.json"
 no_default_modes = true          # no SDXL img2img/inpaint graphs for a checkpoint that is not SDXL
 edit_multiple = 32               # 32 px patches: the edit size is rounded to a multiple of 32
+edit_megapixels = 4.0            # edit at the source's aspect, about 4 MP (trained size; 1 MP gave noise on tulu, #125)
 download = "hidream-o1.sh"
 checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
 noise_scale = 8.0
@@ -406,6 +407,7 @@ download = "hidream-o1.sh"
 checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
 noise_scale = 8.0
 edit_multiple = 32
+edit_megapixels = 4.0
 steps = 40
 cfg = 5.0
 
