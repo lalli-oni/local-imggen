@@ -396,6 +396,19 @@ height = 2048
 steps = 60
 cfg = 5.0
 
+# TEMPORARY (#125): ComfyUI's own template graph for the edit (seam smoothing on, no ImageScaleToTotalPixels, 40 steps),
+# to find why the `hidream` edit gave noise on tulu. Remove once the edit works.
+[presets.hidream_tpl]
+description = "HiDream-O1 edit, ComfyUI template graph (temporary, #125): gen edit IMAGE \"...\" -p hidream_tpl"
+model = "HiDream-O1 8B fp8 (template edit)"
+edit_workflow = "hidream_o1_edit_tpl.json"
+download = "hidream-o1.sh"
+checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
+noise_scale = 8.0
+edit_multiple = 32
+steps = 40
+cfg = 5.0
+
 # A 16:9 4K wallpaper that draws the character from a reference image (klein models, as above). The scene
 # comes from the prompt; the ref only shows the character, so it stays on-model. gen daily uses it.
 # By hand: gen edit REF.png "lil tulu reading in a rainy window nook, only one character" -p wallpaper_ref
