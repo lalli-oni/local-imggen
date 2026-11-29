@@ -189,6 +189,19 @@ About 1.8 s per step. The first image of a run was slower (cold load; 30 steps t
 two lighthouse renders (40 soft, 50 good). Layout stops changing from 50 on; 60 costs 18 s more. **Chosen: 60 steps** (Þór: "I like 60 a bit better"). The preset default is now 60.
 The sweep's full-size files are still to be compared for sharpness (Þór); the like-for-like grids and the edit pass are next.
 
+**Text-to-image at native size (2560x1440, 60 steps, 4 seeds each, same seeds as the final grids).** Runs `2026-11-29/005908-sweep-hidream-cabin-native`
+(an earlier cabin run, `005656`, was stopped), `012255-sweep-hidream-arcade-native`, `022226-sweep-hidream-market-native`. Þór: "the 3 scenes look pretty good".
+
+| Prompt | First image (cold) | Warm per image | Peak VRAM GiB (of 15.8) | System RAM GiB (comfy RSS) | Swap |
+|---|---|---|---|---|---|
+| Cabin | 164 s | 117 to 124 s | 13.3 | 17.7 (16.8) | 0 |
+| Arcade | 165 s | 114 s | 11.8 | 13.5 (12.5) | 0 |
+| Market | 175 s | 112 to 114 s | 11.9 | 15.9 (14.5) | 0 |
+
+At about 3.7 MP, so about 4x the pixels of the 1344x768 grids. RAM stays 4 to 8 GiB under klein3 and qwen and nothing swapped. Claude's read of 768 px previews
+(not an artifact count, full-size sharpness not checked): the arcade "GAME ON" neon sign is spelled right on both seeds I opened, but the secondary signs garble
+("NOCADE", "8CCADE"); people and the cat are coherent; the market is dense and photographic (fishermen, boxes of fish, gulls) with no obvious melted hands.
+
 **Edit (first try, 2026-11-29): failed.** All four images (waving and surprised, seeds 1-2, 60 steps, about 4 min each) were pure noise textures, and ComfyUI
 then timed out on the third prompt. Text-to-image on the same checkpoint is fine, so the edit graph is the suspect. First change: the edit graph no longer uses
 `HiDreamO1PatchSeamSmoothing` (an unproven guess: its shifted passes may not line up with the reference patches). Retest pending.
