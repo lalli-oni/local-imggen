@@ -89,9 +89,11 @@ def load_config() -> dict:
 
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
-              "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles"}
+              "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
+              "no_default_modes", "edit_multiple", "edit_megapixels"}
 
-# Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen) get none.
+# Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
+# `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
 DEFAULT_MODE_WORKFLOWS = {"img2img_workflow": "sdxl_img2img.json", "inpaint_workflow": "sdxl_inpaint.json"}
 
 
@@ -99,7 +101,7 @@ def mode_workflow(p: dict, key: str) -> str | None:
     """The workflow file a preset uses for a mode key (workflow, img2img_workflow, ...), or None."""
     if key in p:
         return p[key]
-    if "workflow" in p and "unet" not in p:
+    if "workflow" in p and "unet" not in p and not p.get("no_default_modes"):
         return DEFAULT_MODE_WORKFLOWS.get(key)
     return None
 
@@ -925,6 +927,22 @@ def kontext_size(w: int, h: int) -> tuple[int, int]:
     return min(KONTEXT_SIZES, key=lambda s: abs(s[0] / s[1] - w / h))
 
 
+def size_fn_for(p: dict):
+    """The edit size picker for a preset: Kontext's buckets, rounded to `edit_multiple` when the model needs it
+    (HiDream-O1 works on 32 px patches; the buckets are multiples of 16)."""
+    m = int(p.get("edit_multiple") or 0)
+    mp = float(p.get("edit_megapixels") or 0)
+    if mp:  # the source's own aspect ratio at about `mp` megapixels (HiDream-O1 is trained near 4 MP)
+        step = m or 16
+        def sized(w, h):
+            k = (mp * 1_000_000 / (w * h)) ** 0.5
+            return max(step, round(w * k / step) * step), max(step, round(h * k / step) * step)
+        return sized
+    if not m:
+        return kontext_size
+    return lambda w, h: tuple(max(m, round(v / m) * m) for v in kontext_size(w, h))
+
+
 def _on_canvas(im, canvas: tuple[int, int]):
     """im scaled to fit inside canvas (w, h), centred on a canvas of its corners' average colour."""
     from PIL import Image
@@ -1255,7 +1273,7 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
     if edit:
         workflow = p["edit_workflow"]
         canvas = tuple(int(v) for v in p["ref_canvas"]) if p.get("ref_canvas") else None
-        src_png, mask_png, src_size = prepare_source(src_path, size_fn=kontext_size, canvas=canvas)
+        src_png, mask_png, src_size = prepare_source(src_path, size_fn=size_fn_for(p), canvas=canvas)
     elif src_path is not None:
         if mask is not None:
             mask_path = to_linux_path(mask)
@@ -1484,6 +1502,8 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
         run = {"preset": preset, "styles": styles, "prompt": prompt, "base_seed": base_seed, "count": count,
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
                "timing": run_timing}
+        if DEBUG_RUNS or os.environ.get("IMAGEGEN_DEBUG") == "1":
+            run["debug"] = _debug_info(comfy, run_dir, jobs, params, workflow)
         (run_dir / "run.json").write_text(json.dumps(run, indent=2))
         sheet = write_contact_sheet(run_dir, run)
         run["contact_sheet"] = str(sheet)
@@ -1547,6 +1567,26 @@ def edit(path: str, instruction: str, count: int = 1, preset: str = EDIT_PRESET,
     return generate(instruction, preset, count, seed, steps=steps, guidance=guidance,
                     label=label or f"edit-{slug(stem, 20)}-{slug(instruction, 20)}",
                     source_image=path, edit=True, styles=styles, refs=refs)
+
+
+def _debug_info(comfy, run_dir: Path, jobs: list, params: dict, workflow_file: str) -> dict:
+    """What a failed run needs to be reproduced (#125): the exact workflow ComfyUI was given (first job, saved as
+    workflow.json: API format, so it loads in ComfyUI's "Load (API)"), the values filled into it, the workflow
+    file and ComfyUI's own version numbers. Never raises: debug info must not fail a finished run."""
+    info: dict = {"workflow_file": workflow_file,
+                  "params": {k: v for k, v in params.items() if isinstance(v, (str, int, float, bool)) and k != "prompt"}}
+    try:
+        if jobs:
+            (run_dir / "workflow.json").write_text(json.dumps(jobs[0][3], indent=2))
+            info["workflow_saved"] = "workflow.json"
+    except (OSError, TypeError, ValueError) as e:
+        info["workflow_error"] = str(e)
+    try:
+        sysinfo = comfy.system_stats().get("system", {})
+        info.update({k: sysinfo[k] for k in ("comfyui_version", "pytorch_version", "python_version") if k in sysinfo})
+    except Exception as e:  # noqa: BLE001 - a down /system_stats must not fail the run
+        info["system_stats_error"] = str(e)[:100]
+    return info
 
 
 SHEET_TEMPLATE = ROOT / "templates" / "contact_sheet.html"
@@ -1761,8 +1801,15 @@ def _add_style_arg(parser, help: str = "a [styles.NAME] look from config.toml (r
     parser.add_argument("--style", action="append", dest="styles", metavar="NAME", help=help)
 
 
+DEBUG_RUNS = False  # `gen --debug ...` / IMAGEGEN_DEBUG=1: keep workflow.json + versions in each run
+
+
 def main(argv: list[str]) -> int:
     import argparse
+    global DEBUG_RUNS
+    if "--debug" in argv:
+        DEBUG_RUNS = True
+        argv = [a for a in argv if a != "--debug"]
     if argv and argv[0] == "presets":
         for name, p in list_presets().items():
             look = f" [style: {', '.join(p['styles'])}]" if p.get("styles") else ""

@@ -1,6 +1,8 @@
 """FLUX.2 klein and Qwen-Image-2.1 presets (#40): workflow filling for text-to-image and edit,
 no img2img for unet presets, overrides a workflow can't use, doctor's opt-in handling."""
 import io
+import json
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -168,3 +170,88 @@ def test_gated_hint_only_when_every_script_is_gated(comfy):
     comfy.models["vae"] = []
     c = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}["model flux2-vae.safetensors"]
     assert "flux2-klein.sh" in c["fix"] and "huggingface/token" not in c["fix"]  # klein4B's script is public
+
+
+def test_hidream_text_to_image(comfy):
+    imagegen.generate("a lighthouse", "hidream", seed=4, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "CheckpointLoaderSimple")["ckpt_name"] == "hidream_o1_image_fp8_scaled.safetensors"
+    assert _node(wf, "ModelNoiseScale")["noise_scale"] == 8.0
+    sc = _node(wf, "SamplerCustom")
+    assert (sc["noise_seed"], sc["cfg"]) == (4, 5.0)
+    assert _node(wf, "BasicScheduler")["steps"] == 60
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")
+    assert (lat["width"], lat["height"]) == (1344, 768)
+    assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
+    assert not any(n["class_type"] in ("VAELoader", "CLIPLoader", "UNETLoader") for n in wf.values())  # one checkpoint
+
+
+def test_hidream_defaults_to_its_native_size_and_takes_steps(comfy):
+    imagegen.generate("a lighthouse", "hidream", seed=1, steps=28)
+    wf = comfy.workflows()[0]
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")
+    assert (lat["width"], lat["height"]) == (2048, 2048)
+    assert _node(wf, "BasicScheduler")["steps"] == 28
+
+
+def test_hidream_edit_passes_the_image_as_a_reference(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream", seed=2)
+    wf = comfy.workflows()[0]
+    ref = _node(wf, "HiDreamO1ReferenceImages")
+    assert wf[ref["images.image_1"][0]]["class_type"] == "LoadImage"  # already at the edit size: no scale node
+    sc = _node(wf, "SamplerCustom")
+    assert sc["positive"][1] == 0 and sc["negative"][1] == 1  # the reference node returns both conditionings
+    # no seam smoothing in the edit graph: its shifted passes may not line up with the reference patches
+    assert not any(n["class_type"] == "HiDreamO1PatchSeamSmoothing" for n in wf.values())
+    assert wf[sc["model"][0]]["class_type"] == "ModelNoiseScale"
+    lat = _node(wf, "EmptyHiDreamO1LatentImage")  # the source's shape at about 4 MP (its trained size), 32 px steps
+    assert lat["width"] % 32 == 0 and lat["height"] % 32 == 0
+    assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
+    assert 3.5e6 < lat["width"] * lat["height"] < 4.5e6
+
+
+def test_hidream_edit_uses_the_euler_sampler(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="hidream", seed=2)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "KSamplerSelect")["sampler_name"] == "euler"  # the SDE sampler left a blocky mosaic (#125)
+    assert _node(wf, "BasicScheduler")["scheduler"] == "simple"
+
+
+def test_runs_have_no_debug_info_by_default(comfy):
+    result = imagegen.generate("a lighthouse", "hidream", seed=3, width=1344, height=768)
+    run_dir = Path(result["run_dir"])
+    assert not (run_dir / "workflow.json").exists()
+    assert "debug" not in json.loads((run_dir / "run.json").read_text())
+
+
+def test_debug_flag_is_global_and_stripped(comfy, monkeypatch):
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", False)
+    imagegen.main(["--debug", "presets"])
+    assert imagegen.DEBUG_RUNS is True
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", False)
+
+
+def test_runs_keep_the_workflow_and_comfy_version_for_debugging(comfy, monkeypatch):
+    monkeypatch.setattr(imagegen, "DEBUG_RUNS", True)
+    result = imagegen.generate("a lighthouse", "hidream", seed=3, width=1344, height=768)
+    run_dir = Path(result["run_dir"])
+    saved = json.loads((run_dir / "workflow.json").read_text())
+    assert saved == comfy.workflows()[0]  # exactly what ComfyUI was given
+    debug = json.loads((run_dir / "run.json").read_text())["debug"]
+    assert debug["workflow_saved"] == "workflow.json" and debug["workflow_file"] == "hidream_o1_t2i.json"
+    assert debug["params"]["steps"] == 60 and debug["params"]["width"] == 1344
+    assert "prompt" not in debug["params"]  # the prompt is in run.json already
+
+
+def test_hidream_has_no_sdxl_img2img_graphs():
+    p = imagegen.list_presets()["hidream"]
+    assert imagegen.mode_workflow(p, "img2img_workflow") is None
+    assert imagegen.mode_workflow(p, "inpaint_workflow") is None
+    assert imagegen.mode_workflow(imagegen.list_presets()["draft"], "img2img_workflow")  # SDXL presets keep them
+
+
+def test_hidream_doctor_offers_the_public_download(comfy):
+    comfy.models["checkpoints"] = []
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    c = checks["model hidream_o1_image_fp8_scaled.safetensors"]
+    assert c["status"] == "warn" and "models/hidream-o1.sh" in c["fix"] and "huggingface/token" not in c["fix"]

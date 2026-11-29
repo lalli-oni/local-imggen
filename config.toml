@@ -375,6 +375,30 @@ width = 1024
 height = 1024
 steps = 16
 
+# HiDream-O1-Image 8B Full (#125), fp8_scaled checkpoint (~8.1 GB, MIT licence, public repo): ~/imagegen/models/hidream-o1.sh.
+# A pixel-space transformer: no VAE file and no separate text encoder (one checkpoint), native ComfyUI nodes (PR #13817).
+# Full model settings: 60 steps (the repo says 50, the template 40; Þór preferred 60 in a 30/40/50/60 sweep at 2560x1440), cfg 5, dpmpp_2m_sde_gpu; `noise_scale` 8 is the
+# base model's training noise (the Dev model uses 7.5). It is trained near 4 MP (2048x2048, 2560x1440...), so the
+# preset defaults to 2048x2048; the comparison also runs it at the shared 1344x768. The edit takes the source as image 1.
+# Not used: Dev-2604 (weak at editing), the Gemma prompt rewriter (changes the prompt), int8 files (black on gfx1201).
+[presets.hidream]
+description = "HiDream-O1-Image 8B Full (fp8, 60 steps, cfg 5): text-to-image, and gen edit IMAGE \"...\" -p hidream"
+model = "HiDream-O1 8B fp8"
+workflow = "hidream_o1_t2i.json"
+edit_workflow = "hidream_o1_edit.json"
+no_default_modes = true          # no SDXL img2img/inpaint graphs for a checkpoint that is not SDXL
+edit_multiple = 32               # 32 px patches: the edit size is rounded to a multiple of 32
+edit_megapixels = 4.0            # edit at the source's aspect, about 4 MP (trained size; 1 MP gave noise on tulu, #125)
+download = "hidream-o1.sh"
+checkpoint = "hidream_o1_image_fp8_scaled.safetensors"
+noise_scale = 8.0
+sampler = "euler"                # edit sampler: dpmpp_2m_sde_gpu left a blocky mosaic in flat areas (#125); steps 60
+scheduler = "simple"
+width = 2048
+height = 2048
+steps = 60
+cfg = 5.0
+
 # A 16:9 4K wallpaper that draws the character from a reference image (klein models, as above). The scene
 # comes from the prompt; the ref only shows the character, so it stays on-model. gen daily uses it.
 # By hand: gen edit REF.png "lil tulu reading in a rainy window nook, only one character" -p wallpaper_ref
