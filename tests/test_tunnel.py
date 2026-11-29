@@ -10,11 +10,18 @@ import time
 
 import pytest
 
+import appserve
 import imagegen
 import mcp_server
 import tunnel
 
 TOKEN = "test-token-0123456789-0123456789-0123456789"
+
+
+def test_default_port_is_not_the_viewer_app_port():
+    # gen tunnel and gen app serve both used 8191, so starting one blocked the other (#118)
+    assert tunnel.DEFAULT_PORT == 8192
+    assert tunnel.DEFAULT_PORT != appserve.DEFAULT_PORT
 
 
 def free_port() -> int:
