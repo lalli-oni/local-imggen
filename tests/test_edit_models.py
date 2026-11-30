@@ -181,6 +181,8 @@ def test_boogu_text_to_image(comfy):
     ks = _node(wf, "KSampler")  # the ComfyUI template: 4 steps, cfg 1, lcm + sgm_uniform, zeroed negative
     assert (ks["seed"], ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"]) == (3, 4, 1.0, "lcm", "sgm_uniform")
     assert wf[ks["negative"][0]]["class_type"] == "ConditioningZeroOut"
+    # fp8 weights compute in fp16 by default on this GPU, and Boogu gave NaN (black) images there: force bf16
+    assert wf[ks["model"][0]]["class_type"] == "ModelComputeDtype" and wf[ks["model"][0]]["inputs"]["dtype"] == "bf16"
     assert (_node(wf, "EmptyLatentImage")["width"], _node(wf, "EmptyLatentImage")["height"]) == (1344, 768)
     assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
 
@@ -195,6 +197,7 @@ def test_boogu_edit_passes_one_image_and_samples_with_cfg(comfy, make_image):
     assert (sc["noise_seed"], sc["cfg"]) == (5, 3.5) and sc["negative"][1] == 1
     assert _node(wf, "BasicScheduler")["steps"] == 12
     assert _node(wf, "ModelSamplingAuraFlow")["shift"] == 3.16
+    assert wf[sc["model"][0]]["class_type"] == "ModelComputeDtype" and _node(wf, "ModelComputeDtype")["dtype"] == "bf16"
     lat = _node(wf, "EmptyLatentImage")  # the edit keeps the source's shape
     assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
 
