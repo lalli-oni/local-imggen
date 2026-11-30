@@ -57,6 +57,29 @@ def test_main_exit_codes(healthy, capsys, monkeypatch):
     assert "✗ comfyui service: failed" in out and "fix: sudo systemctl start comfyui" in out
 
 
+def test_problems_section_repeats_failures_and_warnings(healthy, capsys, monkeypatch, tmp_path):
+    """#130: failures and warnings are repeated with their fixes under Problems, just above the summary."""
+    monkeypatch.setattr(doctor, "LIMITS_DROPIN", tmp_path / "none.conf")  # a warning: wallpapers use Qwen
+    monkeypatch.setenv("FAKE_COMFYUI_STATE", "failed")  # a failure
+    assert doctor.main() == 1
+    out = capsys.readouterr().out
+    full, sep, rest = out.partition("\nProblems:\n")
+    assert sep
+    problems, _, summary = rest.partition("\n\n")
+    assert "✗ comfyui service: failed" in full and "! resource limits" in full
+    assert "✗ comfyui service: failed" in problems and "    fix: sudo systemctl start comfyui" in problems
+    assert "! resource limits" in problems and "    fix: ~/imagegen/comfy/limits.sh on" in problems
+    assert "· " not in problems and "✓" not in problems  # only failures and warnings
+    assert summary.strip() == "1 failed, 1 warning(s)"
+
+
+def test_no_problems_section_when_healthy(healthy, capsys):
+    assert doctor.main() == 0
+    out = capsys.readouterr().out
+    assert "Problems:" not in out
+    assert out.strip().endswith("all good")
+
+
 def test_api_down():
     c, stats = doctor.check_comfy_api("http://127.0.0.1:9")
     assert c["status"] == "fail" and stats is None

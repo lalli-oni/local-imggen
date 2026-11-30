@@ -383,12 +383,22 @@ def run_checks(include_mcp: bool = True) -> list[dict]:
 ICONS = {"ok": "✓", "warn": "!", "fail": "✗", "info": "·"}
 
 
+def _print_check(c: dict) -> None:
+    print(f"{ICONS[c['status']]} {c['name']}: {c['detail']}")
+    if "fix" in c:
+        print(f"    fix: {c['fix']}")
+
+
 def main() -> int:
     checks = run_checks()
-    for c in checks:
-        print(f"{ICONS[c['status']]} {c['name']}: {c['detail']}")
-        if "fix" in c:
-            print(f"    fix: {c['fix']}")
+    for c in checks:  # the full status list, in check order
+        _print_check(c)
+    # Every failure and warning again, with its fix, so they aren't lost in the list above (#130)
+    problems = [c for c in checks if c["status"] in ("fail", "warn")]
+    if problems:
+        print("\nProblems:")
+        for c in problems:
+            _print_check(c)
     fails = sum(c["status"] == "fail" for c in checks)
     warns = sum(c["status"] == "warn" for c in checks)
     print(f"\n{'all good' if not fails else f'{fails} failed'}" + (f", {warns} warning(s)" if warns else ""))
