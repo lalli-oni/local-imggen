@@ -205,3 +205,30 @@ def test_boogu_edit_passes_one_image_and_samples_with_cfg(comfy, make_image):
 def test_boogu_edit_preset_is_edit_only_and_turbo_points_its_ref_test_at_it():
     presets = imagegen.list_presets()
     assert "workflow" not in presets["boogu_edit"] and presets["boogu"]["ref_preset"] == "boogu_edit"
+
+
+def test_boogu_q4_text_to_image_uses_the_gguf_loader(comfy):
+    imagegen.generate("a lighthouse", "boogu_q4", seed=3, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UnetLoaderGGUF")["unet_name"] == "boogu-turbo-dit-Q4_0.gguf"
+    assert not any(n["class_type"] == "UNETLoader" for n in wf.values())
+    ks = _node(wf, "KSampler")
+    assert (ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"]) == (4, 1.0, "lcm", "sgm_uniform")
+    assert wf[ks["model"][0]]["class_type"] == "ModelComputeDtype"
+
+
+def test_boogu_edit_q4_is_a_four_step_edit_with_one_reference(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="boogu_edit_q4", seed=5)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UnetLoaderGGUF")["unet_name"] == "boogu-edit-turbo-dit-Q4_0.gguf"
+    enc = _node(wf, "TextEncodeBooguEdit")
+    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage"
+    ks = _node(wf, "KSampler")
+    assert (ks["seed"], ks["steps"], ks["cfg"]) == (5, 4, 1.0) and ks["negative"][1] == 1
+
+
+def test_boogu_gguf_doctor_points_at_the_script(comfy):
+    comfy.models["diffusion_models"] = []
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    c = checks["model boogu-turbo-dit-Q4_0.gguf"]
+    assert c["status"] == "warn" and "models/boogu-gguf.sh" in c["fix"]
