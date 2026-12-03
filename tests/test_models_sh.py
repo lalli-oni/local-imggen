@@ -121,3 +121,13 @@ def test_hf_token_is_found_and_sent(how, env, tmp_path):
 def test_no_token_sends_no_auth_header(env):
     run_script([str(REPO / "models" / "flux2-klein.sh"), "-y"], env)
     assert all("Authorization" not in c for c in stub_log(env) if c.startswith("wget"))
+
+
+def test_training_check_is_read_only(tmp_path):
+    """training/check.sh (#134) only reports: no files written, exit 0, even with no venvs at all."""
+    home = tmp_path / "empty-home"
+    home.mkdir()
+    r = run_script([str(REPO / "training" / "check.sh")], dict(os.environ, HOME=str(home)))
+    assert r.code == 0 and "LoRA training: what is here" in r.out
+    assert "venv comfy" in r.out and "not found" in r.out
+    assert list(home.iterdir()) == []
