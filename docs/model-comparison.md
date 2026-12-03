@@ -16,6 +16,7 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 | `qwen` | Qwen-Image 2.1 bf16 | 14 GB + 17 GB encoder | 25 | Qwen Research (non-commercial) | `models/qwen-image-2.1.sh` |
 | `boogu` / `boogu_edit` | Boogu-Image-0.1 Turbo / Edit fp8 (10B) | 9.6 GB each + 10.6 GB encoder | 4 / 25 | Apache-2.0, not gated | `models/boogu-image.sh` (fp8: unstable on tulu, see below) |
 | `boogu_q4` / `boogu_edit_q4` | Boogu-Image-0.1 Turbo / Edit-Turbo, Q4_0 GGUF (community quants) | 6.8 GB each + 10.6 GB encoder | 4 / 4 | Apache-2.0 | `models/boogu-gguf.sh` (needs the ComfyUI-GGUF node) |
+| `hidream` | HiDream-O1-Image 8B Full, fp8_scaled (#125) | 8.1 GB, one file (no VAE, no encoder) | 60, cfg 5 | MIT, public repo | `models/hidream-o1.sh` |
 
 ## Test set (fixed: every model gets exactly this, and a new model later gets run on it too)
 Same prompts, seeds (1, 2) and size (1344x768) for every model, all in one session so timings compare.
@@ -209,6 +210,104 @@ than qwen, with cleaner text on the arcade prompt. Its edit followed five of the
 view (qwen's best); not yet compared side by side with the other three on the same seeds. Costs: a third-party custom node plus community quants (not from the Boogu team), the encoder is still 10 GB, and long-run stability is only
 shown over 24 images. Open for the family decision: peak RAM/VRAM and swap on tulu, a second pass on the side-view and character-reference tests (#4), and a LoRA
 route (Boogu is a new architecture; nothing found yet).
+## HiDream-O1-Image (#125)
+
+Added as a different family that does both jobs, to see whether it is **noticeably better at both generation and edit** than
+klein3 and qwen (Þór's bar for switching family). Sources checked 2026-11-28: ComfyUI docs, the HiDream repo, the Comfy-Org
+repack (nothing run on tulu yet).
+
+- 8B pixel-space transformer: no VAE and no separate text encoder, so one 8.07 GB `checkpoints` file (`hidream_o1_image_fp8_scaled.safetensors`).
+- MIT licence, public repo, native ComfyUI nodes (PR #13817), so no custom node and no pip install. The `drbaph` FP8 builds need a custom
+  node and `transformers==4.57.1`, so they are not used.
+- Full model only (50 steps in the repo, 40 in ComfyUI's template; the repo recommends Full for editing). Dev-2604 is skipped. Steps: see the sweep below.
+- Trained near 4 MP (2048x2048, 2560x1440, ...), so the shared 1344x768 may undersell it: the native-size pass below is part of the test.
+- Not downloaded: the Gemma 4 prompt rewriter (changes the prompt), the bf16 file (16.4 GB, does not fit 16 GB VRAM), mxfp8.
+- Unknowns to measure: fp8 matmul on gfx1201 (a black image would mean falling back to bf16 with offload), RAM/VRAM at 2048x2048, time per image.
+
+### How to run it (same seeds as the final grids, so rows line up)
+```
+gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=60 --seed 2139207221 --seeds 4 --size 1344x768 --label hidream-cabin
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=60 --seed 2299944486 --seeds 4 --size 1344x768 --style synthwave --label hidream-arcade
+gen sweep "a busy harbour market at dawn, photorealistic documentary photograph, fishermen, crates of fish, gulls, a tilted rowing boat, many people" -p hidream --steps hidream=60 --seed 3336029649 --seeds 4 --size 1344x768 --label hidream-market
+gen sweep "a cozy cabin by a misty fjord at dusk" -p hidream --steps hidream=30,40,50,60 --seed 2139207221 --seeds 2 --size 2560x1440 --label hidream-steps-native   # done, see Results
+gen sweep "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"" -p hidream --steps hidream=60 --seed 2299944486 --seeds 2 --size 2560x1440 --style synthwave --label hidream-arcade-native
+gen bakeoff 'C:\Users\lalli\Pictures\lil-tulu.png' "<the six instructions above>" -p hidream --steps hidream=60 --seed 1 -n 2 --label hidream-edit
+```
+
+### Results
+
+**Steps (2560x1440, cabin, seeds 2139207221-22, run `2026-11-29/003503-sweep-hidream-steps-native`).** First native-size test (lighthouse): 40 steps still looked
+soft ("like an upscaled JPEG", Þór); 50 looked clearly better. Sweep 30/40/50/60:
+
+| Steps | Sample time per image | Layout vs the next count (read from 768 px previews, not full-size) |
+|---|---|---|
+| 30 | 57 to 91 s | differs from 40 (seed 1 adds a boat at 40) |
+| 40 | 74 s | same layout as 30 on seed 2, differs from 50 |
+| 50 | 90 s | same layout as 60 |
+| 60 | 108 s | same layout as 50, +18 s for no visible change in the preview |
+
+About 1.8 s per step. The first image of a run was slower (cold load; 30 steps took 104 s total on seed 1). Previews are 768 px wide, so I could not judge sharpness from them: that rests on Þór's
+two lighthouse renders (40 soft, 50 good). Layout stops changing from 50 on; 60 costs 18 s more. **Chosen: 60 steps** (Þór: "I like 60 a bit better"). The preset default is now 60.
+The sweep's full-size files are still to be compared for sharpness (Þór); the like-for-like grids and the edit pass are next.
+
+**Text-to-image at native size (2560x1440, 60 steps, 4 seeds each, same seeds as the final grids).** Runs `2026-11-29/005908-sweep-hidream-cabin-native`
+(an earlier cabin run, `005656`, was stopped), `012255-sweep-hidream-arcade-native`, `022226-sweep-hidream-market-native`. Þór: "the 3 scenes look pretty good".
+
+| Prompt | First image (cold) | Warm per image | Peak VRAM GiB (of 15.8) | System RAM GiB (comfy RSS) | Swap |
+|---|---|---|---|---|---|
+| Cabin | 164 s | 117 to 124 s | 13.3 | 17.7 (16.8) | 0 |
+| Arcade | 165 s | 114 s | 11.8 | 13.5 (12.5) | 0 |
+| Market | 175 s | 112 to 114 s | 11.9 | 15.9 (14.5) | 0 |
+
+At about 3.7 MP, so about 4x the pixels of the 1344x768 grids. RAM stays 4 to 8 GiB under klein3 and qwen and nothing swapped. Claude's read of 768 px previews
+(not an artifact count, full-size sharpness not checked): the arcade "GAME ON" neon sign is spelled right on both seeds I opened, but the secondary signs garble
+("NOCADE", "8CCADE"); people and the cat are coherent; the market is dense and photographic (fishermen, boxes of fish, gulls) with no obvious melted hands.
+
+**Edit (2026-11-29).** The first tries gave pure noise: the edit latent was only about 1 MP, and HiDream is trained near 4 MP. With the edit size at about 4 MP
+(`edit_megapixels = 4.0`, 32 px steps) the edit works, with or without `HiDreamO1PatchSeamSmoothing` (ComfyUI's template graph was tested too).
+Run `2026-11-29/144354-bakeoff-edit-hidream`, six agreed prompts on the tulu ref, seeds 1-2, 60 steps, cfg 5, source 960x1088 -> 1920x2112 latent:
+about 400 to 470 s per image (86 min for 12), VRAM peak 14.9 of 15.8 GiB, RAM peak 13.2 GiB.
+
+| Prompt | Seed 1 | Seed 2 |
+|---|---|---|
+| wave | raises the right arm and waves; design kept; a stray armband squiggle | same, with a stitched-seam artifact on the arm |
+| surprised | wide eyes, open mouth, fists up; mouth tentacles shrink to three stubs (off-model) | same |
+| red umbrella, left hand | held in the wrong hand (the character's right) | right hand, umbrella clear |
+| night sky | fine stars; character kept but tinted blue-green and flatter | same |
+| pixel-art sprite | clean pixel sprite, background kept | adds an unrequested forest background |
+| side view | true profile, on-model, wing and ear correct | same |
+
+Every image has a faint blocky mosaic in flat areas (background, the head, the belly), about 32 px squares: the patch grid showing. Seam smoothing and more steps
+did not remove it; the sampler did. One prompt (wave, seed 1, same graph), about 7.2 min each:
+
+| Variant | Result |
+|---|---|
+| `dpmpp_2m_sde_gpu`, normal, noise scale 8 (the first run) | mosaic in flat areas |
+| `euler`, normal | clean, but the grey background turns blue-grey, shading flatter, invented tail stripes and arm scales |
+| `euler`, simple | like `euler`, the cleanest |
+| noise scale 4 | featureless grey field, no character |
+| noise scale 12 | character covered in speckle |
+
+So `hidream`'s edit now uses `euler` + `simple` (noise scale 8). Text-to-image still uses `dpmpp_2m_sde_gpu` and looked fine at native size.
+
+Same six prompts, seeds 1-2, 60 steps, `euler` + `simple` (run `edit-hidream-euler`; 408 to 433 s per image, 85 min for 12; VRAM peak 12.0 GiB, RAM peak 14.1 GiB):
+
+| Prompt | Result |
+|---|---|
+| wave | both wave; seed 2 adds a cave background and a hand on the hip; the grey background becomes blue-grey; scale stripes on the arm |
+| surprised | both clearly surprised; mouth tentacles shrink to stubs and ears appear (off-model) |
+| red umbrella, left hand | both in the character's left hand, as asked (seed 1 was the wrong hand with the SDE sampler), but both add a street or park background |
+| night sky | both good, a moon on seed 1; shading kept, a little flatter |
+| pixel-art sprite | seed 1 clean; seed 2 adds a sky and meadow background |
+| side view | both a true profile, on-model, with an ear added; the cleanest of the six |
+
+The mosaic is nearly gone (faint in the backgrounds only). The price is style drift (a flatter "sticker" look, an unrequested background in 5 of 12) and tentacles and ears
+that are not in the ref. Claude's read of 768 px previews, not an artifact count. Against the others (klein: seconds, qwen: 2 to 9 min and the most faithful):
+instruction following is on par, but it is the slowest of the four at 7 min and it invents more than qwen does. No noticeable edit win over klein3 or qwen, so by Þór's
+bar (generation and edit both noticeably better) it does not justify a family change.
+
+**Verdict (#125):** HiDream-O1 text-to-image is good at its native size but not clearly better than klein3 or qwen, and its edit is no better than theirs and
+the slowest (7 min per image). By Þór's bar it does not justify changing model family. It stays as a comparison preset.
 
 ## LoRA support and tooling
 A LoRA works for one model family only, so this can outweigh a small quality gap. Plan: a character LoRA used in

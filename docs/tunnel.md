@@ -17,6 +17,7 @@ Each time:
 ```bash
 gen tunnel                 # prints one line to paste into the thread; Ctrl-C closes it
 gen tunnel --idle-min 30   # close sooner when unused (default 120)
+gen tunnel --port 8193     # local port (default 8192; `gen app serve` keeps 8191, so both can run)
 ```
 
 In the thread (the line from Þór's message sets both variables; never save the token anywhere).

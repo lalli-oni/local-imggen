@@ -41,7 +41,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-DEFAULT_PORT = 8191
+DEFAULT_PORT = 8192  # not 8191: that is `gen app serve`'s port, and both can run at once (#118)
 IDLE_MIN = 120
 MAX_BODY = 64 * 1024  # tool arguments are small; images only ever go out
 MAX_BAD = 20  # rejected requests (wrong token, too large) before the tunnel closes itself
