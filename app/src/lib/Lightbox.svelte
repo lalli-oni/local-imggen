@@ -112,6 +112,13 @@
 		return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
 	}
 
+	// The pinch baseline is the first two pointers; restart it whenever that pair can change.
+	function startPinch() {
+		pinchDist = pinchState().dist;
+		pinchScale = scale;
+		moved = true;
+	}
+
 	function onpointerdown(e: PointerEvent) {
 		if (e.button !== 0 && e.pointerType === 'mouse') return;
 		stageEl?.setPointerCapture(e.pointerId);
@@ -120,11 +127,7 @@
 			moved = false;
 			pressedPicture = e.target === imgEl;
 		}
-		if (pointers.size === 2) {
-			pinchDist = pinchState().dist;
-			pinchScale = scale;
-			moved = true;
-		}
+		if (pointers.size >= 2) startPinch();
 	}
 
 	function onpointermove(e: PointerEvent) {
@@ -151,7 +154,8 @@
 	function onpointerup(e: PointerEvent) {
 		const wasOne = pointers.size === 1;
 		pointers.delete(e.pointerId);
-		if (pointers.size < 2) pinchDist = 0;
+		if (pointers.size >= 2) startPinch();
+		else pinchDist = 0;
 		// A plain press-and-release on the empty stage (not the picture, not after a drag) closes, like the backdrop.
 		if (wasOne && !moved && !pressedPicture && e.type === 'pointerup') lightbox.close();
 	}
