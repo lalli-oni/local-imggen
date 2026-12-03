@@ -9,7 +9,7 @@
 	let { data } = $props();
 	const p = $derived(data.project);
 
-	type Filter = 'all' | 'pick' | 'maybe' | 'unrated';
+	type Filter = 'all' | 'pick' | 'maybe' | 'reject' | 'unrated';
 	let filter = $state<Filter>('all');
 	let hideRejects = $state(true);
 
@@ -50,7 +50,8 @@
 	const filters: { id: Filter; label: () => string }[] = [
 		{ id: 'all', label: () => 'All' },
 		{ id: 'pick', label: () => `Picks ${picks}` },
-		{ id: 'maybe', label: () => `Maybe ${live.filter((i) => i.rating === 'maybe').length}` },
+		{ id: 'maybe', label: () => `Maybe ${count('maybe')}` },
+		{ id: 'reject', label: () => `Rejected ${count('reject')}` },
 		{ id: 'unrated', label: () => `Unrated ${toRate}` }
 	];
 	const rated = (r: Rating) => r ?? '';
@@ -60,23 +61,37 @@
 	let local = $state<Record<string, Rating>>({});
 	let failure = $state('');
 	const ratingOf = (im: BoardImage): Rating => (im.id in local ? local[im.id] : im.rating);
-	const live = $derived(p.passes.flatMap((x) => x.images).map((im) => ({ ...im, rating: ratingOf(im) })));
-	const picks = $derived(live.filter((im) => im.rating === 'pick').length);
-	const toRate = $derived(live.filter((im) => !im.rating).length);
+	const all = $derived(p.passes.flatMap((x) => x.images));
+	// the server's counts (every rated image, also ones whose pass folder is gone) moved by clicks not yet saved
+	const count = (r: Rating) =>
+		(r ? p.counts[r] : p.counts.unrated) +
+		all.filter((im) => ratingOf(im) === r).length -
+		all.filter((im) => im.rating === r).length;
+	const picks = $derived(count('pick'));
+	const toRate = $derived(count(null));
+
+	const latest: Record<string, number> = {}; // per image: only the newest click settles it
+	let clicks = 0;
 
 	async function setRating(im: BoardImage, r: 'pick' | 'maybe' | 'reject') {
 		const next: Rating = ratingOf(im) === r ? null : r; // a second click on the active button clears it
 		const before = ratingOf(im);
+		const mine = (latest[im.id] = ++clicks);
 		local[im.id] = next;
 		failure = '';
 		try {
 			await rate(p.slug, [im.id], next ?? 'clear');
-			await invalidateAll();
-			delete local[im.id];
 		} catch (e) {
-			local[im.id] = before;
+			if (latest[im.id] === mine) local[im.id] = before;
 			failure = `Could not save ${im.id}: ${e instanceof Error ? e.message : e}`;
+			return;
 		}
+		try {
+			await invalidateAll(); // saved: a failed refresh must not undo it
+		} catch {
+			/* the next poll or reload shows the saved rating */
+		}
+		if (latest[im.id] === mine) delete local[im.id];
 	}
 </script>
 
@@ -138,7 +153,7 @@
 			<section class="section">
 				<div class="section-head">
 					<h2>Board</h2>
-					<p class="small muted how">Pick what you want to keep: use the <b>Pick</b> / <b>Maybe</b> / <b>Reject</b> buttons under each image (click again to undo). Click the image itself to view it big.</p>
+					<p class="small muted how">Pick what you want to keep: use the <b>Pick</b> / <b>Maybe</b> / <b>Reject</b> buttons under each image (click again to undo; a rejected image hides unless you tick off “hide rejects” or open Rejected). Click the image itself to view it big.</p>
 					{#if failure}<p class="small fail" role="alert">{failure}</p>{/if}
 					<div class="filters">
 						{#each filters as f (f.id)}

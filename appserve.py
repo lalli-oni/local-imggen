@@ -8,6 +8,8 @@ built SvelteKit PWA from app/build, on 127.0.0.1.
     GET /api/characters/<name>         one character: refs, palette, versions (with their refs)
     GET /api/prompts                   the prompt material in one place (#99): daily themes with their use, props, styles,
                                        preset suffixes, templates, stage instructions, character and project prompts
+    POST /api/projects/<slug>/rate     {images: ["P:N"], rating: pick|maybe|reject|clear} (#136; same code as the board)
+    POST /api/projects/<slug>/note     {image?, text}
     GET /api/runs?offset&limit&preset&q&wallpaper=1    the run history, newest first
     GET /api/runs/<date>/<run>         one run with each image's sidecar (prompt, seed, params, timing)
     GET /api/wallpapers                wallpaper runs (daily ones with theme/props) + daily.log
