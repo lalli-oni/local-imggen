@@ -54,13 +54,37 @@ HiDream-O1 is out (#125).
 
 ## 4. What the decision means
 - **Only the character passes need the LoRA family.** The character LoRA has to load where tulu is drawn or fixed (cast pass,
-  #56 detailer, edits); the scene could come from another model. Open question for Þór: is such a split acceptable?
+  #56 detailer, edits); the scene could come from another model (section 4b; Þór is fine with a split).
 - **LoRA training on tulu is shaky for every family.** Reports: ai-toolkit hangs in WSL2 on RDNA 4 but runs on native Linux.
-  Practical route: a rented GPU for a few hours, LoRA used locally; or after the Linux dual boot (#6).
+  No rented GPU (Þór, 2026-12-03): training happens on tulu, so whether a model can train on 16 GB at all is part of the comparison (#134); the Linux dual boot (#6) is the fallback.
 - **Switching later costs hours.** Keep the training set and captions as project assets; presets and workflows are already per model.
 - **Licence matters only if something goes commercial** (e.g. Radical Sabbatical).
 - **Qwen's real risk is LoRA quality, not speed.** Reports say 2.1 LoRAs can degrade output (training undoes the distillation).
-  A one-off test LoRA on a rented GPU would settle it before committing.
+  The LoRA evaluation (#134) settles it.
+
+## 4b. Mixed models: one for scenes, one for the character (Þór, 2026-12-03: not strict on one family)
+Where each job needs a LoRA: the **character pass** (the `wallpaper_cast` swap, the #56 detailer) and `gen edit` need the
+character LoRA; the **scene** needs none (only a style LoRA, if we make one). Explore and drafts need it only if they should
+draw tulu from a trigger word. So a split is natural: the scene model is picked on scene quality, the character model on LoRA
+and edit quality.
+
+**Best mixed candidate (hypothesis, to be checked in #134):**
+- Scene: **Qwen-Image 2.1** (best scenes so far), or **Boogu** if its speed and text hold up.
+- Character pass: **klein3** (or klein 4B). The smallest models are the likeliest to train on 16 GB on tulu, BFL publishes the
+  LoRA recipe, and klein3 edits with up to 10 refs and has bounding-box layout control for placing tulu.
+- That is today's `wallpaper_cast` with the second (edit) pass moved from Qwen to klein3 + LoRA.
+
+| | One family | Mixed (Qwen scene + klein3 character) |
+|---|---|---|
+| Scene quality | Limited to what the LoRA model draws | Best scene model, no LoRA needed |
+| Character | LoRA in the same model | LoRA in the model that trains most easily |
+| Time per wallpaper | One model loaded | Second model load: Qwen (~22 GiB RAM) and klein3 (~21 GiB) don't both fit in 24 GiB, so each run reloads (cold klein3 load 30 to 140 s) |
+| Look | Consistent lighting and rendering | Risk of a "pasted-on" character (already an issue, #56); masked inpaint helps |
+| Upkeep | One prompt guide, one set of presets | Two |
+
+**When it is worth it:** only if (a) the best scene model can't train a good LoRA on tulu, and (b) its scenes are noticeably better
+than the trainable model's. If one model both draws the best scenes and trains well on tulu, one family is simpler. #134 step 4
+compares the two setups on the same scenes (quality, total time with the model swap, peak RAM).
 
 ## 5. Options
 | Option | What | For | Against |
@@ -68,7 +92,7 @@ HiDream-O1 is out (#125).
 | **A. Fast Qwen (recommended to test first)** | Qwen 2.1 everywhere, Turbo 8 or Lightning 4 + fp8 encoder | Best quality and edit fidelity, one model for t2i and edit | Least proven LoRA training; non-commercial |
 | B. klein3 | FLUX 3 klein for everything | Clearest LoRA path, mid speed | Below Qwen on fidelity and side view; RAM close to Qwen |
 | C. Boogu | Boogu Q4 for everything | Fast, strong t2i, Apache | Community quants, very new, side view failed |
-| D. Split | Qwen for scenes, klein3 for character passes + LoRA | Best of both | Two families to maintain |
+| D. Mixed (see 4b) | Qwen (or Boogu) for scenes, klein3 for character passes + LoRA | Best scene model, easiest LoRA | Second model load per wallpaper, two families to maintain |
 
 ## 6. Proposed next test (needs Þór's OK; its own issue and PR)
 Fixed test set as in model-comparison.md (three t2i prompts, same seeds, 1344x768; six edit prompts on the lil tulu ref, seeds 1
