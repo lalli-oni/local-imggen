@@ -259,5 +259,5 @@ masked inpaint/edit passes (#56), maybe a style LoRA for the scene (not a replac
 | Qwen-Image 2.1 | to verify | guides assume 24 GB+; option: train on a rented GPU, run locally | to check |
 
 ## Decision
-Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,
+Not made yet. Options and a recommendation: [model-family.md](model-family.md) (#132). Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,
 the cast pass) and update #75.
