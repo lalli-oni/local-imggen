@@ -207,7 +207,7 @@ measure with `gen bakeoff` / `gen sweep`. With WoW running on the same PC genera
 Q4 Boogu is the first candidate with strong generation and a working 4-step edit in one family: faster than klein3 (about 12 s against 31 to 38 s) and far faster
 than qwen, with cleaner text on the arcade prompt. Its edit followed five of the six prompts (wave, surprised, umbrella, night sky, pixel art) and failed the side
 view (qwen's best); not yet compared side by side with the other three on the same seeds. Costs: a third-party custom node plus community quants (not from the Boogu team), the encoder is still 10 GB, and long-run stability is only
-shown over 28 images. Open for the family decision: peak RAM/VRAM and swap on tulu, a second pass on the side-view and character-reference tests (#4), and a LoRA
+shown over 24 images. Open for the family decision: peak RAM/VRAM and swap on tulu, a second pass on the side-view and character-reference tests (#4), and a LoRA
 route (Boogu is a new architecture; nothing found yet).
 
 ## LoRA support and tooling
