@@ -233,3 +233,14 @@ def test_boogu_gguf_doctor_points_at_the_script(comfy):
     checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
     c = checks["model boogu-turbo-dit-Q4_0.gguf"]
     assert c["status"] == "warn" and "models/boogu-gguf.sh" in c["fix"]
+
+
+def test_doctor_finds_gguf_files_that_comfyuis_model_list_leaves_out(comfy, tmp_path, monkeypatch):
+    comfy.models["diffusion_models"] = []  # ComfyUI's /models/diffusion_models never lists .gguf files
+    d = tmp_path / "models" / "diffusion_models"
+    d.mkdir(parents=True)
+    (d / "boogu-turbo-dit-Q4_0.gguf").write_bytes(b"x")
+    monkeypatch.setattr(doctor, "COMFY_DIR", tmp_path)
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    assert checks["model boogu-turbo-dit-Q4_0.gguf"]["status"] == "ok"
+    assert checks["model boogu-edit-turbo-dit-Q4_0.gguf"]["status"] == "warn"  # not on disk
