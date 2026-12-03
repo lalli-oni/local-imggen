@@ -375,6 +375,61 @@ width = 1024
 height = 1024
 steps = 16
 
+# Boogu-Image-0.1 (10B, Apache 2.0, fp8, ~20 GB with the shared Qwen3-VL-8B fp8 encoder qwen_lite already uses):
+# ~/imagegen/models/boogu-image.sh. Compared against klein3 and qwen for the one-model-family decision (#64).
+# Two presets, since Turbo (4 steps, no CFG) has no edit twin in fp8: Edit-Turbo exists only as bf16 (20.6 GB) and int8.
+# Not used: the Base model (25-50 steps), the int8-convrot/nvfp4 files (black images on gfx1201), the Turbo LoRA.
+[presets.boogu]
+description = "Boogu-Image-0.1 Turbo 10B (fp8, 4 steps): text-to-image; its ref test goes through boogu_edit"
+model = "Boogu-Image 0.1 Turbo"
+workflow = "boogu_turbo_t2i.json"
+ref_preset = "boogu_edit"
+download = "boogu-image.sh"
+unet = "boogu_image_turbo_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+width = 1024
+height = 1024
+steps = 4
+
+# Edit-only (instruction edit, one reference image, stable at about 1 MP): gen edit IMAGE "..." -p boogu_edit
+[presets.boogu_edit]
+description = "Boogu-Image-0.1 Edit 10B (fp8, 25 steps, cfg 3.5): gen edit IMAGE \"...\" -p boogu_edit"
+model = "Boogu-Image 0.1 Edit"
+edit_workflow = "boogu_edit.json"
+download = "boogu-image.sh"
+unet = "boogu_image_edit_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+steps = 25
+cfg = 3.5
+
+# Boogu as 4-bit GGUF (community quantisations, ~6.8 GB each instead of 10.3 GB fp8): the fp8 one filled tulu's RAM and
+# swap and gave black frames. Needs the ComfyUI-GGUF custom node: ~/imagegen/models/boogu-gguf.sh --help.
+# Edit-Turbo's workflow is a guess from Boogu's code (4 steps, cfg 1, lcm + sgm_uniform like Turbo), not an official template.
+[presets.boogu_q4]
+description = "Boogu-Image-0.1 Turbo 10B (Q4_0 GGUF, 4 steps): text-to-image; its ref test goes through boogu_edit_q4"
+model = "Boogu-Image 0.1 Turbo Q4"
+workflow = "boogu_turbo_t2i_gguf.json"
+ref_preset = "boogu_edit_q4"
+download = "boogu-gguf.sh"
+unet = "boogu-turbo-dit-Q4_0.gguf"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+width = 1024
+height = 1024
+steps = 4
+
+[presets.boogu_edit_q4]
+description = "Boogu-Image-0.1 Edit-Turbo 10B (Q4_0 GGUF, 4 steps): gen edit IMAGE \"...\" -p boogu_edit_q4"
+model = "Boogu-Image 0.1 Edit-Turbo Q4"
+edit_workflow = "boogu_edit_turbo_gguf.json"
+download = "boogu-gguf.sh"
+unet = "boogu-edit-turbo-dit-Q4_0.gguf"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+steps = 4
+
 # HiDream-O1-Image 8B Full (#125), fp8_scaled checkpoint (~8.1 GB, MIT licence, public repo): ~/imagegen/models/hidream-o1.sh.
 # A pixel-space transformer: no VAE file and no separate text encoder (one checkpoint), native ComfyUI nodes (PR #13817).
 # Full model settings: 60 steps (the repo says 50, the template 40; Þór preferred 60 in a 30/40/50/60 sweep at 2560x1440), cfg 5, dpmpp_2m_sde_gpu; `noise_scale` 8 is the

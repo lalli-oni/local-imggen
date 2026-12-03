@@ -146,12 +146,14 @@ def check_torch() -> dict:
 
 def _model_names(url: str, folder: str, api_up: bool) -> tuple[set[str], str]:
     """Model files ComfyUI sees in a folder (its API includes extra_model_paths), else the disk."""
+    d = COMFY_DIR / "models" / folder
     if api_up:
         try:
-            return set(_get_json(f"{url.rstrip('/')}/models/{folder}")), "ComfyUI"
+            # ComfyUI's /models list leaves out .gguf files (ComfyUI-GGUF loads them), so add those from the disk
+            gguf = {str(p.relative_to(d)) for p in d.rglob("*.gguf")} if d.is_dir() else set()
+            return set(_get_json(f"{url.rstrip('/')}/models/{folder}")) | gguf, "ComfyUI"
         except Exception:
             pass
-    d = COMFY_DIR / "models" / folder
     names = {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()} if d.is_dir() else set()
     return names, str(d)
 
