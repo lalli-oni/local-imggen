@@ -171,3 +171,45 @@ def test_prompts_page(app):
     # the nav has a Prompts link
     assert page.locator("nav a[href='/prompts']").count() == 1
     assert errors == []
+
+
+def test_lightbox_zoom_and_pan(app, make_image):
+    go, page, errors = app
+    # The fixture runs are 64x48, too small to pan once zoomed: serve a 4:3 picture for every image.
+    big = str(make_image("big.png", size=(1600, 1200)))
+    page.route("**/files/**", lambda route: route.fulfill(path=big, content_type="image/png"))
+    go("/wallpapers")
+    page.locator(".wall").first.click()
+    lb = page.locator(".lb")
+    img = lb.locator(".stage img")
+    zoom = lb.locator(".zoom-level")
+    assert zoom.inner_text() == "Fit"
+    box = img.bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    page.mouse.move(cx, cy)
+    page.mouse.wheel(0, -300)  # wheel up = zoom in, around the cursor
+    assert zoom.inner_text() != "Fit"
+    zoomed = img.get_attribute("style")
+    assert "scale(1)" not in zoomed
+
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    page.mouse.move(cx - 60, cy - 40, steps=5)
+    page.mouse.up()
+    panned = img.get_attribute("style")
+    assert panned != zoomed and "translate(0px, 0px)" not in panned
+
+    page.keyboard.press("0")  # back to fit
+    assert zoom.inner_text() == "Fit"
+    assert "scale(1)" in img.get_attribute("style")
+
+    page.keyboard.press("+")
+    assert zoom.inner_text() != "Fit"
+    page.get_by_role("button", name="Zoom out (-)").click()
+    page.get_by_role("button", name="Zoom out (-)").click()
+    assert zoom.inner_text() == "Fit"
+
+    page.locator(".stage").click(position={"x": 4, "y": 4})  # empty stage closes
+    assert page.locator(".lb").count() == 0
+    assert not errors, errors
