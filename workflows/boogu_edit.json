@@ -5,7 +5,7 @@
   "13": {"class_type": "ModelComputeDtype", "inputs": {"model": ["1", 0], "dtype": "bf16"}},
   "4": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["13", 0], "shift": 3.16}},
   "5": {"class_type": "LoadImage", "inputs": {"image": "{{image}}"}},
-  "10": {"class_type": "TextEncodeBooguEdit", "inputs": {"clip": ["2", 0], "vae": ["3", 0], "images.image_1": ["5", 0], "prompt": "{{prompt}}"}},
+  "10": {"class_type": "TextEncodeBooguEdit", "inputs": {"clip": ["2", 0], "vae": ["3", 0], "images.image_1": ["5", 0], "prompt": "{{prompt}}", "negative_prompt": ""}},
   "12": {"class_type": "EmptyLatentImage", "inputs": {"width": "{{width}}", "height": "{{height}}", "batch_size": 1}},
   "14": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "dpmpp_2m"}},
   "15": {"class_type": "BasicScheduler", "inputs": {"model": ["4", 0], "scheduler": "simple", "steps": "{{steps}}", "denoise": 1.0}},

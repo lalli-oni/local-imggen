@@ -193,6 +193,7 @@ def test_boogu_edit_passes_one_image_and_samples_with_cfg(comfy, make_image):
     assert _node(wf, "UNETLoader")["unet_name"] == "boogu_image_edit_fp8_scaled.safetensors"
     enc = _node(wf, "TextEncodeBooguEdit")
     assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage" and enc["prompt"] == "make it wave"
+    assert enc["negative_prompt"] == ""  # required by the node (tulu's ComfyUI refused the graph without it)
     sc = _node(wf, "SamplerCustom")
     assert (sc["noise_seed"], sc["cfg"]) == (5, 3.5) and sc["negative"][1] == 1
     assert _node(wf, "BasicScheduler")["steps"] == 12
@@ -222,7 +223,7 @@ def test_boogu_edit_q4_is_a_four_step_edit_with_one_reference(comfy, make_image)
     wf = comfy.workflows()[0]
     assert _node(wf, "UnetLoaderGGUF")["unet_name"] == "boogu-edit-turbo-dit-Q4_0.gguf"
     enc = _node(wf, "TextEncodeBooguEdit")
-    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage"
+    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage" and enc["negative_prompt"] == ""
     ks = _node(wf, "KSampler")
     assert (ks["seed"], ks["steps"], ks["cfg"]) == (5, 4, 1.0) and ks["negative"][1] == 1
 
