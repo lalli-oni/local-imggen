@@ -9,7 +9,8 @@ nothing in section 1 is tested on tulu yet.
 - **Qwen's speed gap can probably be closed without leaving Qwen.** Qwen-Image 2.1 has an official 8-step Turbo (a LoRA on
   the base checkpoint, and a separate Turbo checkpoint) and an unofficial 4-step Lightning LoRA that also edits. We run 25
   steps today, with a 16 GB bf16 text encoder that makes tulu swap.
-- **Recommendation:** one more small, agreed comparison: "fast Qwen" against today's Qwen on the fixed test set. If fast Qwen
+- **First: LoRA training per family (#134)**, since LoRA support weighs heavily and training on tulu is unproven.
+- **Then:** one more small, agreed comparison: "fast Qwen" against today's Qwen on the fixed test set. If fast Qwen
   holds up, Qwen-Image 2.1 becomes the family. If not, klein3 is the fallback: its LoRA route is the best documented.
 - **Less lock-in than it looks.** The costly part of a character LoRA is the training set (15 to 30 on-model images); it
   carries over to any family. Retraining is a few GPU-hours, so switching later costs hours, not weeks.
@@ -76,7 +77,7 @@ Qwen + Lightning LoRA @4. Measure time, peak VRAM/RAM and swap with `gen sweep` 
 download script for the LoRA files (Þór reviews).
 
 ## Decision
-Not made yet. Record the pick, the reason and the date here and in model-comparison.md.
+Not made yet. It waits on the LoRA training evaluation (#134): LoRA support weighs heavily and training on tulu is unproven (Þór, 2026-12-03). Record the pick, the reason and the date here and in model-comparison.md.
 
 ## Sources
 - [ComfyUI: Qwen-Image-2.1 guide](https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1) (files, Turbo LoRA, Lightning, int8 defaults, texture-fix VAE)
