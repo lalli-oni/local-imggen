@@ -246,6 +246,8 @@ def test_doctor_finds_gguf_files_that_comfyuis_model_list_leaves_out(comfy, tmp_
     checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
     assert checks["model boogu-turbo-dit-Q4_0.gguf"]["status"] == "ok"
     assert checks["model boogu-edit-turbo-dit-Q4_0.gguf"]["status"] == "warn"  # not on disk
+
+
 def test_hidream_text_to_image(comfy):
     imagegen.generate("a lighthouse", "hidream", seed=4, width=1344, height=768)
     wf = comfy.workflows()[0]
