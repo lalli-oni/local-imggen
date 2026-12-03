@@ -93,6 +93,40 @@ def test_project_board_filters_and_lightbox(app):
     assert not errors, errors
 
 
+def test_rate_from_the_board(app):
+    """#136: the buttons under an image rate it, the pick count moves, and board.json (what the dataset reads) agrees."""
+    import boards
+    import projects
+    go, page, errors = app
+    go("/projects/walls")
+    page.wait_for_selector("article.pass")
+    assert "1 picked" in page.locator(".picks").inner_text()
+    cell = page.locator(".cell", has=page.locator("img[alt='2:2']"))
+    cell.get_by_role("button", name="Pick", exact=True).click()
+    page.wait_for_function("document.querySelector('.picks').innerText.includes('2 picked')")
+    assert cell.get_by_role("button", name="Pick", exact=True).get_attribute("aria-pressed") == "true"
+    key = boards.resolve(projects.load("walls"), "2:2")[0]
+    for _ in range(100):  # the click shows at once; the save lands a moment later
+        if boards.load("walls")["images"].get(key, {}).get("rating") == "pick":
+            break
+        page.wait_for_timeout(50)
+    assert boards.load("walls")["images"][key]["rating"] == "pick"
+    cell.get_by_role("button", name="Pick", exact=True).click()  # again: clears
+    page.wait_for_function("document.querySelector('.picks').innerText.includes('1 picked')")
+    for _ in range(100):  # the click shows at once; the save lands a moment later
+        if key not in boards.load("walls")["images"]:
+            break
+        page.wait_for_timeout(50)
+    assert key not in boards.load("walls")["images"]
+    assert not errors, errors
+
+
+def test_character_links_to_its_board(app):
+    go, page, errors = app
+    go("/characters/tulu")
+    assert "1 picked" in page.locator("a.chip[href='/projects/walls']").inner_text()
+
+
 def test_character(app):
     go, page, errors = app
     go("/characters/tulu")
@@ -100,7 +134,7 @@ def test_character(app):
     assert "chibi cthulhu" in page.locator(".info").inner_text()
     assert page.locator(".stages li.now").inner_text().lower() == "converge"
     assert page.locator(".timeline > li").count() == 2
-    assert page.locator("a[href='/projects/walls']").count() == 1
+    assert page.locator("a[href='/projects/walls']").count() == 2  # the project name and its pick-count chip
     assert images_ok(page)
     assert not errors, errors
 

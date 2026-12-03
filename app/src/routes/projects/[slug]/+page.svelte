@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { BoardImage, Pass, Rating } from '$lib/api';
+	import { rate, type BoardImage, type Pass, type Rating } from '$lib/api';
+	import { invalidateAll } from '$app/navigation';
 	import StageBadge from '$lib/StageBadge.svelte';
 	import Thumb from '$lib/Thumb.svelte';
 	import { lightbox, type LightboxItem } from '$lib/lightbox.svelte';
@@ -13,10 +14,11 @@
 	let hideRejects = $state(true);
 
 	function shown(im: BoardImage): boolean {
-		if (hideRejects && im.rating === 'reject' && filter === 'all') return false;
+		const r = ratingOf(im);
+		if (hideRejects && r === 'reject' && filter === 'all') return false;
 		if (filter === 'all') return true;
-		if (filter === 'unrated') return !im.rating;
-		return im.rating === filter;
+		if (filter === 'unrated') return !r;
+		return r === filter;
 	}
 
 	const passes = $derived(
@@ -36,7 +38,7 @@
 		const notes = im.notes.map((n) => `${n.author}: ${n.text}`).join(' · ');
 		return {
 			url: im.url!,
-			title: `${im.id}${im.rating ? ` · ${im.rating}` : ''} · seed ${im.seed ?? '?'}`,
+			title: `${im.id}${ratingOf(im) ? ` · ${ratingOf(im)}` : ''} · seed ${im.seed ?? '?'}`,
 			caption: notes || pass.text || pass.extra || im.prompt || pass.prompt || ''
 		};
 	}
@@ -45,13 +47,37 @@
 		lightbox.open(items, Math.max(0, items.findIndex((x) => x.url === im.url)));
 	}
 
-	const filters: { id: Filter; label: (c: typeof p.counts) => string }[] = [
+	const filters: { id: Filter; label: () => string }[] = [
 		{ id: 'all', label: () => 'All' },
-		{ id: 'pick', label: (c) => `Picks ${c.pick}` },
-		{ id: 'maybe', label: (c) => `Maybe ${c.maybe}` },
-		{ id: 'unrated', label: (c) => `Unrated ${c.unrated}` }
+		{ id: 'pick', label: () => `Picks ${picks}` },
+		{ id: 'maybe', label: () => `Maybe ${live.filter((i) => i.rating === 'maybe').length}` },
+		{ id: 'unrated', label: () => `Unrated ${toRate}` }
 	];
 	const rated = (r: Rating) => r ?? '';
+
+	// Rating (#136): the buttons under each image write board.json through the server, then the page
+	// reloads its data. The click shows at once; a failed save puts the old rating back and says why.
+	let local = $state<Record<string, Rating>>({});
+	let failure = $state('');
+	const ratingOf = (im: BoardImage): Rating => (im.id in local ? local[im.id] : im.rating);
+	const live = $derived(p.passes.flatMap((x) => x.images).map((im) => ({ ...im, rating: ratingOf(im) })));
+	const picks = $derived(live.filter((im) => im.rating === 'pick').length);
+	const toRate = $derived(live.filter((im) => !im.rating).length);
+
+	async function setRating(im: BoardImage, r: 'pick' | 'maybe' | 'reject') {
+		const next: Rating = ratingOf(im) === r ? null : r; // a second click on the active button clears it
+		const before = ratingOf(im);
+		local[im.id] = next;
+		failure = '';
+		try {
+			await rate(p.slug, [im.id], next ?? 'clear');
+			await invalidateAll();
+			delete local[im.id];
+		} catch (e) {
+			local[im.id] = before;
+			failure = `Could not save ${im.id}: ${e instanceof Error ? e.message : e}`;
+		}
+	}
 </script>
 
 <svelte:head><title>{p.title} · imagegen</title></svelte:head>
@@ -64,6 +90,7 @@
 			{#if p.brief}<p class="muted">{p.brief}</p>{/if}
 		</div>
 		<div class="chips">
+			<span class="picks" title="Images rated pick: what the LoRA dataset takes"><b>{picks}</b> picked · {toRate} to rate</span>
 			{#if p.stage}<StageBadge stage={p.stage.stage} character={p.stage.character} />{/if}
 			{#each p.state.cast as name (name)}
 				<a class="chip" href="/characters/{encodeURIComponent(name)}">{name}</a>
@@ -111,9 +138,11 @@
 			<section class="section">
 				<div class="section-head">
 					<h2>Board</h2>
+					<p class="small muted how">Pick what you want to keep: use the <b>Pick</b> / <b>Maybe</b> / <b>Reject</b> buttons under each image (click again to undo). Click the image itself to view it big.</p>
+					{#if failure}<p class="small fail" role="alert">{failure}</p>{/if}
 					<div class="filters">
 						{#each filters as f (f.id)}
-							<button class:on={filter === f.id} onclick={() => (filter = f.id)}>{f.label(p.counts)}</button>
+							<button class:on={filter === f.id} onclick={() => (filter = f.id)}>{f.label()}</button>
 						{/each}
 						<label class="small muted"><input type="checkbox" bind:checked={hideRejects} /> hide rejects</label>
 					</div>
@@ -132,8 +161,13 @@
 						{/if}
 						<div class="thumbs">
 							{#each pass.visible as im (im.id)}
-								<div class="cell {rated(im.rating)}">
-									<Thumb url={im.url} alt={im.id} label={im.id} rating={im.rating} onclick={() => open(pass, im)} />
+								<div class="cell {rated(ratingOf(im))}">
+									<Thumb url={im.url} alt={im.id} label={im.id} rating={ratingOf(im)} onclick={() => open(pass, im)} />
+									<div class="rate" role="group" aria-label="Rate {im.id}">
+										<button class="r pick" class:on={ratingOf(im) === 'pick'} aria-pressed={ratingOf(im) === 'pick'} onclick={() => setRating(im, 'pick')}>Pick</button>
+										<button class="r maybe" class:on={ratingOf(im) === 'maybe'} aria-pressed={ratingOf(im) === 'maybe'} onclick={() => setRating(im, 'maybe')}>Maybe</button>
+										<button class="r reject" class:on={ratingOf(im) === 'reject'} aria-pressed={ratingOf(im) === 'reject'} onclick={() => setRating(im, 'reject')}>Reject</button>
+									</div>
 									{#each im.notes as n, i (i)}
 										<p class="note small"><b>{n.author}</b> {n.text}</p>
 									{/each}
@@ -264,6 +298,42 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	.how {
+		margin: 4px 0 0;
+		flex-basis: 100%;
+	}
+	.fail {
+		margin: 4px 0 0;
+		color: var(--red);
+	}
+	.picks b {
+		color: var(--green);
+		font-size: 18px;
+	}
+	.rate {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 4px;
+	}
+	.r {
+		padding: 6px 2px;
+		font-size: 12px;
+	}
+	.r.pick.on {
+		background: var(--green);
+		border-color: var(--green);
+		color: #07120b;
+	}
+	.r.maybe.on {
+		background: var(--gold);
+		border-color: var(--gold);
+		color: #1a1303;
+	}
+	.r.reject.on {
+		background: var(--red);
+		border-color: var(--red);
+		color: #1a0508;
 	}
 	.note {
 		margin: 0;

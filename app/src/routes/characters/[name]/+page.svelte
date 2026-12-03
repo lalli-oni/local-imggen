@@ -63,6 +63,11 @@
 				{#each Object.entries(c.used_by) as [slug, u] (slug)}
 					<p class="small">
 						<a href="/projects/{encodeURIComponent(slug)}">{slug}</a>
+						{#if data.boards[slug]}
+							<a class="chip" href="/projects/{encodeURIComponent(slug)}" title="Open the board to pick images"
+								>{data.boards[slug].pick} picked · {data.boards[slug].unrated} to rate</a
+							>
+						{/if}
 						{#if u.pin}<span class="chip">pinned to v{u.pin}</span>{/if}
 						{#if u.assets.length}<span class="muted"> · shows in {u.assets.join(', ')}</span>{/if}
 					</p>

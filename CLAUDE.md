@@ -65,7 +65,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   (stdlib http.server) with `"live": true`, so a click selects a card and buttons and keys (arrows, 1/2/3/0, n, o) rate and note via `/api/projects/<slug>/...`,
   "Generate 4 more" runs `projects.run_pass` (one job at a time), and the page polls `stamp` (project.json + board.json
   mtimes) to re-render on any change. Serves only images/.html under output_dir; POSTs must be same-origin JSON.
-- `appserve.py` + `app/` (#82): the viewer app. `gen app serve [--port 8191] [--open]` is a read-only JSON API
+- `appserve.py` + `app/` (#82): the viewer app. `gen app serve [--port 8191] [--open]` is a JSON API (read-only except #136: POST `rate`/`note` on a project, through boardserve's code, so the project page's Pick/Maybe/Reject buttons write board.json; everything else is 405)
   (`/api/overview|projects[/SLUG]|characters[/NAME]|runs[/DATE/RUN]|wallpapers|prompts`, images under `/files/`, no POST)
   built on boardserve.Handler (same Host check and output_dir file rules), and serves the SvelteKit PWA from
   `app/build` (SPA fallback). `app/` is SvelteKit 2 + Svelte 5 + TS (adapter-static, own service worker; pinned devDeps,
