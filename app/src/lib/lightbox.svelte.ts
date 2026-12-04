@@ -21,6 +21,7 @@ class LightboxState {
 	index = $state(-1);
 	review = $state<ReviewHooks | null>(null);
 	compare = $state(-1); // a second image shown beside the current one (shift+arrows); -1 = none
+	side = $state<'a' | 'b'>('a'); // while comparing: which of the two the number keys rate (left/right switch)
 
 	get current(): LightboxItem | null {
 		return this.items[this.index] ?? null;
@@ -31,6 +32,7 @@ class LightboxState {
 		this.index = index;
 		this.review = review;
 		this.compare = -1;
+		this.side = 'a';
 	}
 
 	close() {
@@ -39,14 +41,23 @@ class LightboxState {
 		this.review = null;
 	}
 
-	/** Shift+arrow: move the compare image (first press picks the neighbour of the current one). */
+	/** Shift+arrow: start comparing (the neighbour of the current image), or, while comparing, swap the
+	 *  image that is not being rated for the next one. Plain arrows then only switch sides. */
 	stepCompare(by: number) {
 		const n = this.items.length;
 		if (n < 2) return;
-		const from = this.compare < 0 ? this.index : this.compare;
+		const moveA = this.compare >= 0 && this.side === 'b';
+		const from = this.compare < 0 ? this.index : moveA ? this.index : this.compare;
+		const fixed = moveA ? this.compare : this.index;
 		let next = (from + by + n) % n;
-		if (next === this.index) next = (next + by + n) % n; // never compare an image with itself
-		this.compare = next;
+		if (next === fixed) next = (next + by + n) % n; // never compare an image with itself
+		if (moveA) this.index = next;
+		else this.compare = next;
+	}
+
+	/** The image the number keys rate. */
+	get rated(): LightboxItem | null {
+		return this.compare >= 0 && this.side === 'b' ? (this.items[this.compare] ?? null) : this.current;
 	}
 
 	step(by: number) {

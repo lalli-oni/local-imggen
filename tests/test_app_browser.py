@@ -281,6 +281,14 @@ def test_review_mode_keys_and_compare(app):
     assert lb.locator(".stage img").count() == 1
     page.keyboard.press("Shift+ArrowRight")  # compare with the neighbour
     assert lb.locator(".stage.compare img").count() == 2
+    assert lb.locator("figure.active").count() == 1 and lb.locator("figure").nth(0).get_attribute("class").endswith("active")
+    left = lb.locator("figure figcaption").nth(0).inner_text()
+    page.keyboard.press("ArrowRight")  # arrows only switch which of the two is rated
+    assert lb.locator("figure").nth(1).get_attribute("class").endswith("active")
+    assert lb.locator("figure figcaption").nth(0).inner_text() == left  # nothing moved on
+    page.keyboard.press("2")  # maybe on the right image; no advance while comparing
+    assert "maybe" in lb.locator("figure figcaption").nth(1).inner_text().lower()
+    assert lb.locator(".stage.compare img").count() == 2
     page.keyboard.press("Escape")  # leaves compare, viewer stays
     assert lb.is_visible() and lb.locator(".stage.compare").count() == 0
     page.keyboard.press("Escape")

@@ -71,7 +71,7 @@
 	}
 
 	const comparing = $derived(lightbox.compare >= 0 && lightbox.compare < lightbox.items.length);
-	const mark = $derived(lightbox.current && lightbox.review ? lightbox.review.ratingOf(lightbox.current) : null);
+	const mark = $derived(lightbox.rated && lightbox.review ? lightbox.review.ratingOf(lightbox.rated) : null);
 
 	// Zoom to a new picture always starts from fit.
 	$effect(() => {
@@ -82,12 +82,13 @@
 	const RATE_KEYS = { '1': 'pick', '2': 'maybe', '3': 'reject', '0': 'clear' } as const;
 
 	function rate(r: 'pick' | 'maybe' | 'reject' | 'clear') {
-		const item = lightbox.current;
+		const item = lightbox.rated;
 		if (!item || !lightbox.review) return;
 		// the same rating again clears it, like the buttons on the board
 		const again = r !== 'clear' && lightbox.review.ratingOf(item) === r;
 		lightbox.review.rate(item, again ? 'clear' : r);
-		if (!again && r !== 'clear' && lightbox.index < lightbox.items.length - 1) lightbox.step(1);
+		// browsing moves on after a rating; comparing stays on the pair, so you can rate both
+		if (!again && r !== 'clear' && !comparing && lightbox.index < lightbox.items.length - 1) lightbox.step(1);
 	}
 
 	function onkey(e: KeyboardEvent) {
@@ -103,6 +104,9 @@
 		} else if (e.shiftKey && (key === 'ArrowRight' || key === 'ArrowDown')) lightbox.stepCompare(1);
 		else if (e.shiftKey && (key === 'ArrowLeft' || key === 'ArrowUp')) lightbox.stepCompare(-1);
 		else if (key === 'c') lightbox.compare = -1;
+		else if (comparing && (key === 'ArrowRight' || key === 'ArrowLeft'))
+			lightbox.side = key === 'ArrowRight' ? 'b' : 'a'; // only switches which of the two the numbers rate
+		else if (comparing && (key === 'ArrowDown' || key === 'ArrowUp')) lightbox.side = lightbox.side === 'a' ? 'b' : 'a';
 		else if (key === 'ArrowRight' || key === 'ArrowDown') lightbox.step(1);
 		else if (key === 'ArrowLeft' || key === 'ArrowUp') lightbox.step(-1);
 		else if (comparing) return;
@@ -204,13 +208,15 @@
 		{#if comparing}
 			{@const other = lightbox.items[lightbox.compare]}
 			<div class="stage compare" role="presentation">
-				<figure>
-					<img src={item.url} alt={item.title} draggable="false" />
-					<figcaption>{item.title}</figcaption>
+				<figure class:active={lightbox.side === 'a'}>
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+					<img src={item.url} alt={item.title} draggable="false" onclick={() => (lightbox.side = 'a')} />
+					<figcaption>{item.title}{#if lightbox.review}<span class="mark {lightbox.review.ratingOf(item) ?? 'none'}">{lightbox.review.ratingOf(item) ?? 'unrated'}</span>{/if}</figcaption>
 				</figure>
-				<figure>
-					<img src={other.url} alt={other.title} draggable="false" />
-					<figcaption>{other.title} <span class="muted">(compare: shift+arrows moves it, Esc leaves)</span></figcaption>
+				<figure class:active={lightbox.side === 'b'}>
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+					<img src={other.url} alt={other.title} draggable="false" onclick={() => (lightbox.side = 'b')} />
+					<figcaption>{other.title}{#if lightbox.review}<span class="mark {lightbox.review.ratingOf(other) ?? 'none'}">{lightbox.review.ratingOf(other) ?? 'unrated'}</span>{/if}</figcaption>
 				</figure>
 			</div>
 		{:else}
@@ -237,7 +243,7 @@
 		{/if}
 		<header>
 			<div class="title">
-				<strong>{item.title}{#if lightbox.review}<span class="mark {mark ?? 'none'}">{mark ?? 'unrated'}</span>{/if}</strong>
+				<strong>{lightbox.rated?.title ?? item.title}{#if lightbox.review}<span class="mark {mark ?? 'none'}">{mark ?? 'unrated'}</span>{/if}</strong>
 				{#if item.caption}<span>{item.caption}</span>{/if}
 			</div>
 			<div class="tools">
@@ -257,7 +263,7 @@
 			</div>
 		</header>
 		{#if lightbox.review}
-			<p class="keys">1 pick · 2 maybe · 3 reject · 0 clear · ← → move (a rating moves on) · shift+← → compare · f fit</p>
+			<p class="keys">{#if comparing}← → switch image · 1 pick · 2 maybe · 3 reject · shift+← → swap the other image · Esc back{:else}1 pick · 2 maybe · 3 reject · 0 clear · ← → move (a rating moves on) · shift+← → compare · f fit{/if}</p>
 		{/if}
 		{#if lightbox.items.length > 1}
 			<button class="nav prev" aria-label="Previous (←)" onclick={() => lightbox.step(-1)}>‹</button>
@@ -359,7 +365,12 @@
 		gap: 6px;
 	}
 	.compare img {
-		cursor: default;
+		cursor: pointer;
+		border: 3px solid transparent;
+		border-radius: 4px;
+	}
+	.compare figure.active img {
+		border-color: var(--accent);
 	}
 	.compare figcaption {
 		font-size: 13px;
