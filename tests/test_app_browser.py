@@ -247,3 +247,50 @@ def test_lightbox_zoom_and_pan(app, make_image):
     page.locator(".stage").click(position={"x": 4, "y": 4})  # empty stage closes
     assert page.locator(".lb").count() == 0
     assert not errors, errors
+
+
+def test_lightbox_fits_a_tall_image_vertically(app, make_image):
+    go, page, errors = app
+    tall = str(make_image("tall.png", size=(600, 1800)))
+    page.route("**/files/**", lambda route: route.fulfill(path=tall, content_type="image/png"))
+    go("/wallpapers")
+    page.locator(".wall").first.click()
+    box = page.locator(".lb .stage img").bounding_box()
+    stage = page.locator(".lb .stage").bounding_box()
+    assert box["height"] <= stage["height"] + 1 and box["width"] < 400  # fits the height, not the natural 1800px
+    assert box["y"] >= stage["y"] - 1
+    assert not errors, errors
+
+
+def test_review_mode_keys_and_compare(app):
+    """#138: the viewer rates with 1/2/3, moves on after a rating, shift+arrows compare."""
+    import boards
+    import projects
+    go, page, errors = app
+    go("/projects/walls")
+    page.wait_for_selector("article.pass")
+    page.get_by_role("button", name="Review images").click()
+    lb = page.locator(".lb")
+    assert lb.is_visible() and "unrated" in lb.inner_text().lower()
+    first = lb.locator("strong").inner_text()
+    page.keyboard.press("1")  # pick, then on to the next image
+    assert lb.locator("strong").inner_text() != first
+    page.keyboard.press("3")  # reject that one
+    page.keyboard.press("ArrowLeft")
+    assert "pick" in lb.locator(".mark").inner_text().lower()
+    assert lb.locator(".stage img").count() == 1
+    page.keyboard.press("Shift+ArrowRight")  # compare with the neighbour
+    assert lb.locator(".stage.compare img").count() == 2
+    page.keyboard.press("Escape")  # leaves compare, viewer stays
+    assert lb.is_visible() and lb.locator(".stage.compare").count() == 0
+    page.keyboard.press("Escape")
+    assert page.locator(".lb").count() == 0
+    proj = projects.load("walls")
+    ratings = [e.get("rating") for e in boards.load("walls")["images"].values()]
+    for _ in range(100):  # saves land a moment after the keys
+        ratings = [e.get("rating") for e in boards.load("walls")["images"].values()]
+        if ratings.count("pick") >= 2 and ratings.count("reject") >= 2:
+            break
+        page.wait_for_timeout(50)
+    assert ratings.count("pick") >= 2 and ratings.count("reject") >= 2, ratings
+    assert not errors, errors

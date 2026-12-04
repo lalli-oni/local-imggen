@@ -3,7 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import StageBadge from '$lib/StageBadge.svelte';
 	import Thumb from '$lib/Thumb.svelte';
-	import { lightbox, type LightboxItem } from '$lib/lightbox.svelte';
+	import { lightbox, type LightboxItem, type PickRating } from '$lib/lightbox.svelte';
 	import { when } from '$lib/format';
 
 	let { data } = $props();
@@ -38,13 +38,10 @@
 		const notes = im.notes.map((n) => `${n.author}: ${n.text}`).join(' · ');
 		return {
 			url: im.url!,
+			id: im.id,
 			title: `${im.id}${ratingOf(im) ? ` · ${ratingOf(im)}` : ''} · seed ${im.seed ?? '?'}`,
 			caption: notes || pass.text || pass.extra || im.prompt || pass.prompt || ''
 		};
-	}
-
-	function open(pass: Pass, im: BoardImage) {
-		lightbox.open(items, Math.max(0, items.findIndex((x) => x.url === im.url)));
 	}
 
 	const filters: { id: Filter; label: () => string }[] = [
@@ -93,6 +90,29 @@
 		}
 		if (latest[im.id] === mine) delete local[im.id];
 	}
+
+	const byId = $derived(new Map(all.map((im) => [im.id, im])));
+	// Review mode: the viewer rates with 1/2/3 and shows the live rating (the page's state, not a snapshot)
+	const review = {
+		ratingOf: (it: LightboxItem) => (byId.get(it.id ?? '') ? ratingOf(byId.get(it.id!)!) : null) as PickRating | null,
+		rate: (it: LightboxItem, r: PickRating | 'clear') => {
+			const im = byId.get(it.id ?? '');
+			if (!im) return;
+			if (r === 'clear') {
+				if (ratingOf(im)) setRating(im, ratingOf(im) as PickRating); // the same rating again clears
+			} else if (ratingOf(im) !== r) setRating(im, r);
+		}
+	};
+
+	function open(pass: Pass, im: BoardImage) {
+		lightbox.open(items, Math.max(0, items.findIndex((x) => x.url === im.url)), review);
+	}
+
+	function startReview() {
+		const first = items.findIndex((x) => !review.ratingOf(x));
+		lightbox.open(items, Math.max(0, first), review);
+	}
+
 </script>
 
 <svelte:head><title>{p.title} · imagegen</title></svelte:head>
@@ -153,7 +173,7 @@
 			<section class="section">
 				<div class="section-head">
 					<h2>Board</h2>
-					<p class="small muted how">Pick what you want to keep: use the <b>Pick</b> / <b>Maybe</b> / <b>Reject</b> buttons under each image (click again to undo; a rejected image hides unless you tick off “hide rejects” or open Rejected). Click the image itself to view it big.</p>
+					<p class="small muted how"><button class="go" onclick={startReview} disabled={!items.length}>Review images ({toRate} unrated)</button> opens them big: <b>1</b> pick · <b>2</b> maybe · <b>3</b> reject, arrows to move, shift+arrows to compare. Or use the buttons under each image (click again to undo; a rejected image hides unless you tick off “hide rejects” or open Rejected).</p>
 					{#if failure}<p class="small fail" role="alert">{failure}</p>{/if}
 					<div class="filters">
 						{#each filters as f (f.id)}
@@ -250,7 +270,7 @@
 	}
 	.layout {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 340px;
+		grid-template-columns: minmax(0, 1fr) 260px;
 		gap: 24px;
 		align-items: start;
 	}
@@ -269,8 +289,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-		position: sticky;
-		top: 70px;
 	}
 	figure {
 		margin: 0;
@@ -317,6 +335,10 @@
 	.how {
 		margin: 4px 0 0;
 		flex-basis: 100%;
+	}
+	.go {
+		border-color: var(--accent);
+		color: var(--accent);
 	}
 	.fail {
 		margin: 4px 0 0;
