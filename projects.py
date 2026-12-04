@@ -933,16 +933,17 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--from", dest="source", help="with --stage: the image to edit (P:N, a path or CHAR:REF)")
         ap.add_argument("--text", help="with --stage: explore = extra prompt, converge = one idea for all, "
                                        "polish = the fix")
+        ap.add_argument("-p", "--preset", help="with --stage: use this preset instead of the stage's (e.g. qwen)")
         a = ap.parse_args(rest)
         if a.stage is not None:
             if a.extra or a.ref or a.chars or a.no_chars or a.strength is not None:
-                ap.error("--stage takes --from, --text, -n and --seed (the stage's settings decide the rest)")
+                ap.error("--stage takes --from, --text, --preset, -n and --seed (the stage's settings decide the rest)")
             run = stages.run_stage(a.slug, a.stage or None, a.count,
-                                   a.source, a.text, a.seed, a.author)
+                                   a.source, a.text, a.seed, a.author, a.preset)
             imagegen._print_run(run, a.open)
             return 0
-        if a.source or a.text:
-            ap.error("--from and --text need --stage")
+        if a.source or a.text or a.preset:
+            ap.error("--from, --text and --preset need --stage")
         if a.strength is not None and a.ref is None:
             ap.error("--strength needs --ref")
         if a.no_chars and a.chars:

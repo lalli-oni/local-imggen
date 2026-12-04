@@ -138,6 +138,18 @@ def test_converge_from_a_pass_image_with_one_idea(tulu, comfy):
         stages.run_stage("tulu", "converge", count=1, source="9:1")
 
 
+def test_preset_override_for_one_pass(tulu, comfy, capsys):
+    """#134: a few converge passes through another model (qwen) without touching config.toml."""
+    characters.set_state("tulu", stage="converge")
+    run = stages.run_stage("tulu", count=1, seed=1, preset="qwen")
+    assert run["preset"] == "qwen" and "qwen" in json.dumps(comfy.workflows()[-1]).lower()
+    assert projects.main(["gen", "tulu", "--stage", "-n", "1", "-p", "klein"]) == 0
+    assert stages.settings("converge")["preset"] == "klein"  # the config is unchanged
+    with pytest.raises(SystemExit):
+        projects.main(["gen", "tulu", "-p", "qwen"])  # --preset needs --stage
+    assert "need --stage" in capsys.readouterr().err
+
+
 def test_polish_needs_the_fix(tulu, comfy):
     with pytest.raises(ValueError, match="polish needs an instruction"):
         stages.run_stage("tulu", "polish")

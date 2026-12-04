@@ -25,6 +25,7 @@ gen project dataset tulu --trigger tulutoy    # <project>/lora-dataset/NN.png + 
 Captions are "trigger, pass prompt", or the image's board note when it has one. For a character LoRA a caption should
 describe what changes between images (pose, angle, background), not the character, so edit the `.txt` files before
 training. `--ratings pick,maybe` adds more, `--captions trigger` writes the trigger alone, `--force` overwrites.
+More variety from another model: `gen project gen tulu --stage converge -p qwen -n 4 --text "..."` runs one pass with Qwen (slow, more faithful; the pass records the preset). A mixed-model dataset teaches the LoRA both looks, so note which images came from which model.
 The folder is not model-specific: a model switch later costs training time, not a new dataset.
 
 ## Per-model notes (web sources, not tested on tulu; the table is filled in as runs finish)
