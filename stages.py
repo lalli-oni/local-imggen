@@ -116,12 +116,13 @@ def _offset(proj: dict, stage: str) -> int:
 
 
 def run_stage(slug: str, stage: str | None = None, count: int | None = None, source: str | None = None,
-              text: str | None = None, seed: int | None = None, author: str = "human") -> dict:
+              text: str | None = None, seed: int | None = None, author: str = "human", preset: str | None = None) -> dict:
     """A pass the way a stage generates (stage None = the project's current stage).
 
     source: the image converge/polish start from (P:N, a path, or CHARACTER:REF; default the character's
     first ref). text: explore = extra prompt text (CLI/MCP; the board leaves it out); converge = one idea for every image (instead of the
-    idea list); polish = the fix (required)."""
+    idea list); polish = the fix (required). preset: use this preset for the pass instead of the
+    stage's (e.g. qwen for a few converge passes, #134); the pass records the preset it ran with."""
     import characters
     proj = projects.load(slug)
     st = proj["state"]
@@ -137,7 +138,7 @@ def run_stage(slug: str, stage: str | None = None, count: int | None = None, sou
         raise ValueError(f"{stage} needs an instruction: the one thing to fix")
     char = cur["character"] if cur else None
     all_used = projects.cast_versions(st)
-    kwargs = dict(preset=s["preset"], count=count, seed=seed, label=f"{slug}-v{proj['version']}-{stage}",
+    kwargs = dict(preset=preset or s["preset"], count=count, seed=seed, label=f"{slug}-v{proj['version']}-{stage}",
                   styles=[])  # the look is the project's own (snippets), like a project pass
     record = {"stage": stage, "text": text}
 
