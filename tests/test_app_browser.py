@@ -93,6 +93,40 @@ def test_project_board_filters_and_lightbox(app):
     assert not errors, errors
 
 
+def test_rate_from_the_board(app):
+    """#136: the buttons under an image rate it, the pick count moves, and board.json (what the dataset reads) agrees."""
+    import boards
+    import projects
+    go, page, errors = app
+    go("/projects/walls")
+    page.wait_for_selector("article.pass")
+    assert "1 picked" in page.locator(".picks").inner_text()
+    cell = page.locator(".cell", has=page.locator("img[alt='2:2']"))
+    cell.get_by_role("button", name="Pick", exact=True).click()
+    page.wait_for_function("document.querySelector('.picks').innerText.includes('2 picked')")
+    assert cell.get_by_role("button", name="Pick", exact=True).get_attribute("aria-pressed") == "true"
+    key = boards.resolve(projects.load("walls"), "2:2")[0]
+    for _ in range(100):  # the click shows at once; the save lands a moment later
+        if boards.load("walls")["images"].get(key, {}).get("rating") == "pick":
+            break
+        page.wait_for_timeout(50)
+    assert boards.load("walls")["images"][key]["rating"] == "pick"
+    cell.get_by_role("button", name="Pick", exact=True).click()  # again: clears
+    page.wait_for_function("document.querySelector('.picks').innerText.includes('1 picked')")
+    for _ in range(100):  # the click shows at once; the save lands a moment later
+        if key not in boards.load("walls")["images"]:
+            break
+        page.wait_for_timeout(50)
+    assert key not in boards.load("walls")["images"]
+    assert not errors, errors
+
+
+def test_character_links_to_its_board(app):
+    go, page, errors = app
+    go("/characters/tulu")
+    assert "1 picked" in page.locator("a.chip[href='/projects/walls']").inner_text()
+
+
 def test_character(app):
     go, page, errors = app
     go("/characters/tulu")
@@ -100,7 +134,7 @@ def test_character(app):
     assert "chibi cthulhu" in page.locator(".info").inner_text()
     assert page.locator(".stages li.now").inner_text().lower() == "converge"
     assert page.locator(".timeline > li").count() == 2
-    assert page.locator("a[href='/projects/walls']").count() == 1
+    assert page.locator("a[href='/projects/walls']").count() == 2  # the project name and its pick-count chip
     assert images_ok(page)
     assert not errors, errors
 
@@ -212,4 +246,59 @@ def test_lightbox_zoom_and_pan(app, make_image):
 
     page.locator(".stage").click(position={"x": 4, "y": 4})  # empty stage closes
     assert page.locator(".lb").count() == 0
+    assert not errors, errors
+
+
+def test_lightbox_fits_a_tall_image_vertically(app, make_image):
+    go, page, errors = app
+    tall = str(make_image("tall.png", size=(600, 1800)))
+    page.route("**/files/**", lambda route: route.fulfill(path=tall, content_type="image/png"))
+    go("/wallpapers")
+    page.locator(".wall").first.click()
+    box = page.locator(".lb .stage img").bounding_box()
+    stage = page.locator(".lb .stage").bounding_box()
+    assert box["height"] <= stage["height"] + 1 and box["width"] < 400  # fits the height, not the natural 1800px
+    assert box["y"] >= stage["y"] - 1
+    assert not errors, errors
+
+
+def test_review_mode_keys_and_compare(app):
+    """#138: the viewer rates with 1/2/3, moves on after a rating, shift+arrows compare."""
+    import boards
+    import projects
+    go, page, errors = app
+    go("/projects/walls")
+    page.wait_for_selector("article.pass")
+    page.get_by_role("button", name="Review images").click()
+    lb = page.locator(".lb")
+    assert lb.is_visible() and "unrated" in lb.inner_text().lower()
+    first = lb.locator("strong").inner_text()
+    page.keyboard.press("1")  # pick, then on to the next image
+    assert lb.locator("strong").inner_text() != first
+    page.keyboard.press("3")  # reject that one
+    page.keyboard.press("ArrowLeft")
+    assert "pick" in lb.locator(".mark").inner_text().lower()
+    assert lb.locator(".stage img").count() == 1
+    page.keyboard.press("Shift+ArrowRight")  # compare with the neighbour
+    assert lb.locator(".stage.compare img").count() == 2
+    assert lb.locator("figure.active").count() == 1 and lb.locator("figure").nth(0).get_attribute("class").endswith("active")
+    left = lb.locator("figure figcaption").nth(0).inner_text()
+    page.keyboard.press("ArrowRight")  # arrows only switch which of the two is rated
+    assert lb.locator("figure").nth(1).get_attribute("class").endswith("active")
+    assert lb.locator("figure figcaption").nth(0).inner_text() == left  # nothing moved on
+    page.keyboard.press("2")  # maybe on the right image; no advance while comparing
+    assert "maybe" in lb.locator("figure figcaption").nth(1).inner_text().lower()
+    assert lb.locator(".stage.compare img").count() == 2
+    page.keyboard.press("Escape")  # leaves compare, viewer stays
+    assert lb.is_visible() and lb.locator(".stage.compare").count() == 0
+    page.keyboard.press("Escape")
+    assert page.locator(".lb").count() == 0
+    proj = projects.load("walls")
+    ratings = [e.get("rating") for e in boards.load("walls")["images"].values()]
+    for _ in range(100):  # saves land a moment after the keys
+        ratings = [e.get("rating") for e in boards.load("walls")["images"].values()]
+        if ratings.count("pick") >= 2 and ratings.count("reject") >= 2:
+            break
+        page.wait_for_timeout(50)
+    assert ratings.count("pick") >= 2 and ratings.count("reject") >= 2, ratings
     assert not errors, errors

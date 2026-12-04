@@ -310,3 +310,26 @@ export async function api<T>(fetch: Fetch, path: string): Promise<T> {
 export function enc(part: string): string {
 	return encodeURIComponent(part);
 }
+
+/** Rate board images (POST rate): pick / maybe / reject, or clear. Throws with the server's message. */
+export async function rate(slug: string, images: string[], rating: 'pick' | 'maybe' | 'reject' | 'clear') {
+	let res: Response;
+	try {
+		res = await fetch(`/api/projects/${enc(slug)}/rate`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ images, rating })
+		});
+	} catch {
+		throw new Error('Cannot reach gen app serve. Is it running on tulu?');
+	}
+	if (!res.ok) {
+		let msg = res.statusText;
+		try {
+			msg = (await res.json()).error ?? msg;
+		} catch {
+			/* not JSON */
+		}
+		throw new Error(msg);
+	}
+}

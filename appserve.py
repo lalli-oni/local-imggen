@@ -1,4 +1,4 @@
-"""gen app serve (#82): the viewer app. A read-only JSON API over everything imagegen made, plus the
+"""gen app serve (#82): the viewer app. A JSON API (read-only except rate/note, #136) over everything imagegen made, plus the
 built SvelteKit PWA from app/build, on 127.0.0.1.
 
     GET /api/overview                  counts, the latest wallpaper, recent runs
@@ -8,6 +8,8 @@ built SvelteKit PWA from app/build, on 127.0.0.1.
     GET /api/characters/<name>         one character: refs, palette, versions (with their refs)
     GET /api/prompts                   the prompt material in one place (#99): daily themes with their use, props, styles,
                                        preset suffixes, templates, stage instructions, character and project prompts
+    POST /api/projects/<slug>/rate     {images: ["P:N"], rating: pick|maybe|reject|clear} (#136; same code as the board)
+    POST /api/projects/<slug>/note     {image?, text}
     GET /api/runs?offset&limit&preset&q&wallpaper=1    the run history, newest first
     GET /api/runs/<date>/<run>         one run with each image's sidecar (prompt, seed, params, timing)
     GET /api/wallpapers                wallpaper runs (daily ones with theme/props) + daily.log
@@ -419,10 +421,21 @@ class Handler(boardserve.Handler):
     paths: Paths
     app_dir: Path
 
-    def do_POST(self):
-        self._err(405, "the viewer is read-only")
+    # The one write the viewer does (#136): rating and noting board images, through the board server's
+    # POST code (same Host/origin/JSON checks, same boards.rate/note, so the board and `gen project dataset`
+    # read what the app wrote). Generating, stages and refs stay with `gen board serve`.
+    WRITES = ("rate", "note")
 
-    do_PUT = do_DELETE = do_PATCH = do_POST
+    def do_POST(self):
+        parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if not (len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] in self.WRITES):
+            return self._err(405, "the viewer only rates and notes images; generate with gen board serve")
+        super().do_POST()
+
+    def do_PUT(self):
+        self._err(405, "the viewer only rates and notes images")
+
+    do_DELETE = do_PATCH = do_PUT
 
     def do_GET(self):
         if not self._host_ok():
@@ -502,14 +515,14 @@ def make_server(port: int = DEFAULT_PORT, host: str = "127.0.0.1", app_dir: Path
     """A ready server (not yet serving); port 0 picks a free one (tests)."""
     paths = Paths(Path(imagegen.load_config()["output_dir"]))
     handler = type("AppHandler", (Handler,), {"root": paths.root, "paths": paths, "index": RunIndex(paths),
-                                              "app_dir": (app_dir or APP_DIR).resolve(), "jobs": None})
+                                              "app_dir": (app_dir or APP_DIR).resolve(), "jobs": boardserve.Jobs()})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
     return srv
 
 
 USAGE = """usage: gen app serve [--port N] [--open]
-  the viewer app (read-only: projects, characters, wallpapers, every run) on http://127.0.0.1:PORT
+  the viewer app (projects, characters, wallpapers, every run; rate and note board images) on http://127.0.0.1:PORT
   (default {port}) until Ctrl+C. Install it from the browser's address bar to get its own window.
   Build the app first: cd ~/imagegen/app && npm ci && npm run build"""
 

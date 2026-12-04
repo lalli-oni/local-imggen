@@ -169,9 +169,35 @@ def test_unknown_and_empty(out_dir, server):
 
 def test_read_only_and_host_check(world, server):
     st, _, d = req(server, "POST", "/api/projects/walls", body={})
-    assert st == 405 and "read-only" in d["error"]
+    assert st == 405 and "only rates and notes" in d["error"]
+    for action in ("gen", "ref", "stage"):  # generating stays with `gen board serve`
+        assert req(server, "POST", f"/api/projects/walls/{action}", body={"count": 1})[0] == 405
     assert req(server, "DELETE", "/api/projects/walls")[0] == 405
     assert get(server, "/api/overview", headers={"Host": "evil.example"})[0] == 403
+
+
+def test_rate_and_note_write_the_board(world, server):
+    """#136: the app rates through the board's own code, so the board file (what the dataset reads) moves."""
+    st, _, d = req(server, "POST", "/api/projects/walls/rate", body={"images": ["2:2"], "rating": "pick"})
+    assert st == 200 and d["result"][0]["rating"] == "pick"
+    assert boards.load("walls")["images"][boards.resolve(projects.load("walls"), "2:2")[0]]["rating"] == "pick"
+    assert get(server, "/api/projects/walls")[2]["counts"]["pick"] == 2
+    st, _, d = req(server, "POST", "/api/projects/walls/rate", body={"images": ["2:2"], "rating": "clear"})
+    assert st == 200 and d["result"][0]["rating"] is None
+    assert get(server, "/api/projects/walls")[2]["counts"]["pick"] == 1
+    assert req(server, "POST", "/api/projects/walls/note", body={"image": "2:1", "text": "keep"})[0] == 200
+    assert req(server, "POST", "/api/projects/walls/rate", body={"images": ["9:9"], "rating": "pick"})[0] == 400
+    assert req(server, "POST", "/api/projects/walls/rate", body={"images": ["2:1"], "rating": "love"})[0] == 400
+    assert req(server, "POST", "/api/projects/nope/rate", body={"images": ["1:1"], "rating": "pick"})[0] == 404
+
+
+def test_writes_keep_the_origin_checks(world, server):
+    body = {"images": ["2:2"], "rating": "pick"}
+    path = "/api/projects/walls/rate"
+    assert req(server, "POST", path, body=body, headers={"Origin": "http://evil.example"})[0] == 403
+    assert req(server, "POST", path, body=body, headers={"Host": "evil.example"})[0] == 403
+    assert req(server, "POST", path, raw=b"images=2:2", headers={"Content-Type": "text/plain"})[0] == 415
+    assert get(server, "/api/projects/walls")[2]["counts"]["pick"] == 1
 
 
 def test_files_stay_in_output_dir(world, server, tmp_path):

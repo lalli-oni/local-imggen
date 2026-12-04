@@ -70,22 +70,51 @@
 		return `${Math.round(((scale * imgEl.clientWidth) / imgEl.naturalWidth) * 100)}%`;
 	}
 
+	const comparing = $derived(lightbox.compare >= 0 && lightbox.compare < lightbox.items.length);
+	const mark = $derived(lightbox.rated && lightbox.review ? lightbox.review.ratingOf(lightbox.rated) : null);
+
 	// Zoom to a new picture always starts from fit.
 	$effect(() => {
 		void lightbox.index;
 		reset();
 	});
 
+	const RATE_KEYS = { '1': 'pick', '2': 'maybe', '3': 'reject', '0': 'clear' } as const;
+
+	function rate(r: 'pick' | 'maybe' | 'reject' | 'clear') {
+		const item = lightbox.rated;
+		if (!item || !lightbox.review) return;
+		// the same rating again clears it, like the buttons on the board
+		const again = r !== 'clear' && lightbox.review.ratingOf(item) === r;
+		lightbox.review.rate(item, again ? 'clear' : r);
+		// browsing moves on after a rating; comparing stays on the pair, so you can rate both
+		if (!again && r !== 'clear' && !comparing && lightbox.index < lightbox.items.length - 1) lightbox.step(1);
+	}
+
 	function onkey(e: KeyboardEvent) {
 		if (!lightbox.current) return;
-		if (e.key === 'Escape') lightbox.close();
-		else if (e.key === 'ArrowRight') lightbox.step(1);
-		else if (e.key === 'ArrowLeft') lightbox.step(-1);
+		const t = e.target as HTMLElement | null;
+		if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const key = e.key;
+		if (lightbox.review && key in RATE_KEYS) rate(RATE_KEYS[key as keyof typeof RATE_KEYS]);
+		else if (key === 'Escape') {
+			if (lightbox.compare >= 0) lightbox.compare = -1;
+			else lightbox.close();
+		} else if (e.shiftKey && (key === 'ArrowRight' || key === 'ArrowDown')) lightbox.stepCompare(1);
+		else if (e.shiftKey && (key === 'ArrowLeft' || key === 'ArrowUp')) lightbox.stepCompare(-1);
+		else if (key === 'c') lightbox.compare = -1;
+		else if (comparing && (key === 'ArrowRight' || key === 'ArrowLeft'))
+			lightbox.side = key === 'ArrowRight' ? 'b' : 'a'; // only switches which of the two the numbers rate
+		else if (comparing && (key === 'ArrowDown' || key === 'ArrowUp')) lightbox.side = lightbox.side === 'a' ? 'b' : 'a';
+		else if (key === 'ArrowRight' || key === 'ArrowDown') lightbox.step(1);
+		else if (key === 'ArrowLeft' || key === 'ArrowUp') lightbox.step(-1);
+		else if (comparing) return;
 		else if (e.key === 'f') toggleFit();
 		else if (e.key === '+' || e.key === '=') zoomButton(1.25);
 		else if (e.key === '-') zoomButton(0.8);
 		else if (e.key === '0') reset();
-		else if (e.key === '1') zoomAt(actualScale(), 0, 0);
+		else if (e.key === '1' && !lightbox.review) zoomAt(actualScale(), 0, 0);
 		else return;
 		e.preventDefault();
 	}
@@ -176,6 +205,21 @@
 	{@const item = lightbox.current}
 	<div class="lb" role="dialog" aria-modal="true" aria-label={item.title}>
 		<button class="backdrop" aria-label="Close" onclick={() => lightbox.close()}></button>
+		{#if comparing}
+			{@const other = lightbox.items[lightbox.compare]}
+			<div class="stage compare" role="presentation">
+				<figure class:active={lightbox.side === 'a'}>
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+					<img src={item.url} alt={item.title} draggable="false" onclick={() => (lightbox.side = 'a')} />
+					<figcaption>{item.title}{#if lightbox.review}<span class="mark {lightbox.review.ratingOf(item) ?? 'none'}">{lightbox.review.ratingOf(item) ?? 'unrated'}</span>{/if}</figcaption>
+				</figure>
+				<figure class:active={lightbox.side === 'b'}>
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+					<img src={other.url} alt={other.title} draggable="false" onclick={() => (lightbox.side = 'b')} />
+					<figcaption>{other.title}{#if lightbox.review}<span class="mark {lightbox.review.ratingOf(other) ?? 'none'}">{lightbox.review.ratingOf(other) ?? 'unrated'}</span>{/if}</figcaption>
+				</figure>
+			</div>
+		{:else}
 		<div
 			class="stage"
 			class:zoomed={scale > 1.001}
@@ -196,12 +240,18 @@
 				style="transform: translate({tx}px, {ty}px) scale({scale})"
 			/>
 		</div>
+		{/if}
 		<header>
 			<div class="title">
-				<strong>{item.title}</strong>
+				<strong>{lightbox.rated?.title ?? item.title}{#if lightbox.review}<span class="mark {mark ?? 'none'}">{mark ?? 'unrated'}</span>{/if}</strong>
 				{#if item.caption}<span>{item.caption}</span>{/if}
 			</div>
 			<div class="tools">
+				{#if lightbox.review}
+					<button class="rb pick" class:on={mark === 'pick'} onclick={() => rate('pick')} title="1">Pick</button>
+					<button class="rb maybe" class:on={mark === 'maybe'} onclick={() => rate('maybe')} title="2">Maybe</button>
+					<button class="rb reject" class:on={mark === 'reject'} onclick={() => rate('reject')} title="3">Reject</button>
+				{/if}
 				<span class="count">{lightbox.index + 1} / {lightbox.items.length}</span>
 				<button onclick={() => zoomButton(0.8)} aria-label="Zoom out (-)">−</button>
 				<button class="zoom-level" onclick={() => reset()} title="0">{label()}</button>
@@ -212,6 +262,9 @@
 				<button onclick={() => lightbox.close()} aria-label="Close (Esc)">✕</button>
 			</div>
 		</header>
+		{#if lightbox.review}
+			<p class="keys">{#if comparing}← → switch image · 1 pick · 2 maybe · 3 reject · shift+← → swap the other image · Esc back{:else}1 pick · 2 maybe · 3 reject · 0 clear · ← → move (a rating moves on) · shift+← → compare · f fit{/if}</p>
+		{/if}
 		{#if lightbox.items.length > 1}
 			<button class="nav prev" aria-label="Previous (←)" onclick={() => lightbox.step(-1)}>‹</button>
 			<button class="nav next" aria-label="Next (→)" onclick={() => lightbox.step(1)}>›</button>
@@ -279,6 +332,7 @@
 		grid-row: 2;
 		min-height: 0;
 		display: grid;
+		grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* a definite cell, so max-height:100% below really fits */
 		place-items: center;
 		padding: 12px;
 		overflow: hidden;
@@ -295,6 +349,79 @@
 		will-change: transform;
 		cursor: zoom-in;
 		-webkit-user-drag: none;
+	}
+	.stage.compare {
+		grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+		gap: 12px;
+	}
+	.compare figure {
+		margin: 0;
+		min-width: 0;
+		min-height: 0;
+		height: 100%;
+		display: grid;
+		grid-template-rows: minmax(0, 1fr) auto;
+		justify-items: center;
+		gap: 6px;
+	}
+	.compare img {
+		cursor: pointer;
+		border: 3px solid transparent;
+		border-radius: 4px;
+	}
+	.compare figure.active img {
+		border-color: var(--accent);
+	}
+	.compare figcaption {
+		font-size: 13px;
+	}
+	.mark {
+		margin-left: 10px;
+		font-size: 12px;
+		text-transform: uppercase;
+	}
+	.mark.pick {
+		color: var(--green);
+	}
+	.mark.maybe {
+		color: var(--gold);
+	}
+	.mark.reject {
+		color: var(--red);
+	}
+	.mark.none {
+		color: var(--muted);
+	}
+	.rb.on.pick {
+		background: var(--green);
+		border-color: var(--green);
+		color: #07120b;
+	}
+	.rb.on.maybe {
+		background: var(--gold);
+		border-color: var(--gold);
+		color: #1a1303;
+	}
+	.rb.on.reject {
+		background: var(--red);
+		border-color: var(--red);
+		color: #1a0508;
+	}
+	.keys {
+		position: absolute;
+		left: 50%;
+		bottom: 8px;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 3px 10px;
+		border-radius: 6px;
+		background: rgb(13 11 20 / 0.75);
+		color: var(--muted);
+		font-size: 12px;
+		white-space: nowrap;
+		max-width: 96vw;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.stage.zoomed img {
 		cursor: grab;
