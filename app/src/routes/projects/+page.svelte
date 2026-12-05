@@ -4,10 +4,11 @@
 	let { data } = $props();
 </script>
 
-<svelte:head><title>Projects · imagegen</title></svelte:head>
+<svelte:head><title>Projects · lil tulu's dream realm</title></svelte:head>
 
 <div class="page">
-	<h1>Projects</h1>
+	<div><p class="kicker-realm">Rituals</p>
+		<h1>Projects</h1></div>
 	{#if data.projects.length}
 		<div class="cards">
 			{#each data.projects as p (p.slug)}<ProjectTile {p} />{/each}

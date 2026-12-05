@@ -46,11 +46,12 @@
 	}
 </script>
 
-<svelte:head><title>All runs · imagegen</title></svelte:head>
+<svelte:head><title>All runs · lil tulu's dream realm</title></svelte:head>
 
 <div class="page">
 	<div class="section-head">
-		<h1>All runs <span class="muted small">{data.page.total}</span></h1>
+		<div><p class="kicker-realm">Dream log</p>
+		<h1>All runs <span class="muted small">{data.page.total}</span></h1></div>
 	</div>
 	<div class="bar">
 		<input type="search" placeholder="Search prompts and themes" bind:value={text} oninput={onsearch} aria-label="Search" />
