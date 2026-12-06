@@ -45,7 +45,7 @@
 	];
 </script>
 
-<svelte:head><title>Prompts · imagegen</title></svelte:head>
+<svelte:head><title>Prompts · lil tulu's dream realm</title></svelte:head>
 
 {#snippet row(t: ThemeRow)}
 	<li>
@@ -58,7 +58,8 @@
 
 <div class="page">
 	<div class="section-head">
-		<h1>Prompts</h1>
+		<div><p class="kicker-realm">Incantations</p>
+		<h1>Prompts</h1></div>
 		<input type="search" placeholder="Filter everything…" bind:value={q} aria-label="Filter prompts" />
 	</div>
 	<p class="muted small lead">

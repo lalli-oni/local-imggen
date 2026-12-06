@@ -283,7 +283,7 @@
 	.backdrop {
 		position: absolute;
 		inset: 0;
-		background: rgb(5 4 10 / 0.94);
+		background: rgb(5 8 10 / 0.94);
 		border: 0;
 		border-radius: 0;
 		cursor: zoom-out;
@@ -297,7 +297,7 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 10px 16px;
-		background: rgb(13 11 20 / 0.8);
+		background: rgb(8 12 14 / 0.8);
 	}
 	.title {
 		display: flex;
@@ -415,7 +415,7 @@
 		margin: 0;
 		padding: 3px 10px;
 		border-radius: 6px;
-		background: rgb(13 11 20 / 0.75);
+		background: rgb(8 12 14 / 0.75);
 		color: var(--muted);
 		font-size: 12px;
 		white-space: nowrap;
@@ -437,7 +437,7 @@
 		line-height: 1;
 		width: 48px;
 		height: 72px;
-		background: rgb(13 11 20 / 0.6);
+		background: rgb(8 12 14 / 0.6);
 	}
 	.prev {
 		left: 8px;

@@ -4,13 +4,14 @@
 	import Lightbox from '$lib/Lightbox.svelte';
 
 	let { children } = $props();
+	// The realm's names for the pages; `hint` is the plain name, shown on hover and read by screen readers.
 	const nav = [
-		{ href: '/', label: 'Home' },
-		{ href: '/projects', label: 'Projects' },
-		{ href: '/characters', label: 'Characters' },
-		{ href: '/wallpapers', label: 'Wallpapers' },
-		{ href: '/prompts', label: 'Prompts' },
-		{ href: '/runs', label: 'All runs' }
+		{ href: '/', label: 'Sanctum', hint: 'Home' },
+		{ href: '/projects', label: 'Rituals', hint: 'Projects' },
+		{ href: '/characters', label: 'Familiars', hint: 'Characters' },
+		{ href: '/wallpapers', label: 'Vistas', hint: 'Wallpapers' },
+		{ href: '/prompts', label: 'Incantations', hint: 'Prompts' },
+		{ href: '/runs', label: 'Dream log', hint: 'All runs' }
 	];
 	const active = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -18,11 +19,18 @@
 
 <div class="shell">
 	<header class="top">
-		<a href="/" class="brand"><span class="logo">◢◤</span> imagegen</a>
+		<a href="/" class="brand" aria-label="lil tulu's dream realm (imagegen home)"
+			><img class="mark" src="/tulu/tulu-sticker.svg" alt="" width="36" height="36" />
+			<span class="word"><b>lil tulu</b>'s dream realm</span></a
+		>
 		<nav>
 			{#each nav as n (n.href)}
-				<a href={n.href} class:active={active(n.href)} aria-current={active(n.href) ? 'page' : undefined}
-					>{n.label}</a
+				<a
+					href={n.href}
+					title={n.hint}
+					aria-label={n.hint}
+					class:active={active(n.href)}
+					aria-current={active(n.href) ? 'page' : undefined}>{n.label}</a
 				>
 			{/each}
 		</nav>
@@ -46,21 +54,32 @@
 		align-items: center;
 		gap: 24px;
 		padding: 10px 24px;
-		background: rgb(13 11 20 / 0.85);
-		backdrop-filter: blur(10px);
+		background: var(--surface-panel);
+		backdrop-filter: blur(18px) saturate(140%);
 		border-bottom: 1px solid var(--line);
 	}
 	.brand {
 		color: var(--text);
-		font-weight: 700;
-		letter-spacing: 0.02em;
 		white-space: nowrap;
 	}
-	.logo {
-		background: linear-gradient(90deg, var(--accent), var(--cyan));
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.word {
+		font-family: var(--font-display);
+		font-weight: 500;
+		color: var(--text-2);
+	}
+	.word b {
+		font-weight: 700;
+		color: var(--ooze);
+		text-shadow: var(--glow-text-ooze);
+	}
+	.mark {
+		display: block;
+		animation: tulu-bob 3s ease-in-out infinite;
 	}
 	nav {
 		display: flex;
@@ -75,19 +94,19 @@
 	}
 	nav a:hover {
 		color: var(--text);
-		background: var(--panel);
+		background: var(--surface-hover);
 		text-decoration: none;
 	}
 	nav a.active {
-		color: var(--text);
-		background: var(--panel-2);
+		color: var(--ooze);
+		background: var(--surface-selected);
 	}
 	.loading {
 		margin-left: auto;
 		width: 60px;
 		height: 3px;
 		border-radius: 3px;
-		background: linear-gradient(90deg, var(--accent), var(--cyan), var(--accent));
+		background: linear-gradient(90deg, var(--accent), var(--violet), var(--cyan), var(--accent));
 		background-size: 200% 100%;
 		animation: slide 1s linear infinite;
 	}
