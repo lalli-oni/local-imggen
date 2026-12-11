@@ -56,7 +56,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   `project_get` returns `board` and the ratings/notes in `new_since_last_look`.
 - `lora_dataset.py` + `docs/lora-training.md` + `training/check.sh` (#134): `gen project dataset SLUG [--trigger W] [--ratings pick,maybe]
   [--captions prompt|trigger] [--out DIR] [--force]` copies the board's picked images to `<project>/lora-dataset/` as NN.png + NN.txt
-  (caption: trigger + pass prompt, or the image's board note) + dataset.json, one folder for every trainer. `training/check.sh` is a
+  (caption: trigger + what the pass asked for, or the image's board note; polish images need a note) + dataset.json, one folder for every trainer. `training/check.sh` is a
   read-only report of what is installed before any trainer is. The method (smoke run, one LoRA per model, single vs mixed) is in the doc;
   no trainer is installed by the repo.
 - `stages.py`: character stages (#68, v1; process in `docs/character-stages.md`): a character's `state.stage`

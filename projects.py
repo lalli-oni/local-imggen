@@ -1030,6 +1030,9 @@ def main(argv: list[str]) -> int:
             print(f"error: {e}", file=sys.stderr)
             return 1
         print(f"{r['count']} images + captions in {imagegen.to_windows_path(Path(r['dir'])) or r['dir']}")
+        if r["needs_note"]:
+            print("no description yet (polish passes): gen project note %s \"pose, angle, expression\" --image P:N  for %s"
+                  % (a.slug, ", ".join(r["needs_note"])))
         print("edit the .txt captions by hand: describe pose, angle and background, not the character")
         return 0
     if cmd == "board":

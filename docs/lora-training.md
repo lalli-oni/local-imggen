@@ -22,7 +22,7 @@ on tulu is marked "can't train on tulu today" (retry on native Linux after the d
 gen project rate tulu pick 1:2 1:5 ...        # on the board, or click in `gen board serve tulu`
 gen project dataset tulu --trigger tulutoy    # <project>/lora-dataset/NN.png + NN.txt + dataset.json
 ```
-Captions are "trigger, pass prompt", or the image's board note when it has one. For a character LoRA a caption should
+Captions are "trigger, what the pass asked for" (the stage's instruction wrapper is cut off), or the image's board note when it has one. Polish-pass images get only the trigger, because a polish prompt is an edit instruction, not a description; the command lists them so you can add a note (`gen project note tulu "seen from behind, standing" --image P:N`). For a character LoRA a caption should
 describe what changes between images (pose, angle, background), not the character, so edit the `.txt` files before
 training. `--ratings pick,maybe` adds more, `--captions trigger` writes the trigger alone, `--force` overwrites.
 More variety from another model: `gen project gen tulu --stage converge -p qwen -n 4 --text "..."` runs one pass with Qwen (slow, more faithful; the pass records the preset). A mixed-model dataset teaches the LoRA both looks, so note which images came from which model.

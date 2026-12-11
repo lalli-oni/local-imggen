@@ -67,3 +67,32 @@ def test_cli(proj, capsys):
     assert projects.main(["dataset", proj]) == 1  # exists
     assert "force" in capsys.readouterr().err
     assert (lora_dataset.dataset_dir(proj) / "01.txt").read_text().startswith("tapio")
+
+
+def test_stage_captions_drop_the_instruction_wrapper(out_dir, comfy, make_image):
+    """converge captions are the idea, polish images need a board note (#134)."""
+    import characters
+    import stages
+    characters.new("tulu", "lil tulu", description="chibi cthulhu", refs={"main": str(make_image("ref.png"))})
+    projects.new("tulu", "lil tulu", cast={"tulu": None})
+    import time
+    stages.run_stage("tulu", "converge", count=2, seed=1)                      # pass 1: ideas from the list
+    time.sleep(1.1)  # run folders are named by the second
+    stages.run_stage("tulu", "converge", count=1, seed=3, text="waving hello")  # pass 2: one typed idea
+    time.sleep(1.1)
+    stages.run_stage("tulu", "polish", count=1, seed=5, source="1:1", text="fix the left hand")  # pass 3
+    boards.rate("tulu", ["1:1", "1:2", "2:1", "3:1"], "pick")
+    boards.note("tulu", "seen from behind, standing", "3:1")
+    r = lora_dataset.export("tulu")
+    caps = [i["caption"] for i in r["images"]]
+    ideas = stages.DEFAULTS["converge"]["ideas"]
+    assert caps[:3] == [f"tulutoy, {ideas[0]}", f"tulutoy, {ideas[1]}", "tulutoy, waving hello"]
+    assert caps[3] == "tulutoy, seen from behind, standing" and r["needs_note"] == []
+    boards.rate("tulu", ["3:1"], "clear")
+    boards.rate("tulu", ["3:1"], "pick")
+    d = boards.load("tulu")
+    for e in d["images"].values():
+        e["notes"] = []
+    boards._save("tulu", d)
+    r = lora_dataset.export("tulu", force=True)
+    assert r["needs_note"] == ["3:1"] and r["images"][3]["caption"] == "tulutoy"
