@@ -41,9 +41,24 @@ Known risk: an RX 9060 XT report says WSL2 training starts, fills VRAM, then sta
 hung in WSL2 but ran on native Linux (#75). The Civitai WSL2 guide (25695) covers SDXL/Z-Image on gfx1201 and needs
 bitsandbytes built for gfx1201. Stop the `comfyui` service while training: it holds the GPU.
 
-## Not decided here
-Trainer install steps. They are new dependencies and go to Þór for review once `training/check.sh` shows what is
-already there; nothing in this repo installs a trainer.
+## Trainer setup (needs Þór's review: a new dependency)
+One trainer for every model: ostris/ai-toolkit lists FLUX.2 klein base 4B, FLUX.3 Image Klein, Qwen-Image 2.1 and
+Boogu Image 0.1 (README, 2026-12-11). Its README assumes an Nvidia GPU and newer torch pins than our torch 2.9.1 ROCm
+and never mentions ROCm, so expect friction.
+
+```
+~/imagegen/training/check.sh                 # read-only: what is already installed
+~/imagegen/training/setup-ai-toolkit.sh      # shows the plan, asks y/N
+```
+`setup-ai-toolkit.sh` copies `~/venvs/comfy` to `~/venvs/lora-train` (so the working ROCm torch, incl. the WSL libhsa
+fix, is reused, nothing torch-related is downloaded), freezes the torch family with a constraints file, clones
+ai-toolkit to `~/ai-toolkit` and installs its requirements into the copy. `~/venvs/comfy` is never changed. pip fails
+loudly if a requirement wants another torch; then stop and report. Not installed: bitsandbytes for gfx1201 (use
+`optimizer: adamw`, not `adamw8bit`, in the first configs). Record the printed ai-toolkit commit with the results.
+
+Before training: `sudo systemctl stop comfyui` (it holds the GPU), and start it again afterwards. The smoke config for
+klein 4B is written after the install, from the example configs in the clone (the README lists the models but I could
+not read the exact config keys from here).
 
 ## Results
 Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.

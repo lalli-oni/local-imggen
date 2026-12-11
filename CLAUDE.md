@@ -57,8 +57,9 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
 - `lora_dataset.py` + `docs/lora-training.md` + `training/check.sh` (#134): `gen project dataset SLUG [--trigger W] [--ratings pick,maybe]
   [--captions prompt|trigger] [--out DIR] [--force]` copies the board's picked images to `<project>/lora-dataset/` as NN.png + NN.txt
   (caption: trigger + what the pass asked for, or the image's board note; polish images need a note) + dataset.json, one folder for every trainer. `training/check.sh` is a
-  read-only report of what is installed before any trainer is. The method (smoke run, one LoRA per model, single vs mixed) is in the doc;
-  no trainer is installed by the repo.
+  read-only report of what is installed before any trainer is; `training/setup-ai-toolkit.sh` (opt-in, y/N) copies ~/venvs/comfy to
+  ~/venvs/lora-train and installs ostris/ai-toolkit there with the torch family frozen (never touches ~/venvs/comfy). The method (smoke run, one LoRA per model, single vs mixed) is in the doc;
+  nothing installs a trainer unless Þór runs the script.
 - `stages.py`: character stages (#68, v1; process in `docs/character-stages.md`): a character's `state.stage`
   (explore/converge/polish, `gen char set NAME --stage S`, stales nothing); a project works in its first cast
   character's stage. `run_stage` makes a pass the way `[stages.*]` in config.toml says (mode text/edit/img2img,
