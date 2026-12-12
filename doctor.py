@@ -214,6 +214,20 @@ def check_models(conf: dict, api_up: bool) -> list[dict]:
     return out
 
 
+def check_target_sizes(conf: dict) -> list[dict]:
+    """#92: a preset that sets only one of target_width / target_height. The upscale workflows need both,
+    and list_presets quietly drops the size hint for a half-set preset, so nothing else reports it."""
+    out = []
+    for name, p in conf["presets"].items():
+        have = {k for k in ("target_width", "target_height") if k in p}
+        if len(have) == 1:
+            missing = ({"target_width", "target_height"} - have).pop()
+            out.append(_check(f"preset {name} target size", "warn",
+                              f"sets {', '.join(sorted(have))} but not {missing}",
+                              f"add {missing} to [presets.{name}] in config.toml, or remove the other one"))
+    return out
+
+
 def check_workflows(conf: dict) -> list[dict]:
     """Every {{key}} in each workflow a preset can use (text, img2img, inpaint, edit) must get a value."""
     out = []
@@ -372,6 +386,7 @@ def run_checks(include_mcp: bool = True) -> list[dict]:
     checks.append(check_torch())
     checks += check_models(conf, api_up=stats is not None)
     checks += check_workflows(conf)
+    checks += check_target_sizes(conf)
     checks.append(check_styles(conf))
     if stats is not None:
         checks.append(check_nodes(conf, conf["comfy_url"]))
