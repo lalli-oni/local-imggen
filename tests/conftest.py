@@ -52,6 +52,7 @@ def fast_polls(monkeypatch):
     monkeypatch.setattr(imagegen, "POLL_EVERY", 0.01)
     monkeypatch.setattr(imagegen, "RETRY_EVERY", 0.01)
     monkeypatch.setattr(bakeoff, "SETTLE_STEP", 0.01)
+    monkeypatch.setattr(imagegen, "SETTLE_STEP", 0.01)
 
 
 @pytest.fixture

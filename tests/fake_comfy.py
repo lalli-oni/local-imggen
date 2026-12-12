@@ -213,6 +213,11 @@ class FakeComfy:
                          "vram_total": 16 * 1024 ** 3, "vram_free": fake.vram_free}]
                     return self._send(200, {"system": {"comfyui_version": "fake", "ram_total": 24 * 1024 ** 3,
                                                        "ram_free": fake.ram_free}, "devices": devs})
+                if u.path == "/history":  # newest finished jobs, as ComfyUI: {id: {"prompt": [n, id, workflow, ...]}}
+                    done = [pid for pid in fake.order if fake.prompts[pid].get("done")]
+                    done = done[::-1][:int(q.get("max_items", len(done)))]
+                    return self._send(200, {pid: {"prompt": [i, pid, fake.prompts[pid]["workflow"], {}, []]}
+                                            for i, pid in enumerate(done)})
                 if u.path.startswith("/history/"):
                     return self._send(200, fake._history(u.path.rsplit("/", 1)[1]))
                 if u.path == "/view":

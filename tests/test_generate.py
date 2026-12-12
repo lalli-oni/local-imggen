@@ -392,3 +392,28 @@ def test_cast_pass_does_not_reuse_the_scene_seed():
     assert wf["7"]["inputs"]["seed"] == "{{seed}}" and wf["13"]["inputs"]["seed"] == "{{cast_seed}}"
     assert imagegen.cast_seed(5) != 5
     assert 0 <= imagegen.cast_seed(imagegen.MAX_SEED - 1) < imagegen.MAX_SEED
+
+
+def test_switching_model_unloads_the_old_one(comfy):
+    """#142: draft (SDXL) then klein: ComfyUI frees the SDXL checkpoint first; the same model again keeps it."""
+    imagegen.generate("a cabin", "draft", seed=1)
+    assert comfy.frees == 0  # nothing ran before
+    imagegen.generate("a cabin", "draft", seed=2)
+    assert comfy.frees == 0  # same checkpoint
+    imagegen.generate("a cabin", "klein", seed=3)
+    assert comfy.frees == 1  # other family
+    imagegen.generate("a cabin", "klein", seed=4)
+    assert comfy.frees == 1
+
+
+def test_unload_failure_does_not_stop_the_run(comfy, monkeypatch):
+    imagegen.generate("a cabin", "draft", seed=1)
+    monkeypatch.setattr(imagegen.Comfy, "free", lambda self: (_ for _ in ()).throw(OSError("down")))
+    run = imagegen.generate("a cabin", "klein", seed=2)
+    assert len(run["images"]) == 1
+
+
+def test_workflow_models_reads_unet_and_checkpoint_only():
+    wf = {"1": {"inputs": {"ckpt_name": "a.safetensors"}}, "2": {"inputs": {"unet_name": "b.gguf", "vae_name": "v"}},
+          "3": {"inputs": {"model_name": "up.pth"}}}
+    assert imagegen.workflow_models(wf) == {"a.safetensors", "b.gguf"}

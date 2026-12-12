@@ -193,6 +193,19 @@ def _is_timeout(e: BaseException) -> bool:
     return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
 
 
+SETTLE_MAX = 20.0   # s to wait for /free to take effect (Comfy.unload)
+SETTLE_STEP = 0.5
+AUTO_UNLOAD = True  # #142: free ComfyUI's models before a job on another model; gen bakeoff does it itself
+
+
+def workflow_models(workflow: dict) -> set[str]:
+    """The diffusion model / checkpoint files a workflow loads (not VAEs, encoders or upscalers: those can
+    differ inside one family)."""
+    return {str(v) for node in workflow.values() if isinstance(node, dict)
+            for k, v in (node.get("inputs") or {}).items()
+            if k in ("unet_name", "ckpt_name") and isinstance(v, str)}
+
+
 class Comfy:
     def __init__(self, url: str):
         self.url = url.rstrip("/")
@@ -235,6 +248,37 @@ class Comfy:
 
     def system_stats(self) -> dict:
         return json.loads(self._get("/system_stats", timeout=5))
+
+    def vram_used_gib(self) -> float | None:
+        try:
+            dev = next(d for d in self.system_stats().get("devices", []) if "vram_total" in d)
+            return (dev["vram_total"] - dev["vram_free"]) / 1024 ** 3
+        except Exception:
+            return None
+
+    def unload(self, step: float | None = None, limit: float | None = None) -> None:
+        """free(), then wait until VRAM use stops falling: /free only sets flags that ComfyUI's worker acts
+        on a moment later, and the next model must not load on top of the old one (#142)."""
+        step = SETTLE_STEP if step is None else step
+        limit = SETTLE_MAX if limit is None else limit
+        self.free()
+        t0, last = time.time(), self.vram_used_gib()
+        while time.time() - t0 < limit:
+            time.sleep(step)
+            now = self.vram_used_gib()
+            if now is None or last is None or (now >= last - 0.05 and time.time() - t0 >= 2 * step):
+                return
+            last = now
+
+    def last_models(self) -> set[str]:
+        """Model files (diffusion model / checkpoint) of the job ComfyUI ran last, anyone's; empty when
+        unknown (fresh start, history cleared). That is what is probably still loaded."""
+        try:
+            hist = json.loads(self._get("/history?max_items=1", timeout=POLL_TIMEOUT))
+            entry = next(iter(hist.values()))
+            return workflow_models(entry["prompt"][2])
+        except Exception:
+            return set()
 
     CRASH_HINT = ("ComfyUI probably crashed (often out of RAM/VRAM): "
                   "journalctl -u comfyui -n 50; sudo dmesg | grep -i oom")
@@ -1268,6 +1312,21 @@ def keep_awake():
                     proc.kill()
 
 
+def _unload_other_family(comfy: Comfy, wf: dict) -> None:
+    """#142: ComfyUI keeps the last model loaded. Before a job on a different diffusion model, free it, so
+    the two never sit in RAM/VRAM together (swapping stalled Windows). Same model again (Qwen scene then
+    Qwen edit, klein t2i then klein edit) keeps it loaded. Best effort: a failed /free only costs a log line."""
+    new = workflow_models(wf)
+    old = comfy.last_models() if new else set()
+    if not old or old & new:
+        return
+    log(f"unloading {', '.join(sorted(old))} before {', '.join(sorted(new))}")
+    try:
+        comfy.unload()
+    except Exception as e:
+        log(f"   could not unload models first ({e})")
+
+
 def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, cfg: float | None = None, label: str | None = None,
@@ -1456,6 +1515,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             for i in range(count):
                 s = (base_seed + i) % MAX_SEED
                 wf = fill(template, {**params, "seed": s, "cast_seed": cast_seed(s), "prompt": dress(per_image[i])})
+                if i == 0 and AUTO_UNLOAD:
+                    _unload_other_family(comfy, wf)
                 jobs.append((s, comfy.queue(wf), time.time(), wf))
             log(f"queued {count} x {preset} (seeds {base_seed}..) -> {run_dir}")
 
