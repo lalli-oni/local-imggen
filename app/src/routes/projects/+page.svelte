@@ -15,7 +15,10 @@
 
 	function set(f: F.ProjectFilter) {
 		const u = new URL(page.url);
-		u.search = F.projectParams(f).toString();
+		const keep = new URLSearchParams(u.search);
+		for (const k of ['q', 'sort', 'stale', 'picks', 'unrated', 'recent', 'cast', 'stage', 'refs', 'project']) keep.delete(k);
+		F.projectParams(f).forEach((v, k) => keep.set(k, v));
+		u.search = keep.toString();
 		goto(u, { replaceState: true, keepFocus: true, noScroll: true });
 	}
 	function toggle(param: string, key: string) {

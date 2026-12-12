@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { Chip, Facet } from './filter';
 
 	let {
@@ -33,10 +34,16 @@
 
 	// the box keeps what is typed; the URL (q) follows after a short pause
 	let text = $state('');
-	$effect(() => {
-		text = q;
-	});
 	let timer: ReturnType<typeof setTimeout>;
+	$effect(() => {
+		// the URL changed (a chip, clear all, back button): drop a pending search and show it, but never
+		// rewrite what is being typed (the URL only holds the trimmed text)
+		if (q !== untrack(() => text.trim())) {
+			clearTimeout(timer);
+			text = q;
+		}
+		return () => clearTimeout(timer);
+	});
 	function typed() {
 		clearTimeout(timer);
 		timer = setTimeout(() => onq(text.trim()), 250);
