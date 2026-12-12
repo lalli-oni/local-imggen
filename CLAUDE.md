@@ -73,7 +73,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   Types for every endpoint live in `app/src/lib/api.ts`: change them with appserve.py. Run summaries are cached per
   run.json mtime (`RunIndex`). #99: `/api/prompts` + the Prompts page (`prompts_overview`): daily themes with
   how often each was used, props, styles, preset suffixes, daily templates, stage instructions, character and project
-  prompts, read-only, with a filter box; one page, no editing yet. Tests: test_appserve.py, test_app_browser.py (needs the build; CI builds it).
+  prompts, read-only, with a filter box; one page, no editing yet. #100: the Projects and Characters lists have search, sort, status/stage/cast/project filters with counts, removable chips and a clear-all, all in the URL query string (`app/src/lib/filter.ts`, client-side on the list the API sends; `npm test` runs its unit tests with node). Tests: test_appserve.py, test_app_browser.py (needs the build; CI builds it), test_app_unit.py.
 - `daily.py`: `gen daily` (#3): picks the day's theme from `[daily]` in config.toml (a date-seeded pick among themes
   not used by past daily runs in `no_repeat_days`; `[daily.dates]` ("MM-DD" or "YYYY-MM-DD"), `[daily.months]`, `[daily.weekdays]` replace them, most specific first), puts the `cast` characters' descriptions
   first, runs the preset, sets the first image as wallpaper. Default preset `wallpaper_cast` (#52, scene first: Qwen draws the theme
