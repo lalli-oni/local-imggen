@@ -155,6 +155,35 @@ def test_workflow_placeholder_without_value(monkeypatch):
     assert "sparkle" in checks["preset draft"]["detail"]
 
 
+def test_half_set_target_size_warns(monkeypatch):
+    conf = imagegen.load_config()
+    conf["presets"]["wallpaper"].pop("target_height")
+    checks = by_name(doctor.check_target_sizes(conf))
+    assert list(checks) == ["preset wallpaper target size"]
+    c = checks["preset wallpaper target size"]
+    assert c["status"] == "warn"
+    assert "target_width" in c["detail"] and "target_height" in c["detail"].split("not")[-1]
+    assert "[presets.wallpaper]" in c["fix"]
+
+
+def test_half_set_target_size_other_key_and_no_warning_when_complete():
+    conf = imagegen.load_config()
+    conf["presets"]["draft"]["target_height"] = 1080  # only height set
+    assert [c["name"] for c in doctor.check_target_sizes(conf)] == ["preset draft target size"]
+    assert "missing" not in doctor.check_target_sizes(conf)[0]["detail"]
+    # a complete config (both keys, or neither) reports nothing
+    assert doctor.check_target_sizes(imagegen.load_config()) == []
+
+
+def test_half_set_target_size_in_run_checks(healthy, monkeypatch):
+    conf = imagegen.load_config()
+    conf["presets"]["draft"]["target_width"] = 1920
+    monkeypatch.setattr(imagegen, "load_config", lambda: conf)
+    checks = by_name(doctor.run_checks(include_mcp=False))
+    assert checks["preset draft target size"]["status"] == "warn"
+    assert checks["preset wallpaper"]["status"] == "ok"
+
+
 def test_output_dir(out_dir, tmp_path):
     assert "created on the first run" in doctor.check_output_dir({"output_dir": str(out_dir)})["detail"]
     out_dir.mkdir()
