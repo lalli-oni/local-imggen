@@ -2,7 +2,7 @@
 
 Project threads run in the cloud and can't reach tulu (trusted devices + projects isn't supported yet).
 `gen tunnel` serves an allow-list of mcp_server.py's tools (TOOLS: render, poll, read results; no shell,
-nothing that changes the desktop or project state) over MCP's streamable HTTP on 127.0.0.1, and opens
+nothing that changes the desktop; project/character changes only behind human-only locks, #151) over MCP's streamable HTTP on 127.0.0.1, and opens
 a Cloudflare quick tunnel (`cloudflared`, no account) to it. Image paths must be image files inside
 output_dir, and arguments are range-checked (LIMITS) before a tool runs. It prints the URL and a fresh
 random token; Þór pastes both into the thread. The token is checked before a request body is read.
@@ -47,11 +47,19 @@ MAX_BODY = 64 * 1024  # tool arguments are small; images only ever go out
 MAX_BAD = 20  # rejected requests (wrong token, too large) before the tunnel closes itself
 RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests)
 
-# The tools a thread may call. Read and render only: nothing that touches the Windows desktop
-# (set_wallpaper, open_contact_sheet), reads an arbitrary folder (project_import) or changes project or
-# character state. Adding one is a deliberate edit here, reviewed like any change.
+# The tools a thread may call. Nothing that touches the Windows desktop (set_wallpaper,
+# open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
+# here, reviewed like any change. The ones in GATED change project or character state: they work only
+# while a human has unlocked their lock on tulu (`gen tunnel unlock`, #151).
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
-         "vary", "edit", "cutout", "project_list", "project_get", "character_list", "character_get")
+         "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
+         "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
+         "project_note", "character_new", "character_update")
+GATED = {"project_new": "projects", "project_update": "projects", "project_generate": "projects",
+         "project_promote": "projects", "project_keep": "projects", "project_rate": "projects",
+         "project_note": "projects", "character_new": "characters", "character_update": "characters"}
+LOCKS = ("projects", "characters")
+LOCK_MIN = 120  # an unlock lasts this long unless `--min` says otherwise
 PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir
 RUN_PATH_ARGS = {"run_dir"}  # must be a run folder (or its run.json) inside output_dir (#103)
 LIMITS = {  # argument name -> (min, max); anything outside is refused before the tool runs
@@ -59,6 +67,10 @@ LIMITS = {  # argument name -> (min, max); anything outside is refused before th
     "strength": (0.0, 1.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
     "history": (0, 20), "offset": (0, 10000)}
 MAX_TEXT = 4000  # characters in any one string argument
+MAX_DICT = 20000  # characters of JSON in one dict argument (params, snippets, refs, docs, cast)
+ID_RE = re.compile(r"\d+:\d+$")  # a pass image "P:N"
+CHAR_REF_RE = re.compile(r"[a-z0-9-]+:[a-z0-9_-]+$")  # a character's ref "CHARACTER:REF" (not a path)
+DOC_EXTS = {".md", ".txt"}
 URL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")  # not the API host in error lines
 URL_WAIT_S = 60
 INSTALL_HINT = """cloudflared is not installed. On tulu (WSL), a pinned, checksum-checked binary in ~/.local/bin:
@@ -122,6 +134,119 @@ def _image_in_output(value: str) -> str:
     return str(p)
 
 
+# ---------------------------------------------------------------- the locks (#151)
+# Only a human at a terminal on tulu changes them (`gen tunnel unlock|lock`). They are a file outside
+# output_dir that no tunnel tool reads or writes, read again on every call, and anything but a clear
+# "unlocked until T" means locked.
+
+def lock_file() -> Path:
+    return Path(os.environ.get("IMAGEGEN_TUNNEL_LOCKS") or Path.home() / ".config/imagegen/tunnel-locks.json")
+
+
+def _locks_in_output() -> bool:
+    import imagegen
+    try:
+        return lock_file().resolve().is_relative_to(Path(imagegen.load_config()["output_dir"]).expanduser().resolve())
+    except OSError:
+        return True
+
+
+def lock_state(now: float | None = None) -> dict[str, float | None]:
+    """{lock: unix time it re-locks, or None while locked}. Fails closed."""
+    now = time.time() if now is None else now
+    out: dict[str, float | None] = dict.fromkeys(LOCKS)
+    try:
+        if _locks_in_output():  # tools can write there: never trust it
+            return out
+        data = json.loads(lock_file().read_text())
+        for name in LOCKS:
+            until = data.get(name) if isinstance(data, dict) else None
+            if isinstance(until, (int, float)) and not isinstance(until, bool) and until > now and until != float("inf"):
+                out[name] = float(until)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return out
+
+
+def is_unlocked(name: str) -> bool:
+    return lock_state()[name] is not None
+
+
+def set_locks(names: list[str], minutes: float | None) -> None:
+    """Unlock names for `minutes`, or lock them (None). Human side only: no tool calls this."""
+    f = lock_file()
+    try:
+        data = json.loads(f.read_text())
+        data = data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        data = {}
+    now = time.time()
+    for name in LOCKS:
+        if name in names:
+            data[name] = None if minutes is None else now + minutes * 60
+        elif not (isinstance(data.get(name), (int, float)) and data[name] > now):
+            data[name] = None
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f.name + ".tmp")
+    tmp.write_text(json.dumps(data))
+    os.chmod(tmp, 0o600)
+    tmp.replace(f)
+
+
+def describe_locks() -> list[str]:
+    st = lock_state()
+    return [f"{n:11} " + ("LOCKED" if st[n] is None else "unlocked until " + time.strftime("%H:%M", time.localtime(st[n])))
+            for n in LOCKS]
+
+
+def _in_output(value: str, exts: set[str], what: str) -> str:
+    import imagegen
+    root = Path(imagegen.load_config()["output_dir"]).expanduser().resolve()
+    try:
+        p = imagegen.to_linux_path(value).resolve()
+    except Exception:  # noqa: BLE001
+        p = None
+    if p is None or not p.is_relative_to(root) or p.suffix.lower() not in exts or not p.is_file():
+        raise ValueError(f"must be an existing {what} inside the imagegen output folder")
+    return str(p)
+
+
+def _image_or_id(value: str, allow_char_ref: bool = False) -> str:
+    """"P:N" (or "CHARACTER:REF" when allowed) pass as they are; anything else must be an image in output_dir."""
+    v = value.strip()
+    if ID_RE.match(v) or (allow_char_ref and CHAR_REF_RE.match(v)):
+        return v
+    return _image_in_output(value)
+
+
+def _check_paths_in(name: str, v):
+    """Paths inside the structured arguments the state-changing tools take."""
+    import projects
+    if name in ("image", "images", "source") or (name == "refs" and isinstance(v, list)):
+        one = lambda x: _image_or_id(x, allow_char_ref=name == "source") if name != "refs" else _image_in_output(x)  # noqa: E731
+        return [one(x) for x in v] if isinstance(v, list) else one(v)
+    if name == "refs" and isinstance(v, dict):  # {name: path or {"path", "role"}}
+        out = {}
+        for k, x in v.items():
+            if isinstance(x, dict):
+                x = {**x, "path": _image_in_output(x["path"])} if isinstance(x.get("path"), str) else x
+            elif isinstance(x, str):
+                x = _image_in_output(x)
+            elif x is not None:
+                raise ValueError(f"refs.{k}: a path, {{path, role}} or null")
+            out[k] = x
+        return out
+    if name == "docs" and isinstance(v, dict):  # {name: .md/.txt path}
+        return {k: (_in_output(x, DOC_EXTS, ".md/.txt file") if x else x) for k, x in v.items()}
+    if name == "params" and isinstance(v, dict):
+        for k, x in v.items():
+            if k in LIMITS and isinstance(x, (int, float)) and not isinstance(x, bool):
+                lo, hi = LIMITS[k]
+                if not lo <= x <= hi:
+                    raise ValueError(f"params.{k}: must be between {lo} and {hi}")
+    return v
+
+
 def check_args(arguments: dict) -> dict:
     """Refuse out-of-range numbers, long strings and paths outside output_dir. Returns the arguments
     with paths resolved (symlinks followed), so the tool opens exactly the file that was checked."""
@@ -130,7 +255,12 @@ def check_args(arguments: dict) -> dict:
         if isinstance(v, str):
             if len(v) > MAX_TEXT or "\x00" in v:
                 raise ValueError(f"{name}: at most {MAX_TEXT} characters, no NUL")
-            if name in PATH_ARGS:
+            if name in ("image", "source"):
+                try:
+                    v = _check_paths_in(name, v)
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}") from None
+            elif name in PATH_ARGS:
                 try:
                     v = _image_in_output(v)
                 except ValueError as e:
@@ -144,6 +274,18 @@ def check_args(arguments: dict) -> dict:
         elif isinstance(v, list):
             if len(v) > 20 or not all(isinstance(x, str) and len(x) <= 200 for x in v):
                 raise ValueError(f"{name}: at most 20 short strings")
+            if name in ("images", "refs"):  # refs: generate/edit take a list of image paths
+                try:
+                    v = _check_paths_in(name, v)
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}") from None
+        elif isinstance(v, dict):
+            if len(json.dumps(v)) > MAX_DICT or "\\u0000" in json.dumps(v):
+                raise ValueError(f"{name}: too large")
+            try:
+                v = _check_paths_in(name, v)
+            except (ValueError, KeyError) as e:
+                raise ValueError(f"{name}: {e}") from None
         elif isinstance(v, (int, float)) and not isinstance(v, bool) and name in LIMITS:
             lo, hi = LIMITS[name]
             if not lo <= v <= hi:
@@ -152,13 +294,16 @@ def check_args(arguments: dict) -> dict:
     return out
 
 
-def _guarded(fn):
-    """fn with check_args in front; same signature, so the MCP schema is unchanged."""
+def _guarded(fn, lock: str | None = None):
+    """fn with the lock check and check_args in front; same signature, so the MCP schema is unchanged."""
     from mcp.server.mcpserver.exceptions import ToolError
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        if lock and not is_unlocked(lock):  # checked on every call: a human's lock/unlock applies at once
+            raise ToolError(f"the '{lock}' lock is on: this changes {lock}, and only the user can unlock it "
+                            f"on tulu (`gen tunnel unlock {lock}`). Ask them; tunnel_status shows the locks.")
         bound = sig.bind(*args, **kwargs)
         try:
             checked = check_args(bound.arguments)
@@ -169,7 +314,7 @@ def _guarded(fn):
 
 
 def make_mcp():
-    """A separate MCP server holding only TOOLS (wrapped), with mcp_server's instructions."""
+    """A separate MCP server holding only TOOLS (wrapped, GATED ones behind their lock), with mcp_server's instructions."""
     from mcp.server.mcpserver import MCPServer
 
     import mcp_server
@@ -177,7 +322,14 @@ def make_mcp():
     server = MCPServer("imagegen-tunnel", instructions=mcp_server.mcp.instructions)
     for name in TOOLS:
         fn = getattr(mcp_server, name)
-        server.add_tool(_guarded(fn), name=name)
+        server.add_tool(_guarded(fn, GATED.get(name)), name=name)
+
+    def tunnel_status() -> dict:
+        """Which locks are on. A locked tool refuses; only the user can unlock one, on tulu."""
+        st = lock_state()
+        return {n: ("locked" if st[n] is None else f"unlocked, about {max(1, int((st[n] - time.time()) / 60))} min left")
+                for n in LOCKS}
+    server.add_tool(tunnel_status, name="tunnel_status")
     return server
 
 
@@ -350,6 +502,7 @@ def serve(port: int = DEFAULT_PORT, idle_min: float = IDLE_MIN, local: bool = Fa
         sock.close()
         raise SystemExit(f"port {port} is in use ({e}): is a gen tunnel already open? Or use --port.")
     try:
+        set_locks(list(LOCKS), None)  # an unlock left by a tunnel that was killed never carries over
         server = make_server(port, token, idle_min * 60)
         if local:
             url = f"http://127.0.0.1:{port}/mcp"
@@ -362,11 +515,17 @@ def serve(port: int = DEFAULT_PORT, idle_min: float = IDLE_MIN, local: bool = Fa
         print(f"\nimagegen tunnel is open: the imagegen MCP tools only, no shell.\n"
               f"Paste this line into the project thread:\n\n"
               f"  imagegen tunnel: IMAGEGEN_TUNNEL_URL={url} IMAGEGEN_TUNNEL_TOKEN={token}\n\n"
+              f"Locks (a human unlocks them in another terminal: gen tunnel unlock projects|characters):\n  "
+              + "\n  ".join(describe_locks()) + "\n"
               f"Every request is logged below. Ctrl-C closes it; so do {idle_min:g} min without requests.\n"
               f"The token is new each time, so an old one stops working when this closes.\n", flush=True)
         server.run(sockets=[sock])
     finally:
         sock.close()
+        try:
+            set_locks(list(LOCKS), None)  # closing the tunnel locks everything again
+        except OSError:
+            pass
         _warn_running_jobs()
         if proc and proc.poll() is None:
             proc.terminate()
@@ -440,6 +599,12 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--local", action="store_true", help="no cloudflared: serve on 127.0.0.1 only")
     sub = ap.add_subparsers(dest="cmd", title="thread side (no subcommand = open the tunnel, on tulu)")
     sub.add_parser("tools", help="list the tools behind the tunnel")
+    sub.add_parser("locks", help="show the projects/characters locks (on tulu)")
+    u = sub.add_parser("unlock", help="let threads change projects/characters, for a while (on tulu, asks y/N)")
+    u.add_argument("names", nargs="+", choices=[*LOCKS, "all"])
+    u.add_argument("--min", type=float, default=LOCK_MIN, help=f"minutes until it locks again (default {LOCK_MIN})")
+    lk = sub.add_parser("lock", help="lock again (default: all)")
+    lk.add_argument("names", nargs="*", choices=[*LOCKS, "all"])
     c = sub.add_parser("call", help="call one tool")
     c.add_argument("tool")
     c.add_argument("args", nargs="?", default="{}", help="JSON object of arguments")
@@ -459,6 +624,26 @@ def main(argv: list[str]) -> int:
 
 
 def _run(a) -> int:
+    if a.cmd == "locks":
+        print("\n".join(describe_locks()))
+        return 0
+    if a.cmd == "lock":
+        set_locks(list(LOCKS) if not a.names or "all" in a.names else a.names, None)
+        print("\n".join(describe_locks()))
+        return 0
+    if a.cmd == "unlock":
+        names = list(LOCKS) if "all" in a.names else a.names
+        if not 0 < a.min <= 24 * 60:
+            raise SystemExit("--min must be between 0 and 1440")
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise SystemExit("unlock needs a person at a terminal: run it yourself on tulu")
+        print(f"Threads will be able to change {' and '.join(names)} through the tunnel for {a.min:g} min "
+              "(and until it closes).")
+        if input("Unlock? [y/N] ").strip().lower() != "y":
+            raise SystemExit("not unlocked")
+        set_locks(names, a.min)
+        print("\n".join(describe_locks()))
+        return 0
     if a.cmd == "tools":
         for name, desc in list_tools(*_client_target()):
             print(f"{name:20} {desc}")

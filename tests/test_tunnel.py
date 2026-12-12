@@ -128,14 +128,16 @@ def test_tunnel_accepts_any_host_header(server):
 def test_only_the_allow_listed_tools_are_served(server):
     url, _ = server
     names = {n for n, _ in tunnel.list_tools(url, TOKEN)}
-    assert names == set(tunnel.TOOLS)
-    for risky in ("set_wallpaper", "open_contact_sheet", "project_import", "project_update", "character_new"):
+    assert names == set(tunnel.TOOLS) | {"tunnel_status"}
+    for risky in ("set_wallpaper", "open_contact_sheet", "project_import"):
         assert risky not in names
 
 
 def test_allow_listed_tools_keep_their_schema():
     full = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     for t in asyncio.run(tunnel.make_mcp().list_tools()):
+        if t.name == "tunnel_status":
+            continue
         assert t.input_schema == full[t.name].input_schema and t.description == full[t.name].description
 
 
