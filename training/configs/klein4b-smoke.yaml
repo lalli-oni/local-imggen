@@ -43,8 +43,9 @@ config:
         arch: "flux2_klein_4b"
         quantize: true       # bf16 (~8 GB + activations) hit HIP OOM at 15.8 GiB on tulu (2026-12-12)
         qtype: "qfloat8"
-        quantize_te: true
-        qtype_te: "qfloat8"
+        # Qwen3-4B text encoder: with qfloat8 it still hit HIP OOM (14.8 GiB) while caching embeddings;
+        # plain bf16 (~8 GB, alone on the GPU while caching, then parked on CPU by low_vram) is the next try.
+        quantize_te: false
         low_vram: true
       sample:
         sampler: "flowmatch"
