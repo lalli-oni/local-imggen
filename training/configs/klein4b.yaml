@@ -1,10 +1,10 @@
 ---
-# #134 smoke run: FLUX.2 klein 4B (base) LoRA on the lil tulu dataset.
+# #134 run (smoke test 200 steps was too short, now 2000): FLUX.2 klein 4B (base) LoRA on the lil tulu dataset.
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_HIP_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-smoke.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b.yaml
 job: extension
 config:
-  name: "tulu_klein4b_smoke"
+  name: "tulu_klein4b"
   process:
     - type: "sd_trainer"
       training_folder: "/home/tulu/lora-runs"
@@ -17,7 +17,7 @@ config:
         linear_alpha: 32
       save:
         dtype: float16
-        save_every: 100
+        save_every: 250
         max_step_saves_to_keep: 4
       datasets:
         - folder_path: "/mnt/c/Users/lalli/Pictures/imagegen/projects/tulu/lora-dataset"
@@ -29,7 +29,7 @@ config:
       train:
         batch_size: 1
         cache_text_embeddings: true
-        steps: 200
+        steps: 2000   # 200 was too few: the step-200 LoRA samples were not tulu yet (2026-12-12)
         gradient_accumulation: 1
         train_unet: true
         train_text_encoder: false
@@ -49,7 +49,7 @@ config:
         low_vram: true
       sample:
         sampler: "flowmatch"
-        sample_every: 100
+        sample_every: 250
         sample_start_step: 0
         width: 768
         height: 768
