@@ -154,6 +154,46 @@ def test_wallpapers(app):
     assert not errors, errors
 
 
+def test_project_and_character_filters_live_in_the_url(app):
+    import characters
+    import projects
+
+    projects.new("icons", "Icons", "OS theme icons", prompt="flat icon")
+    characters.new("tapio", "Tapio", description="deadpan tapir")
+    go, page, errors = app
+    go("/projects")
+    assert page.locator("a.tile").count() == 2
+    page.get_by_label("Search").fill("theme")
+    page.wait_for_url("**/projects?q=theme")
+    page.wait_for_function("document.querySelectorAll('a.tile').length === 1")
+    assert "Icons" in page.locator("a.tile").inner_text()
+    assert "theme" in page.locator(".active-chip").inner_text()
+    page.reload()  # the URL restores the same view
+    page.wait_for_selector("a.tile")
+    assert page.locator("a.tile").count() == 1
+    assert page.get_by_label("Search").input_value() == "theme"
+    page.get_by_role("button", name="Remove filter").click()
+    page.wait_for_function("document.querySelectorAll('a.tile').length === 2")
+    page.get_by_role("button", name="tulu 1").click()  # cast filter, with its count
+    page.wait_for_url("**/projects?cast=tulu")
+    assert page.locator("a.tile").count() == 1 and "Walls" in page.locator("a.tile").inner_text()
+    page.get_by_role("button", name="Has stale assets 0").click()
+    page.wait_for_function("document.querySelectorAll('a.tile').length === 0")
+    assert "No projects match" in page.locator(".empty").inner_text()
+    page.get_by_role("button", name="Clear filters").click()
+    page.wait_for_function("document.querySelectorAll('a.tile').length === 2")
+    assert page.url.endswith("/projects")
+
+    go("/characters?stage=converge")
+    assert page.locator("a.tile").count() == 1 and "tulu" in page.locator("a.tile").inner_text().lower()
+    page.get_by_role("button", name="Clear all").click()
+    page.wait_for_function("document.querySelectorAll('a.tile').length === 2")
+    page.get_by_role("button", name="walls 1").click()  # project filter
+    page.wait_for_url("**/characters?project=walls")
+    assert page.locator("a.tile").count() == 1
+    assert not errors, errors
+
+
 def test_runs_search_and_detail(app):
     go, page, errors = app
     go("/runs")

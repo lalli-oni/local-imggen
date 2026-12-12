@@ -30,6 +30,7 @@ jobs:
         run: |
           npm ci
           npm run check
+          npm test  # #100: filter/sort unit tests (node --test, no extra dependency)
           npm run build
       - name: ./test.sh
         env:
