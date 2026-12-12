@@ -18,6 +18,8 @@ Settings live in config.toml under [daily]:
            stand_in = "" the scene has nobody in it and the cast pass adds the characters instead.
            [daily.stand_ins] CHARACTER = "a rough look-alike": that character's stand-in instead of stand_in
            (ignored when stand_in = "")
+  companions, shots     optional lists (#150): the date picks one companion (another creature in the scene) and
+           one camera shot, added to the theme before the props
   props, props_per_day  [daily.props] category = [items]: each day props_per_day items, from as many different
            categories, picked by the date, are added to the theme ("..., with a boombox and a DeLorean")
   themes   the scene for the day, picked at random (by the date: a re-run that day gets the same theme,
@@ -57,7 +59,8 @@ def settings(conf: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, **conf.get("daily", {})}
+         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "companions": [], "shots": [],
+         **conf.get("daily", {})}
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
     for key, names in (("months", MONTHS), ("weekdays", DAYS)):
@@ -223,7 +226,19 @@ def with_props(theme: str, props: list[str]) -> str:
     if not props:
         return theme
     items = props[0] if len(props) == 1 else ", ".join(props[:-1]) + " and " + props[-1]
-    return f"{theme.rstrip().rstrip(',')}, with {items} in the scene"
+    # "worked into", not "in the scene" (#150): the model drew a list of objects parked in the middle of the floor
+    return f"{theme.rstrip().rstrip(',')}, with {items} worked naturally into the scene"
+
+
+def pick_extra(d: dict, key: str, day: date) -> str:
+    """One entry of the optional [daily] list `key` (companions, shots) for a day, or "" (the date decides)."""
+    pool = sorted(set(_pool(d.get(key))))
+    return random.Random(f"{key}:{day.isoformat()}").choice(pool) if pool else ""
+
+
+def with_extras(theme: str, companion: str, shot: str) -> str:
+    """The theme plus the day's companion (#150: scenes had one character and nobody else) and camera shot."""
+    return ", ".join(t.strip().rstrip(",") for t in (theme, companion, shot) if t and t.strip())
 
 
 def compose(d: dict, theme: str) -> tuple[str, dict]:
@@ -328,7 +343,8 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
     d = settings(conf)
     theme, where = pick_theme(d, day, recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1))
     props = pick_props(d, day)
-    scene = with_props(theme, props)
+    companion, shot = pick_extra(d, "companions", day), pick_extra(d, "shots", day)
+    scene = with_props(with_extras(theme, companion, shot), props)
     ref, refs, cast_prompt = None, [], None
     import characters
     if d["casting"]:  # the refs are the cast: no descriptions needed, and only the characters with a ref show
@@ -343,7 +359,8 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
             prompt = ref_prompt(d, scene, used)
         else:
             prompt, used = compose(d, scene)
-    return {"date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
+    return {"date": day.isoformat(), "theme": theme, "from": where, "props": props, "companion": companion,
+            "shot": shot, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
             "preset": d["preset"], "count": max(1, int(d["count"])), "ref": ref,
@@ -384,8 +401,8 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
             raise RuntimeError(f"the run made no images ({run['run_dir']})")
         rf = Path(run["run_dir"]) / "run.json"
         meta = json.loads(rf.read_text())
-        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "cast", "ref", "refs",
-                                                          "styles")}
+        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "companion", "shot",
+                                                          "cast", "ref", "refs", "styles")}
         rf.write_text(json.dumps(meta, indent=2))
         good = [im for im in run["images"] if not im.get("blank")]
         if not good:  # a black wallpaper is worse than yesterday's
@@ -419,6 +436,9 @@ def main(argv: list[str]) -> int:
         p = plan(a.date)
         print(f"{p['date']}: {p['theme']}  (from {p['from']})")
         print(f"preset:  {p['preset']} x{p['count']}" + (f", style {', '.join(p['styles'])}" if p["styles"] else ""))
+        for k in ("companion", "shot"):
+            if p[k]:
+                print(f"{k}:".ljust(9) + p[k])
         if p["props"]:
             print("props:   " + "; ".join(p["props"]))
         if p["ref"]:

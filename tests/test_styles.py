@@ -164,7 +164,7 @@ def daily_conf(monkeypatch):
         def load():
             conf = real()
             conf["daily"] = {**conf.get("daily", {}), "dates": {}, "months": {}, "weekdays": {},
-                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0,
+                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0, "companions": [], "shots": [],
                              **kw}
             return conf
         monkeypatch.setattr(imagegen, "load_config", load)
@@ -343,7 +343,7 @@ def test_daily_props(tulu, daily_conf):
     assert len(p["props"]) == 2
     cats = {c for item in p["props"] for c, items in PROPS.items() if item in items}
     assert len(cats) == 2  # from different categories
-    assert p["prompt"] == f"on a beach, with {p['props'][0]} and {p['props'][1]} in the scene, soft light"
+    assert p["prompt"] == f"on a beach, with {p['props'][0]} and {p['props'][1]} worked naturally into the scene, soft light"
     assert daily.plan(date(2026, 11, 10))["props"] == p["props"]  # the date decides
     picks = {tuple(daily.plan(date(2026, 11, d))["props"]) for d in range(1, 29)}
     assert len(picks) > 3
@@ -358,7 +358,7 @@ def test_daily_props(tulu, daily_conf):
 
 def test_real_config_props_and_show(tulu, capsys):
     p = daily.plan(date(2026, 11, 10))
-    assert len(p["props"]) == 3 and all(x in p["prompt"] for x in p["props"])
+    assert len(p["props"]) == 2 and all(x in p["prompt"] for x in p["props"])
     assert imagegen.main(["daily", "--show", "--date", "2026-11-10"]) == 0
     assert "props:   " in capsys.readouterr().out
 
@@ -485,3 +485,25 @@ def test_crt_curve_and_edge_bend_only_the_lines():
     edged = imagegen.crt_image(im, {**lines, "edge": 1})
     depth = lambda out, x: max(col(out, x)) - min(col(out, x))
     assert depth(edged, 2) > depth(flat, 2) > depth(edged, 160)  # stronger at the edges, weaker in the centre
+
+
+def test_daily_companion_and_shot(tulu, daily_conf):
+    """#150: the date picks one companion and one shot; they go into the theme before the props."""
+    daily_conf(props=PROPS, props_per_day=1, style="soft light", ref_prompt="",
+               companions=["a grumpy walrus", "a smug lobster"], shots=["a low angle"])
+    p = daily.plan(date(2026, 11, 10))
+    assert p["companion"] in ("a grumpy walrus", "a smug lobster") and p["shot"] == "a low angle"
+    assert p["prompt"].startswith(f"on a beach, {p['companion']}, a low angle, with {p['props'][0]} worked")
+    assert daily.plan(date(2026, 11, 10))["companion"] == p["companion"]  # the date decides
+    assert len({daily.plan(date(2026, 11, d))["companion"] for d in range(1, 29)}) == 2
+    daily_conf(props=PROPS, props_per_day=0, style="soft light", ref_prompt="")
+    q = daily.plan(date(2026, 11, 10))
+    assert q["companion"] == "" and q["shot"] == "" and q["prompt"] == "on a beach, soft light"
+
+
+def test_house_style_does_not_fix_the_room():
+    """#150: the synthwave suffix once forced wood-panelled indoor rooms onto every theme."""
+    suffix = imagegen.load_config()["styles"]["synthwave"]["suffix"]
+    assert "indoor rooms" not in suffix and "only where the setting calls for them" in suffix
+    d = daily.settings(imagegen.load_config())
+    assert d["companions"] and d["shots"] and d["props_per_day"] == 2
