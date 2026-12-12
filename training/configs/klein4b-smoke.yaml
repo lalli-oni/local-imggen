@@ -22,7 +22,7 @@ config:
       datasets:
         - folder_path: "/mnt/c/Users/lalli/Pictures/imagegen/projects/tulu/lora-dataset"
           caption_ext: "txt"
-          caption_dropout_rate: 0.05
+          caption_dropout_rate: 0   # 0.05 triggered one more text-encoder pass that OOMed after caching (2026-12-12)
           shuffle_tokens: false
           cache_latents_to_disk: true
           resolution: [ 512, 768 ]
