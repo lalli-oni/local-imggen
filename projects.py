@@ -862,6 +862,8 @@ USAGE = """usage: gen project COMMAND ...
   rate SLUG pick|maybe|reject|clear IMAGE... [--note N]
                                                       triage images: IMAGE is P:N (pass P, image N) or a path
   note SLUG TEXT [--image IMAGE]                      a note on an image, or on the board
+  dataset SLUG [--trigger W] [--ratings pick,maybe] [--captions prompt|trigger] [--out DIR] [--force]
+                                                      the picked images + captions as a LoRA training folder (#134)
   board SLUG [--open]                                 rebuild the board page (index.html) and open it
                                                       (clickable, live: gen board serve SLUG --open)
 state options: --prompt --neg -p/--preset --param K=V --snippet NAME=TEXT --palette '#hex,...' --ref NAME=PATH
@@ -931,16 +933,17 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--from", dest="source", help="with --stage: the image to edit (P:N, a path or CHAR:REF)")
         ap.add_argument("--text", help="with --stage: explore = extra prompt, converge = one idea for all, "
                                        "polish = the fix")
+        ap.add_argument("-p", "--preset", help="with --stage: use this preset instead of the stage's (e.g. qwen)")
         a = ap.parse_args(rest)
         if a.stage is not None:
             if a.extra or a.ref or a.chars or a.no_chars or a.strength is not None:
-                ap.error("--stage takes --from, --text, -n and --seed (the stage's settings decide the rest)")
+                ap.error("--stage takes --from, --text, --preset, -n and --seed (the stage's settings decide the rest)")
             run = stages.run_stage(a.slug, a.stage or None, a.count,
-                                   a.source, a.text, a.seed, a.author)
+                                   a.source, a.text, a.seed, a.author, a.preset)
             imagegen._print_run(run, a.open)
             return 0
-        if a.source or a.text:
-            ap.error("--from and --text need --stage")
+        if a.source or a.text or a.preset:
+            ap.error("--from, --text and --preset need --stage")
         if a.strength is not None and a.ref is None:
             ap.error("--strength needs --ref")
         if a.no_chars and a.chars:
@@ -1010,6 +1013,27 @@ def main(argv: list[str]) -> int:
         a = ap.parse_args(rest)
         boards.note(a.slug, a.text, a.image, a.author)
         print(f"noted on {a.image or 'the board'}")
+        return 0
+    if cmd == "dataset":
+        import lora_dataset
+        ap.add_argument("slug")
+        ap.add_argument("--trigger", default=lora_dataset.DEFAULT_TRIGGER, help="trigger word (default %(default)s)")
+        ap.add_argument("--ratings", default="pick", help="comma-separated ratings to include (default pick)")
+        ap.add_argument("--captions", choices=lora_dataset.CAPTIONS, default="prompt")
+        ap.add_argument("--out", help="folder (default: <project>/lora-dataset)")
+        ap.add_argument("--force", action="store_true", help="overwrite an existing dataset")
+        a = ap.parse_args(rest)
+        try:
+            r = lora_dataset.export(a.slug, a.out, a.trigger, tuple(x.strip() for x in a.ratings.split(",") if x.strip()),
+                                    a.captions, a.force)
+        except (ValueError, OSError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"{r['count']} images + captions in {imagegen.to_windows_path(Path(r['dir'])) or r['dir']}")
+        if r["needs_note"]:
+            print("no description yet (polish passes): gen project note %s \"pose, angle, expression\" --image P:N  for %s"
+                  % (a.slug, ", ".join(r["needs_note"])))
+        print("edit the .txt captions by hand: describe pose, angle and background, not the character")
         return 0
     if cmd == "board":
         import boards
