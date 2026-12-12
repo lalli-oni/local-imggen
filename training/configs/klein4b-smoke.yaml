@@ -1,7 +1,7 @@
 ---
 # #134 smoke run: FLUX.2 klein 4B (base) LoRA on the lil tulu dataset.
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-smoke.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_HIP_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-smoke.yaml
 job: extension
 config:
   name: "tulu_klein4b_smoke"
@@ -41,7 +41,8 @@ config:
       model:
         name_or_path: "black-forest-labs/FLUX.2-klein-base-4B"
         arch: "flux2_klein_4b"
-        quantize: false      # 4B bf16 is ~8 GB; if it OOMs, set true + qtype "qfloat8"
+        quantize: true       # bf16 (~8 GB + activations) hit HIP OOM at 15.8 GiB on tulu (2026-12-12)
+        qtype: "qfloat8"
         quantize_te: true
         qtype_te: "qfloat8"
         low_vram: true
