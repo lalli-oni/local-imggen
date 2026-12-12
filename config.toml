@@ -4,6 +4,8 @@
 comfy_url  = "http://127.0.0.1:8188"
 output_dir = "/mnt/c/Users/lalli/Pictures/imagegen"   # change this line to move outputs
 
+keep_awake = true   # hold Windows awake (no sleep) while a generation runs (#114); false to leave power alone
+
 checkpoint       = "sd_xl_base_1.0.safetensors"
 default_negative = "blurry, low quality, watermark, text, signature, jpeg artifacts"
 

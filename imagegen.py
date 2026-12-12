@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import hashlib
 import html
 import http.client
@@ -1216,7 +1217,58 @@ def image_list(n: int, first: int = 2) -> str:
     return f"image {nums[0]}" if n == 1 else f"images {', '.join(nums[:-1])} and {nums[-1]}"
 
 
-def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
+# ---------------------------------------------------------------- keep Windows awake (#114)
+
+_AWAKE_PS = ("Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class K { "
+             "[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f); }'; "
+             "[void][K]::SetThreadExecutionState(0x80000001); [void][Console]::In.ReadToEnd()")  # CONTINUOUS|SYSTEM_REQUIRED
+_awake_lock = threading.Lock()
+_awake_users = 0
+_awake_proc = None
+
+
+def _awake_wanted() -> bool:
+    if os.environ.get("IMAGEGEN_KEEP_AWAKE", "").strip() in ("0", "false", "no"):
+        return False
+    try:
+        if not load_config().get("keep_awake", True):
+            return False
+    except Exception:  # noqa: BLE001 - a broken config fails later with a better message
+        pass
+    return shutil.which("powershell.exe") is not None
+
+
+@contextlib.contextmanager
+def keep_awake():
+    """Hold Windows awake (SetThreadExecutionState, system required, the screen may still sleep) while a job runs.
+    A powershell.exe holds it and ends when we close its stdin or exit, so a crash or Ctrl-C releases it too.
+    Nested and parallel uses share one process. No powershell.exe (not WSL), `keep_awake = false` in config.toml
+    or IMAGEGEN_KEEP_AWAKE=0: does nothing. Never raises."""
+    global _awake_users, _awake_proc
+    with _awake_lock:
+        if _awake_users == 0 and _awake_wanted():
+            try:
+                _awake_proc = subprocess.Popen(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _AWAKE_PS],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                _awake_proc = None
+        _awake_users += 1
+    try:
+        yield
+    finally:
+        with _awake_lock:
+            _awake_users -= 1
+            if _awake_users == 0 and _awake_proc is not None:
+                proc, _awake_proc = _awake_proc, None
+                try:
+                    proc.stdin.close()
+                    proc.wait(timeout=5)
+                except Exception:  # noqa: BLE001
+                    proc.kill()
+
+
+def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, cfg: float | None = None, label: str | None = None,
              source_image: str | None = None, mask: str | None = None,
@@ -1510,6 +1562,13 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
         run["contact_sheet_windows"] = to_windows_path(sheet)
         run["run_dir_windows"] = to_windows_path(run_dir)
         return run
+
+
+@functools.wraps(_generate)
+def generate(*args, **kwargs) -> dict:
+    """_generate (above, the docs) while Windows is held awake (#114)."""
+    with keep_awake():
+        return _generate(*args, **kwargs)
 
 
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,

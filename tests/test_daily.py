@@ -559,3 +559,11 @@ def test_ordinary_runs_are_not_read(tulu, daily_conf, make_run, monkeypatch):
     assert daily.recent_themes(conf, date(2026, 11, 10), 6) == {"a": date(2026, 11, 9)}
     runs = [p for p in read if p.name == "run.json"]
     assert runs and all("-daily-" in p.parent.name for p in runs), [p.parent.name for p in runs]
+
+
+def test_task_wake_is_opt_in(task_env, stub_calls):
+    assert "-WakeToRun" not in run_script([SCRIPT, "on"], task_env).out + _ps(stub_calls)[0]
+    r = run_script([SCRIPT, "on", "--wake"], task_env)
+    assert r.code == 0, r.out
+    assert "-StartWhenAvailable -WakeToRun -Allow" in _ps(stub_calls)[-1]
+    assert "wakes the PC" in r.out

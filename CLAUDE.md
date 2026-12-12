@@ -81,7 +81,8 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   (`[daily] ref`: one or a list, default each cast character's first ref; `scene_prompt`/`cast_prompt` templates, `cast_prompts()`).
   `wallpaper_ref` (edit-only, #51) still works: the first ref drawn into a scene at 16:9 + 4x upscale, text from `ref_prompt`. Failures leave the wallpaper alone; every attempt
   adds a line to `<output_dir>/daily.log`. `gen daily --show [--date D]` previews.
-  `windows/daily-task.sh on [--at HH:MM]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
+  #114: `generate()` holds Windows awake (`keep_awake()`: a powershell.exe with SetThreadExecutionState, released when it ends; `keep_awake = false` in config.toml or `IMAGEGEN_KEEP_AWAKE=0` turns it off); `daily-task.sh on --wake` adds -WakeToRun (opt-in).
+  `windows/daily-task.sh on [--at HH:MM] [--wake]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
   start-when-available) that runs it via `conhost --headless wsl.exe ... imagegen.py daily`.
 - `progress.py`: live progress for `generate()` (#61): `describe` (the preset header line: models, passes, steps,
   sizes), and on a TTY (`IMAGEGEN_PROGRESS=0|1` overrides) `Progress`, a block redrawn in place from `Events.listeners`
