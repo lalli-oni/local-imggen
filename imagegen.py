@@ -1925,12 +1925,45 @@ def _add_style_arg(parser, help: str = "a [styles.NAME] look from config.toml (r
 DEBUG_RUNS = False  # `gen --debug ...` / IMAGEGEN_DEBUG=1: keep workflow.json + versions in each run
 
 
+# Every subcommand main() dispatches, one line each. `gen --help` / `gen help` print them, so a new command
+# gets listed here too (tests/test_cli.py checks that each one is in this list).
+COMMANDS = """\
+  gen "prompt" [-p PRESET] [-n N] [--style NAME] [--open] [--wallpaper]
+                          text to image with a preset (the default command)
+  presets                 list the presets
+  styles                  list the [styles] looks
+  recent [N]              recent runs
+  sheet [PATH|DATE]       rebuild contact sheets (default: latest run)
+  set-wallpaper PATH      set a Windows wallpaper
+  vary PATH [--mask M]    img2img variations, or inpaint with a mask
+  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen)
+  cutout PATH [--clean]   remove the background (transparent PNG)
+  crt PATH...             the CRT/VHS look on finished images
+  bakeoff PATH "instr"... compare edit models (or --t2i: text-to-image models)
+  sweep "prompt" -p A,B   grid over models/settings, one labelled sheet
+  project ...             creative projects: new|list|status|set|gen|promote|keep|import|doc|rate|note|board
+  char ...                shared characters: new|list|status|set
+  board serve [SLUG]      the project board, clickable, on http://127.0.0.1:8190
+  app serve               the viewer app on http://127.0.0.1:8191 (--open)
+  daily [--show]          today's wallpaper from [daily] in config.toml
+  tunnel                  MCP tools over a temporary HTTPS tunnel for project threads
+  doctor                  read-only health check (ComfyUI, GPU, models, workflows)
+  help                    this list (gen SUBCOMMAND --help for each one's options)"""
+
+
+def help_text() -> str:
+    return "usage: gen \"prompt\" [options]  |  gen COMMAND [args]\n\ncommands:\n" + COMMANDS + "\n"
+
+
 def main(argv: list[str]) -> int:
     import argparse
     global DEBUG_RUNS
     if "--debug" in argv:
         DEBUG_RUNS = True
         argv = [a for a in argv if a != "--debug"]
+    if argv in ([], ["help"], ["-h"], ["--help"]):
+        print(help_text(), end="")
+        return 0
     if argv and argv[0] == "presets":
         for name, p in list_presets().items():
             look = f" [style: {', '.join(p['styles'])}]" if p.get("styles") else ""
