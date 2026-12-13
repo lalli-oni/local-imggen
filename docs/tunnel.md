@@ -45,13 +45,42 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 |---|---|
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
+| Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
+| Open writes (#151) | project_new, character_new (creating), project_generate (passes, GPU like generate), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
+| Gated, projects lock (#151) | project_update, project_promote, project_keep |
+| Gated, characters lock (#151) | character_update (stales assets in every project that casts it) |
 
 project_get records what the reader has seen as "thread", separate from the desktop app's "claude".
 
-Not exposed: set_wallpaper and open_contact_sheet (they act on the Windows desktop), project_import
-(reads any folder), and everything that changes project or character state (project_new/update/
-generate/promote/keep/rate/note/doc, character_new/update). There is no shell, no file listing and no
+Not exposed: set_wallpaper and open_contact_sheet (they act on the Windows desktop) and project_import
+(reads any folder). There is no shell, no file listing and no
 download of arbitrary files. Adding a tool is an edit to `TOOLS`, reviewed like any change.
+
+## The locks (#151)
+
+The gated tools change project and character state, so each group sits behind a lock that is **on by
+default** and that only a person at a terminal on tulu can turn off. In another terminal on tulu:
+
+```bash
+gen tunnel unlock projects            # asks y/N; also: characters, or all. --min N (default 120, max 1440)
+gen tunnel unlock characters --min 30
+gen tunnel locks                      # what is unlocked and until when
+gen tunnel lock                       # lock everything now (or: gen tunnel lock projects)
+```
+
+- State is `~/.config/imagegen/tunnel-locks.json` (`IMAGEGEN_TUNNEL_LOCKS` overrides), outside
+  `output_dir`, which is the only place tunnel tools write. If it ever resolved inside `output_dir`, it is ignored (locked).
+- It is read on every call, so unlock/lock applies to a tunnel that is already open. A missing, garbled
+  or expired file means locked. Each unlock expires by itself, and a tunnel locks everything when it starts and when it closes, so unlock
+  *after* `gen tunnel` is open (it prints a reminder). A killed tunnel's unlock is wiped by the next start.
+- No tunnel tool reads or writes the lock; `tunnel_status` only reports it. `unlock` refuses without a
+  terminal, so a script can't run it.
+- A locked tool returns an error telling the thread to ask you. Reads (project_get, character_get...) are never locked.
+- The gated tools take paths and dicts the old list never saw. `image`, `images`, `source` (and a `refs` list on generate/edit) are "P:N" (project_promote needs a path), a
+  "CHARACTER:REF" (source only) or an image inside `output_dir`; `refs` values are images inside
+  `output_dir`; `docs` values are .md/.txt files inside `output_dir`; `params` numbers use LIMITS; any dict
+  is capped at 20000 characters. So a thread can't pull a file from elsewhere on tulu into a project.
+- What a thread can do with an unlocked lock: edit projects/characters and promote assets (a new version each, never a deletion: history stays, authored `claude`). Without any unlock it can still create projects/characters, start passes and vote/note.
 
 ## Threat model
 
@@ -69,7 +98,7 @@ on localhost, are logged but can't close it). WebSocket upgrades are dropped una
 unrelated. The token does pass through the project thread (Þór pastes it there) and so through
 Anthropic's chat history; it is useless once that tunnel is closed.
 
-**What a token holder can do.** Run the tools above: render images on the GPU, read imagegen's own
+**What a token holder can do.** Run the tools above (the gated ones only while you have unlocked them): render images on the GPU, read imagegen's own
 output (thumbnails, run JSON, project and character summaries) and doctor's report. Image paths
 (`path`, `mask`) must resolve, after following symlinks, to an existing .png/.jpg/.jpeg/.webp inside
 `output_dir`, and the tool gets the resolved path, so `../`, absolute paths elsewhere and symlinks

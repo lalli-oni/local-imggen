@@ -89,7 +89,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   (stages done/running/pending, sampler step, ETA from the preset's past run.json timings, VRAM/RAM bars from
   /system_stats). `imagegen.log()` prints above it while `_LIVE` is set. Imports nothing from imagegen.
 - `tunnel.py` (#71, a stopgap until project threads can use trusted devices): `gen tunnel`, started by hand on tulu,
-  serves an allow-list of the MCP tools (`TOOLS`: render + read; image paths only inside output_dir, `LIMITS`) on
+  serves an allow-list of the MCP tools (`TOOLS`: render + read, plus creating, passes, votes and notes, and project/character edits (`GATED`, #151: project_update/promote/keep, character_update) that refuse unless a human ran `gen tunnel unlock projects|characters [--min N]` on tulu: locked by default, a file outside output_dir read per call, re-locked when the tunnel starts and closes; image paths only inside output_dir, `LIMITS`) on
   127.0.0.1 behind a fresh bearer token and a cloudflared quick tunnel; logs every request, Ctrl-C/idle/20 bad
   requests close it. A thread with the URL + token from Þór's message runs `python tunnel.py tools|call TOOL '{json}'`
   (images saved, paths printed); without them, copy-paste commands as before. Never store the token. Threat model,
