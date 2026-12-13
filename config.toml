@@ -178,25 +178,9 @@ cast_prompt = ""
 ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours and its short rounded tail. Any other creatures look clearly different from {name}."
 count = 1                     # images per day; the first one becomes the wallpaper
 no_repeat_days = 7            # at least this many days between two uses of a theme (past daily runs)
-# #150: one companion (a second creature, so the scene is not one character alone) and one camera shot per day,
-# picked by the date and added to the theme. Companions are other species, clearly not the main character.
-companions = [
-  "a huge grumpy walrus in a security guard uniform glaring at the main character",
-  "a crowd of cheering penguins in the background waving glow sticks",
-  "a smug lobster in a tuxedo blocking the way with folded claws",
-  "a flock of seagulls in tiny sunglasses stealing snacks from behind",
-  "a sleepy giant sloth watching from a hammock with one eye open",
-  "a rival raccoon in a leather jacket racing alongside",
-  "a pair of nervous owls peering out from the shadows",
-  "an enormous friendly whale towering over the scene, grinning",
-]
-shots = [
-  "seen from a low angle, the main character off-centre to the left",
-  "a wide shot with the main character small in the lower right and the scene towering around",
-  "seen from slightly above, the main character off-centre to the right",
-  "a cinematic wide shot with the main character in the left third, looking back over the shoulder",
-  "a dramatic low angle looking up, the main character in the right third",
-]
+# #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
+# months/weekdays/themes (not over holiday `dates`) until all have been used within no_repeat_days.
+scenes_file = "scenes.toml"
 cast = ["tulu"]               # characters (gen char) in every daily; their descriptions lead the prompt
 style = "synthwave, retro_digital"  # [styles] names, or a phrase of literal text; "" = the preset's styles
 # Missions, absurd set pieces and a punny sign each. Give a sign's exact text in quotes (Qwen writes gibberish
@@ -230,7 +214,7 @@ themes = [
 
 # 80s/90s items: each day props_per_day of them, from as many different categories, are added to the theme
 # (", with a boombox and a DeLorean worked naturally into the scene"). The date picks them, like the theme. Add freely.
-props_per_day = 2
+props_per_day = 3
 [daily.props]
 tech = ["a big chrome boombox", "a yellow Walkman with orange foam headphones", "a stack of VHS tapes",
         "a glowing CRT television", "an arcade cabinet", "a beige home computer with a floppy drive",

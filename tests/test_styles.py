@@ -164,7 +164,7 @@ def daily_conf(monkeypatch):
         def load():
             conf = real()
             conf["daily"] = {**conf.get("daily", {}), "dates": {}, "months": {}, "weekdays": {},
-                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0, "companions": [], "shots": [],
+                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0, "scenes_file": "",
                              **kw}
             return conf
         monkeypatch.setattr(imagegen, "load_config", load)
@@ -358,7 +358,7 @@ def test_daily_props(tulu, daily_conf):
 
 def test_real_config_props_and_show(tulu, capsys):
     p = daily.plan(date(2026, 11, 10))
-    assert len(p["props"]) == 2 and all(x in p["prompt"] for x in p["props"])
+    assert len(p["props"]) == 3 and all(x in p["prompt"] for x in p["props"])
     assert imagegen.main(["daily", "--show", "--date", "2026-11-10"]) == 0
     assert "props:   " in capsys.readouterr().out
 
@@ -487,23 +487,43 @@ def test_crt_curve_and_edge_bend_only_the_lines():
     assert depth(edged, 2) > depth(flat, 2) > depth(edged, 160)  # stronger at the edges, weaker in the centre
 
 
-def test_daily_companion_and_shot(tulu, daily_conf):
-    """#150: the date picks one companion and one shot; they go into the theme before the props."""
-    daily_conf(props=PROPS, props_per_day=1, style="soft light", ref_prompt="",
-               companions=["a grumpy walrus", "a smug lobster"], shots=["a low angle"])
+def test_directed_scenes(tulu, daily_conf, tmp_path):
+    """#150: a Claude-written scene replaces the theme (no props added), may set its own cast, and does not repeat."""
+    f = tmp_path / "scenes.toml"
+    f.write_text('[[scene]]\ntext = "arm-wrestling a walrus"\n[[scene]]\ntext = "dueling a lobster"\ncast = ["tulu"]\n')
+    daily_conf(props=PROPS, props_per_day=2, style="soft light", ref_prompt="", scenes_file=str(f))
     p = daily.plan(date(2026, 11, 10))
-    assert p["companion"] in ("a grumpy walrus", "a smug lobster") and p["shot"] == "a low angle"
-    assert p["prompt"].startswith(f"on a beach, {p['companion']}, a low angle, with {p['props'][0]} worked")
-    assert daily.plan(date(2026, 11, 10))["companion"] == p["companion"]  # the date decides
-    assert len({daily.plan(date(2026, 11, d))["companion"] for d in range(1, 29)}) == 2
-    daily_conf(props=PROPS, props_per_day=0, style="soft light", ref_prompt="")
-    q = daily.plan(date(2026, 11, 10))
-    assert q["companion"] == "" and q["shot"] == "" and q["prompt"] == "on a beach, soft light"
+    assert p["from"] == "scenes" and p["theme"] in ("arm-wrestling a walrus", "dueling a lobster")
+    assert p["props"] == [] and p["prompt"] == f"{p['theme']}, soft light"
+    assert daily.plan(date(2026, 11, 10))["theme"] == p["theme"]  # the date decides
+    other = ({"arm-wrestling a walrus", "dueling a lobster"} - {p["theme"]}).pop()
+    d = daily.settings()
+    assert daily.pick_scene(d, date(2026, 11, 11), {p["theme"]: date(2026, 11, 10)})["text"] == other
+    both = {p["theme"]: date(2026, 11, 10), other: date(2026, 11, 10)}
+    assert daily.pick_scene(d, date(2026, 11, 11), both) is None  # all used: the usual pools take over
+    d["dates"]["11-12"] = "a holiday"
+    assert daily.pick_scene(d, date(2026, 11, 12)) is None  # a holiday wins
+    daily_conf(scenes_file="")
+    assert daily.plan(date(2026, 11, 10))["from"] == "themes"
+
+
+def test_scenes_file_errors(daily_conf, tmp_path):
+    f = tmp_path / "s.toml"
+    f.write_text('[[scene]]\ncast = ["tulu"]\n')
+    with pytest.raises(ValueError, match="scene 1 needs text"):
+        daily.load_scenes(str(f))
+    with pytest.raises(ValueError, match="no such file"):
+        daily.load_scenes(str(tmp_path / "nope.toml"))
 
 
 def test_house_style_does_not_fix_the_room():
     """#150: the synthwave suffix once forced wood-panelled indoor rooms onto every theme."""
     suffix = imagegen.load_config()["styles"]["synthwave"]["suffix"]
     assert "indoor rooms" not in suffix and "only where the setting calls for them" in suffix
+
+
+def test_shipped_scenes_are_valid():
+    """The scenes.toml that ships parses, and no scene names the character (the model doesn't know the name)."""
     d = daily.settings(imagegen.load_config())
-    assert d["companions"] and d["shots"] and d["props_per_day"] == 2
+    assert len(d["scenes"]) >= 10
+    assert not [s for s in d["scenes"] if "tulu" in s["text"].lower()]

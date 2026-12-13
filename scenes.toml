@@ -1,0 +1,37 @@
+# Directed scenes for `gen daily` (#150). Each [[scene]] is a whole tableau: one frozen dramatic moment where the
+# characters DO something to each other, the props are part of the action, and other creatures are a different
+# species from the main character (the swap pass replaces "the main character" with tulu).
+#   text = the scene, starting with what the main character is doing (the prompt puts the stand-in in front of it).
+#          Give any sign text in quotes, exactly. No tulu or character names: the model doesn't know them.
+#   cast = optional ["name", ...] to cast other characters than [daily] cast (they need a ref image).
+# `gen daily --show` previews a day. A Claude thread writes more of these in batches; keep the old ones.
+
+[[scene]]
+text = "caught mid-leap over a velvet rope into a neon casino vault, a smug flamingo security guard in a bowtie lunging at the tail with a net while a tuxedoed crab croupier gasps and drops a tray of chrome chips, laser beams crisscrossing the air, a neon sign reads 'SQUID PRO QUO'"
+
+[[scene]]
+text = "losing a tug of war over a glowing arcade cabinet with an enormous grumpy walrus in a tiny bellhop uniform, both gripping the joystick cable, sparks and quarters flying, a line of queueing penguins in the background holding their own tokens and tutting, a neon sign reads 'ONE MORE GAME'"
+
+[[scene]]
+text = "wobbling on a hoverboard while delivering a towering stack of pizza boxes to a startled sea-monster family sitting down to dinner on their porch, the tallest box tipping towards the dad's lap, a toddler kraken clapping, a delivery sign over the door reads 'HOT IN 30 TENTACLES OR LESS'"
+
+[[scene]]
+text = "being dramatically proposed to with a glowing pearl ring by a nervous lobster in a rented tuxedo on a rooftop above a rainy neon city, a pigeon string quartet playing, a neighbour's cat leaning out of a window with popcorn, a billboard reads 'SHE SAID MAYBE'"
+
+[[scene]]
+text = "sneaking past a sleeping giant sloth night watchman snoring in a hammock slung across a museum hall, carrying a stolen golden trophy under one arm, tiptoeing over a laser grid while the sloth's slipper dangles one inch from a floor alarm, a plaque reads 'PLEASE DO NOT TOUCH THE EXHIBITS'"
+
+[[scene]]
+text = "serving as the referee in a furious arm-wrestling final between an octopus champion in a leather jacket and a raccoon in a sleeveless denim vest, eight arms against two on a chrome table, the crowd of foam-finger-waving fish gasping, a banner reads 'EIGHT ARMS, NO MERCY'"
+
+[[scene]]
+text = "teaching a karaoke duet to a very embarrassed yeti in a sparkly jacket, both gripping one chrome microphone on a submarine stage, a disco ball spinning, a row of retired sea monsters in the front rows swaying with lighters, one holding up a score card, a neon sign reads 'CALAMARI KARAOKE'"
+
+[[scene]]
+text = "refereeing a roller-disco chase on a mall's polished floor: a rubber-duck-masked burglar on skates fleeing with a bag of pennies from a fountain, three furious mall-cop badgers in hot pursuit toppling a pretzel stand, bystanders diving out of the way, a sign reads 'NO REFUNDS, ONLY CRABS'"
+
+[[scene]]
+text = "jammed shoulder to shoulder in the back of a tiny taco truck on the moon with a stressed octopus chef, handing out tacos through the hatch to a line of astronauts in puffy suits, one astronaut's helmet filled to the brim with salsa, Earth rising behind, a neon sign reads 'OUT OF THIS WORLD TACOS'"
+
+[[scene]]
+text = "tangled up in a pile of party streamers and fairy lights after crashing a surprise party into a pitch-black living room, a crowd of startled owls in party hats holding a cake frozen mid-clap, a deadpan tapir butler offering a tray of tiny sandwiches over the chaos, a banner reads 'SURPRISE, WE HID'"

@@ -25,7 +25,7 @@ def daily_conf(monkeypatch):
     def set_(**kw):
         def load():
             conf = real()
-            conf["daily"] = {**conf.get("daily", {}), "dates": {}, "props_per_day": 0, "companions": [], "shots": [], **kw}
+            conf["daily"] = {**conf.get("daily", {}), "dates": {}, "props_per_day": 0, "scenes_file": "", **kw}
             return conf
         monkeypatch.setattr(imagegen, "load_config", load)
     return set_

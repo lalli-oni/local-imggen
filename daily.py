@@ -18,8 +18,9 @@ Settings live in config.toml under [daily]:
            stand_in = "" the scene has nobody in it and the cast pass adds the characters instead.
            [daily.stand_ins] CHARACTER = "a rough look-alike": that character's stand-in instead of stand_in
            (ignored when stand_in = "")
-  companions, shots     optional lists (#150): the date picks one companion (another creature in the scene) and
-           one camera shot, added to the theme before the props
+  scenes_file  (#150) a TOML file of `[[scene]]` tables, text = a whole directed tableau (who does what to whom,
+           props worked in) and an optional cast = ["name", ...]. Written ahead in batches by a Claude thread.
+           Wins over months/weekdays/themes (not over `dates`), no repeat within no_repeat_days
   props, props_per_day  [daily.props] category = [items]: each day props_per_day items, from as many different
            categories, picked by the date, are added to the theme ("..., with a boombox and a DeLorean")
   themes   the scene for the day, picked at random (by the date: a re-run that day gets the same theme,
@@ -59,8 +60,8 @@ def settings(conf: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "companions": [], "shots": [],
-         **conf.get("daily", {})}
+         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", **conf.get("daily", {})}
+    d["scenes"] = load_scenes(d["scenes_file"])
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
     for key, names in (("months", MONTHS), ("weekdays", DAYS)):
@@ -230,15 +231,36 @@ def with_props(theme: str, props: list[str]) -> str:
     return f"{theme.rstrip().rstrip(',')}, with {items} worked naturally into the scene"
 
 
-def pick_extra(d: dict, key: str, day: date) -> str:
-    """One entry of the optional [daily] list `key` (companions, shots) for a day, or "" (the date decides)."""
-    pool = sorted(set(_pool(d.get(key))))
-    return random.Random(f"{key}:{day.isoformat()}").choice(pool) if pool else ""
+def load_scenes(path: str) -> list[dict]:
+    """The directed scenes (#150) of [daily] scenes_file (relative = under the repo): `[[scene]]` tables with
+    `text` (a whole tableau, props and other creatures included) and an optional `cast` list of characters."""
+    if not str(path or "").strip():
+        return []
+    f = Path(path)
+    f = f if f.is_absolute() else imagegen.ROOT / f
+    if not f.exists():
+        raise ValueError(f"[daily] scenes_file {path}: no such file")
+    out = []
+    for i, sc in enumerate(tomllib.loads(f.read_text()).get("scene", []), 1):
+        text = sc.get("text") if isinstance(sc, dict) else None
+        cast = sc.get("cast", []) if isinstance(sc, dict) else None
+        if not isinstance(text, str) or not text.strip() or not isinstance(cast, list):
+            raise ValueError(f"{path}: scene {i} needs text = \"...\" (and cast = [\"name\", ...] if given)")
+        out.append({"text": text.strip(), "cast": [str(c) for c in cast]})
+    return out
 
 
-def with_extras(theme: str, companion: str, shot: str) -> str:
-    """The theme plus the day's companion (#150: scenes had one character and nobody else) and camera shot."""
-    return ", ".join(t.strip().rstrip(",") for t in (theme, companion, shot) if t and t.strip())
+def pick_scene(d: dict, day: date, recent: dict[str, date] | None = None) -> dict | None:
+    """A directed scene for the day, or None. A holiday (`dates`) entry wins over scenes; scenes win over the
+    month, weekday and `themes` pools. One used within no_repeat_days is skipped; with none left, None (the
+    usual pools take over). The date decides, like pick_theme."""
+    if d["dates"].get(day.isoformat()) or d["dates"].get(f"{day:%m-%d}"):
+        return None
+    recent = recent or {}
+    floor = max(1, int(d["no_repeat_days"]))
+    free = sorted((s for s in d["scenes"] if s["text"] not in recent or (day - recent[s["text"]]).days >= floor),
+                  key=lambda s: s["text"])
+    return random.Random(f"scenes:{day.isoformat()}").choice(free) if free else None
 
 
 def compose(d: dict, theme: str) -> tuple[str, dict]:
@@ -341,10 +363,17 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
     day = day or date.today()
     conf = conf or imagegen.load_config()
     d = settings(conf)
-    theme, where = pick_theme(d, day, recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1))
-    props = pick_props(d, day)
-    companion, shot = pick_extra(d, "companions", day), pick_extra(d, "shots", day)
-    scene = with_props(with_extras(theme, companion, shot), props)
+    recent = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1)
+    directed = pick_scene(d, day, recent)
+    if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
+        theme, where, props = directed["text"], "scenes", []
+        if directed["cast"]:
+            d = {**d, "cast": directed["cast"]}
+        scene = theme
+    else:
+        theme, where = pick_theme(d, day, recent)
+        props = pick_props(d, day)
+        scene = with_props(theme, props)
     ref, refs, cast_prompt = None, [], None
     import characters
     if d["casting"]:  # the refs are the cast: no descriptions needed, and only the characters with a ref show
@@ -359,8 +388,7 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
             prompt = ref_prompt(d, scene, used)
         else:
             prompt, used = compose(d, scene)
-    return {"date": day.isoformat(), "theme": theme, "from": where, "props": props, "companion": companion,
-            "shot": shot, "prompt": prompt, "cast": used,
+    return {"date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
             "preset": d["preset"], "count": max(1, int(d["count"])), "ref": ref,
@@ -401,8 +429,8 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
             raise RuntimeError(f"the run made no images ({run['run_dir']})")
         rf = Path(run["run_dir"]) / "run.json"
         meta = json.loads(rf.read_text())
-        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "companion", "shot",
-                                                          "cast", "ref", "refs", "styles")}
+        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "cast", "ref", "refs",
+                                                          "styles")}
         rf.write_text(json.dumps(meta, indent=2))
         good = [im for im in run["images"] if not im.get("blank")]
         if not good:  # a black wallpaper is worse than yesterday's
@@ -436,9 +464,6 @@ def main(argv: list[str]) -> int:
         p = plan(a.date)
         print(f"{p['date']}: {p['theme']}  (from {p['from']})")
         print(f"preset:  {p['preset']} x{p['count']}" + (f", style {', '.join(p['styles'])}" if p["styles"] else ""))
-        for k in ("companion", "shot"):
-            if p[k]:
-                print(f"{k}:".ljust(9) + p[k])
         if p["props"]:
             print("props:   " + "; ".join(p["props"]))
         if p["ref"]:
