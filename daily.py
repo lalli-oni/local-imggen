@@ -60,7 +60,8 @@ def settings(conf: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", **conf.get("daily", {})}
+         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
+         **conf.get("daily", {})}
     d["scenes"] = load_scenes(d["scenes_file"])
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
@@ -246,7 +247,7 @@ def load_scenes(path: str) -> list[dict]:
         cast = sc.get("cast", []) if isinstance(sc, dict) else None
         if not isinstance(text, str) or not text.strip() or not isinstance(cast, list):
             raise ValueError(f"{path}: scene {i} needs text = \"...\" (and cast = [\"name\", ...] if given)")
-        out.append({"text": text.strip(), "cast": [str(c) for c in cast]})
+        out.append({"text": text.strip(), "cast": [str(c) for c in cast], "hero": str(sc.get("hero") or "").strip()})
     return out
 
 
@@ -300,6 +301,9 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
 
 
 STAND_IN = "a small cute cartoon creature"
+# A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
+# replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
+HERO_STAND_IN = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
 PLACES = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
 SCENE_PROMPT = ("A wide, finished wallpaper image that fills the whole frame: {stand_ins}, {scene}. The only text "
                 "in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels "
@@ -332,7 +336,11 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     places = [""] if n == 1 else [f" {PLACES[k]}" if k < len(PLACES) else f" number {k + 1}" for k in range(n)]
     # per character: its own look-alike ([daily.stand_ins], #52: the edit then only fixes the details), else stand_in
     looks = [str(own.get(nm) or stand_in).strip() if nm else stand_in for nm in names]
-    if stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
+    hero = str(d.get("hero") or "").strip() if n == 1 and stand_in else ""  # one character only
+    if hero:
+        stand_ins = HERO_STAND_IN.format(hero=hero)
+        replace = f"Replace the {hero} in image 1 with the character from image 2."
+    elif stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
         if all(lk == looks[0] for lk in looks):
             stand_ins = f"{looks[0]}{places[0]}" + "".join(f", another one{pl}" for pl in places[1:])
         else:
@@ -342,7 +350,7 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
         # worked (#52). No character names either: a name the model doesn't know (lil tulu) gives it nothing.
         who = ["the main character"] if n == 1 else [f"the character{places[k]}" for k in range(n)]
         replace = " ".join(f"Replace {who[k]} in image 1 with the character from image {k + 2}." for k in range(n))
-    else:
+    if not hero and not stand_in:
         stand_ins = "nobody in it yet"
         replace = " ".join(f"Add {_name(nm)}, the character from image {k + 2}, into the scene from image 1, "
                            f"busy with what happens there." for k, nm in enumerate(names))
@@ -367,11 +375,11 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
     directed = pick_scene(d, day, recent)
     if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
         theme, where, props = directed["text"], "scenes", []
-        if directed["cast"]:
-            d = {**d, "cast": directed["cast"]}
+        d = {**d, "cast": directed["cast"] or d["cast"], "hero": directed["hero"] or d["hero"]}
         scene = theme
     else:
         theme, where = pick_theme(d, day, recent)
+        d = {**d, "hero": ""}  # the generic stand-in works for the plain themes
         props = pick_props(d, day)
         scene = with_props(theme, props)
     ref, refs, cast_prompt = None, [], None

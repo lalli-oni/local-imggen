@@ -233,8 +233,9 @@ def _node(wf, cls):
     return next(n["inputs"] for n in wf.values() if n["class_type"] == cls)
 
 
-def test_default_preset_puts_the_cast_into_a_scene(tulu, comfy, on_c_drive, stub_calls, out_dir):
+def test_default_preset_puts_the_cast_into_a_scene(tulu, comfy, on_c_drive, stub_calls, out_dir, monkeypatch):
     """#52: the scene from text with a stand-in, then a Qwen edit replaces it with tulu from her ref."""
+    monkeypatch.setattr(daily, "load_scenes", lambda path: [])  # the plain themes: scenes have their own hero
     assert daily.settings()["preset"] == "wallpaper_cast"
     assert imagegen.main(["daily", "--wait", "5"]) == 0
     [wf] = comfy.workflows()
@@ -316,7 +317,8 @@ def test_cast_refs_from_config(tulu, daily_conf, make_image, out_dir):
         daily.plan(date(2026, 11, 12))
 
 
-def test_show_prints_scene_and_cast(tulu, capsys):
+def test_show_prints_scene_and_cast(tulu, capsys, monkeypatch):
+    monkeypatch.setattr(daily, "load_scenes", lambda path: [])
     assert imagegen.main(["daily", "--show", "--date", "2026-11-12"]) == 0
     out = capsys.readouterr().out
     assert "scene:   A wide, finished" in out and "then:    Replace the main" in out and "ref:     " in out
@@ -567,3 +569,23 @@ def test_task_wake_is_opt_in(task_env, stub_calls):
     assert r.code == 0, r.out
     assert "-StartWhenAvailable -WakeToRun -Allow" in _ps(stub_calls)[-1]
     assert "wakes the PC" in r.out
+
+
+def test_directed_scene_names_a_hero_for_the_swap(tulu, daily_conf, tmp_path):
+    """#150: a directed scene draws a distinct "hero" and the swap targets it (the generic stand-in was ignored)."""
+    f = tmp_path / "s.toml"
+    f.write_text('[[scene]]\ntext = "tugging a cable"\n[[scene]]\ntext = "dueling"\nhero = "tiny knight"\n')
+    daily_conf(themes=["on a beach"], scenes_file=str(f), no_repeat_days=1)
+    seen = {}
+    for day in range(1, 15):
+        p = daily.plan(date(2026, 11, day))
+        seen[p["theme"]] = p
+    hero, knight = seen["tugging a cable"], seen["dueling"]
+    assert "a small round cartoon hero with big eyes" in hero["prompt"]
+    assert hero["cast_prompt"].startswith("Replace the small round cartoon hero in image 1 with")
+    assert "a tiny knight with big eyes" in knight["prompt"]
+    assert knight["cast_prompt"].startswith("Replace the tiny knight in image 1")
+    theme = daily.plan(date(2026, 11, 20))  # no_repeat_days=1: scenes are free again, so force the theme path
+    daily_conf(themes=["on a beach"], scenes_file="", no_repeat_days=1)
+    plain = daily.plan(date(2026, 11, 20))
+    assert "hero" not in plain["prompt"] and plain["cast_prompt"].startswith("Replace the main character")

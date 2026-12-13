@@ -3,6 +3,8 @@
 # species from the main character (the swap pass replaces "the main character" with tulu).
 #   text = the scene, starting with what the main character is doing (the prompt puts the stand-in in front of it).
 #          Give any sign text in quotes, exactly. No tulu or character names: the model doesn't know them.
+#   hero = optional: what the main character is drawn as before the swap (default [daily] hero, "small round
+#          cartoon hero"). The scene is asked for it and the swap replaces exactly it (tested: one swap, rest untouched).
 #   cast = optional ["name", ...] to cast other characters than [daily] cast (they need a ref image).
 # `gen daily --show` previews a day. A Claude thread writes more of these in batches; keep the old ones.
 
