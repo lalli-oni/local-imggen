@@ -32,7 +32,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   vignette, #74: lines that follow brightness (`beam`), VHS `wobble`, `roll` bands, `noise` grain, lines bowed (`curve`)
   and stronger at the edges (`edge`), soft corners (`edge_blur`); knobs in `[crt]`, `CRT_DEFAULTS`, sizes per 1080 lines). Writes `<stem>-crt.png` and keeps the clean PNG;
   on a -crt.png it restarts from the clean one. `gen crt PATH... [--lines N ...]` re-tunes finished images.
-  `retro_digital` uses it. `[daily.props]` (category = [items]) + `props_per_day`: date-picked 80s items, one per
+  `retro_digital` uses it. `[daily] scenes_file` (#150, `scenes.toml`: directed tableaus written ahead by a Claude thread, win over themes, optional per-scene cast; the scene draws a distinct `hero` and the swap replaces it, tested on tulu); the synthwave suffix no longer forces wood-panelled interiors. `[daily.props]` (category = [items]) + `props_per_day`: date-picked 80s items, one per
   category, added to the theme ("..., with X and Y in the scene"); run.json `daily.props`.
 - `templates/contact_sheet.html`: the per-run `index.html` viewer (fit-all / size slider, A/B compare).
   Static, no build, opened via file://; `write_contact_sheet` inlines the run data as JSON.

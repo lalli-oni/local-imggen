@@ -164,7 +164,7 @@ def daily_conf(monkeypatch):
         def load():
             conf = real()
             conf["daily"] = {**conf.get("daily", {}), "dates": {}, "months": {}, "weekdays": {},
-                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0,
+                             "themes": ["on a beach"], "ref_prompt": "", "preset": "wallpaper_ref", "props_per_day": 0, "scenes_file": "",
                              **kw}
             return conf
         monkeypatch.setattr(imagegen, "load_config", load)
@@ -343,7 +343,7 @@ def test_daily_props(tulu, daily_conf):
     assert len(p["props"]) == 2
     cats = {c for item in p["props"] for c, items in PROPS.items() if item in items}
     assert len(cats) == 2  # from different categories
-    assert p["prompt"] == f"on a beach, with {p['props'][0]} and {p['props'][1]} in the scene, soft light"
+    assert p["prompt"] == f"on a beach, with {p['props'][0]} and {p['props'][1]} worked naturally into the scene, soft light"
     assert daily.plan(date(2026, 11, 10))["props"] == p["props"]  # the date decides
     picks = {tuple(daily.plan(date(2026, 11, d))["props"]) for d in range(1, 29)}
     assert len(picks) > 3
@@ -485,3 +485,45 @@ def test_crt_curve_and_edge_bend_only_the_lines():
     edged = imagegen.crt_image(im, {**lines, "edge": 1})
     depth = lambda out, x: max(col(out, x)) - min(col(out, x))
     assert depth(edged, 2) > depth(flat, 2) > depth(edged, 160)  # stronger at the edges, weaker in the centre
+
+
+def test_directed_scenes(tulu, daily_conf, tmp_path):
+    """#150: a Claude-written scene replaces the theme (no props added), may set its own cast, and does not repeat."""
+    f = tmp_path / "scenes.toml"
+    f.write_text('[[scene]]\ntext = "arm-wrestling a walrus"\n[[scene]]\ntext = "dueling a lobster"\ncast = ["tulu"]\n')
+    daily_conf(props=PROPS, props_per_day=2, style="soft light", ref_prompt="", scenes_file=str(f))
+    p = daily.plan(date(2026, 11, 10))
+    assert p["from"] == "scenes" and p["theme"] in ("arm-wrestling a walrus", "dueling a lobster")
+    assert p["props"] == [] and p["prompt"] == f"{p['theme']}, soft light"
+    assert daily.plan(date(2026, 11, 10))["theme"] == p["theme"]  # the date decides
+    other = ({"arm-wrestling a walrus", "dueling a lobster"} - {p["theme"]}).pop()
+    d = daily.settings()
+    assert daily.pick_scene(d, date(2026, 11, 11), {p["theme"]: date(2026, 11, 10)})["text"] == other
+    both = {p["theme"]: date(2026, 11, 10), other: date(2026, 11, 10)}
+    assert daily.pick_scene(d, date(2026, 11, 11), both) is None  # all used: the usual pools take over
+    d["dates"]["11-12"] = "a holiday"
+    assert daily.pick_scene(d, date(2026, 11, 12)) is None  # a holiday wins
+    daily_conf(scenes_file="")
+    assert daily.plan(date(2026, 11, 10))["from"] == "themes"
+
+
+def test_scenes_file_errors(daily_conf, tmp_path):
+    f = tmp_path / "s.toml"
+    f.write_text('[[scene]]\ncast = ["tulu"]\n')
+    with pytest.raises(ValueError, match="scene 1 needs text"):
+        daily.load_scenes(str(f))
+    with pytest.raises(ValueError, match="no such file"):
+        daily.load_scenes(str(tmp_path / "nope.toml"))
+
+
+def test_house_style_does_not_fix_the_room():
+    """#150: the synthwave suffix once forced wood-panelled indoor rooms onto every theme."""
+    suffix = imagegen.load_config()["styles"]["synthwave"]["suffix"]
+    assert "indoor rooms" not in suffix and "only where the setting calls for them" in suffix
+
+
+def test_shipped_scenes_are_valid():
+    """The scenes.toml that ships parses, and no scene names the character (the model doesn't know the name)."""
+    d = daily.settings(imagegen.load_config())
+    assert len(d["scenes"]) >= 10
+    assert not [s for s in d["scenes"] if "tulu" in s["text"].lower()]

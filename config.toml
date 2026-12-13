@@ -119,7 +119,7 @@ post = ["remove_bg", "keep_largest", "trim"]
 # doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, indoor rooms with 80s interiors like shag pile carpet, wood-panelled walls, waterbeds and rattan furniture, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
@@ -178,6 +178,9 @@ cast_prompt = ""
 ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours and its short rounded tail. Any other creatures look clearly different from {name}."
 count = 1                     # images per day; the first one becomes the wallpaper
 no_repeat_days = 7            # at least this many days between two uses of a theme (past daily runs)
+# #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
+# months/weekdays/themes (not over holiday `dates`) until all have been used within no_repeat_days.
+scenes_file = "scenes.toml"
 cast = ["tulu"]               # characters (gen char) in every daily; their descriptions lead the prompt
 style = "synthwave, retro_digital"  # [styles] names, or a phrase of literal text; "" = the preset's styles
 # Missions, absurd set pieces and a punny sign each. Give a sign's exact text in quotes (Qwen writes gibberish
@@ -210,7 +213,7 @@ themes = [
 ]
 
 # 80s/90s items: each day props_per_day of them, from as many different categories, are added to the theme
-# (", with a boombox and a DeLorean in the scene"). The date picks them, like the theme. Add freely.
+# (", with a boombox and a DeLorean worked naturally into the scene"). The date picks them, like the theme. Add freely.
 props_per_day = 3
 [daily.props]
 tech = ["a big chrome boombox", "a yellow Walkman with orange foam headphones", "a stack of VHS tapes",

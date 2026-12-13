@@ -18,6 +18,9 @@ Settings live in config.toml under [daily]:
            stand_in = "" the scene has nobody in it and the cast pass adds the characters instead.
            [daily.stand_ins] CHARACTER = "a rough look-alike": that character's stand-in instead of stand_in
            (ignored when stand_in = "")
+  scenes_file  (#150) a TOML file of `[[scene]]` tables, text = a whole directed tableau (who does what to whom,
+           props worked in) and an optional cast = ["name", ...]. Written ahead in batches by a Claude thread.
+           Wins over months/weekdays/themes (not over `dates`), no repeat within no_repeat_days
   props, props_per_day  [daily.props] category = [items]: each day props_per_day items, from as many different
            categories, picked by the date, are added to the theme ("..., with a boombox and a DeLorean")
   themes   the scene for the day, picked at random (by the date: a re-run that day gets the same theme,
@@ -57,7 +60,9 @@ def settings(conf: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, **conf.get("daily", {})}
+         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
+         **conf.get("daily", {})}
+    d["scenes"] = load_scenes(d["scenes_file"])
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
     for key, names in (("months", MONTHS), ("weekdays", DAYS)):
@@ -223,7 +228,40 @@ def with_props(theme: str, props: list[str]) -> str:
     if not props:
         return theme
     items = props[0] if len(props) == 1 else ", ".join(props[:-1]) + " and " + props[-1]
-    return f"{theme.rstrip().rstrip(',')}, with {items} in the scene"
+    # "worked into", not "in the scene" (#150): the model drew a list of objects parked in the middle of the floor
+    return f"{theme.rstrip().rstrip(',')}, with {items} worked naturally into the scene"
+
+
+def load_scenes(path: str) -> list[dict]:
+    """The directed scenes (#150) of [daily] scenes_file (relative = under the repo): `[[scene]]` tables with
+    `text` (a whole tableau, props and other creatures included) and an optional `cast` list of characters."""
+    if not str(path or "").strip():
+        return []
+    f = Path(path)
+    f = f if f.is_absolute() else imagegen.ROOT / f
+    if not f.exists():
+        raise ValueError(f"[daily] scenes_file {path}: no such file")
+    out = []
+    for i, sc in enumerate(tomllib.loads(f.read_text()).get("scene", []), 1):
+        text = sc.get("text") if isinstance(sc, dict) else None
+        cast = sc.get("cast", []) if isinstance(sc, dict) else None
+        if not isinstance(text, str) or not text.strip() or not isinstance(cast, list):
+            raise ValueError(f"{path}: scene {i} needs text = \"...\" (and cast = [\"name\", ...] if given)")
+        out.append({"text": text.strip(), "cast": [str(c) for c in cast], "hero": str(sc.get("hero") or "").strip()})
+    return out
+
+
+def pick_scene(d: dict, day: date, recent: dict[str, date] | None = None) -> dict | None:
+    """A directed scene for the day, or None. A holiday (`dates`) entry wins over scenes; scenes win over the
+    month, weekday and `themes` pools. One used within no_repeat_days is skipped; with none left, None (the
+    usual pools take over). The date decides, like pick_theme."""
+    if d["dates"].get(day.isoformat()) or d["dates"].get(f"{day:%m-%d}"):
+        return None
+    recent = recent or {}
+    floor = max(1, int(d["no_repeat_days"]))
+    free = sorted((s for s in d["scenes"] if s["text"] not in recent or (day - recent[s["text"]]).days >= floor),
+                  key=lambda s: s["text"])
+    return random.Random(f"scenes:{day.isoformat()}").choice(free) if free else None
 
 
 def compose(d: dict, theme: str) -> tuple[str, dict]:
@@ -263,6 +301,9 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
 
 
 STAND_IN = "a small cute cartoon creature"
+# A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
+# replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
+HERO_STAND_IN = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
 PLACES = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
 SCENE_PROMPT = ("A wide, finished wallpaper image that fills the whole frame: {stand_ins}, {scene}. The only text "
                 "in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels "
@@ -295,7 +336,11 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     places = [""] if n == 1 else [f" {PLACES[k]}" if k < len(PLACES) else f" number {k + 1}" for k in range(n)]
     # per character: its own look-alike ([daily.stand_ins], #52: the edit then only fixes the details), else stand_in
     looks = [str(own.get(nm) or stand_in).strip() if nm else stand_in for nm in names]
-    if stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
+    hero = str(d.get("hero") or "").strip() if n == 1 and stand_in else ""  # one character only
+    if hero:
+        stand_ins = HERO_STAND_IN.format(hero=hero)
+        replace = f"Replace the {hero} in image 1 with the character from image 2."
+    elif stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
         if all(lk == looks[0] for lk in looks):
             stand_ins = f"{looks[0]}{places[0]}" + "".join(f", another one{pl}" for pl in places[1:])
         else:
@@ -305,7 +350,7 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
         # worked (#52). No character names either: a name the model doesn't know (lil tulu) gives it nothing.
         who = ["the main character"] if n == 1 else [f"the character{places[k]}" for k in range(n)]
         replace = " ".join(f"Replace {who[k]} in image 1 with the character from image {k + 2}." for k in range(n))
-    else:
+    if not hero and not stand_in:
         stand_ins = "nobody in it yet"
         replace = " ".join(f"Add {_name(nm)}, the character from image {k + 2}, into the scene from image 1, "
                            f"busy with what happens there." for k, nm in enumerate(names))
@@ -326,9 +371,17 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
     day = day or date.today()
     conf = conf or imagegen.load_config()
     d = settings(conf)
-    theme, where = pick_theme(d, day, recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1))
-    props = pick_props(d, day)
-    scene = with_props(theme, props)
+    recent = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1)
+    directed = pick_scene(d, day, recent)
+    if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
+        theme, where, props = directed["text"], "scenes", []
+        d = {**d, "cast": directed["cast"] or d["cast"], "hero": directed["hero"] or d["hero"]}
+        scene = theme
+    else:
+        theme, where = pick_theme(d, day, recent)
+        d = {**d, "hero": ""}  # the generic stand-in works for the plain themes
+        props = pick_props(d, day)
+        scene = with_props(theme, props)
     ref, refs, cast_prompt = None, [], None
     import characters
     if d["casting"]:  # the refs are the cast: no descriptions needed, and only the characters with a ref show
