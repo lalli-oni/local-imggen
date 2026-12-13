@@ -38,6 +38,9 @@ gen "misty fjord at sunrise" -p wallpaper --open
 | `gen set-wallpaper PATH` | Set a Windows wallpaper |
 | `gen daily [--show] [--no-set]` | Today's wallpaper (theme and cast from `[daily]` in `config.toml`), then set it. Schedule: `windows/daily-task.sh on [--at 06:00]` |
 | `gen doctor` | Read-only health check |
+| `gen app serve [--open]` | The viewer app on http://127.0.0.1:8191: projects, characters, runs, wallpapers (read-only, except the project Pick/Maybe/Reject buttons) |
+| `gen tunnel [--idle-min 240]` | Temporary HTTPS tunnel that lets project threads call the imagegen tools (allow-listed; see `docs/tunnel.md`). Run by hand, Ctrl-C closes it |
+| `gen help` / `gen --help` | List every command |
 
 While a run works, `gen` shows what runs and how far it is (#61). First a line with the preset's models, passes,
 steps and sizes, then (in a terminal) a live block:

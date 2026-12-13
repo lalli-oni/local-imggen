@@ -1,6 +1,7 @@
 """The gen CLI: imagegen.main() in-process, plus one real subprocess run for the exit code path."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -97,3 +98,17 @@ def test_errors_exit_1_without_traceback():
                        capture_output=True, text=True, env=os.environ)
     assert r.returncode == 1
     assert r.stderr.strip().startswith("error: unknown preset") and "Traceback" not in r.stderr
+
+
+@pytest.mark.parametrize("argv", [[], ["help"], ["-h"], ["--help"]])
+def test_help_lists_every_command(argv, capsys):
+    assert imagegen.main(argv) == 0
+    out = capsys.readouterr().out
+    # every word main() dispatches on argv[0] must appear in the list
+    src = Path(imagegen.__file__).read_text()
+    dispatched = set(re.findall(r'argv\[0\] (?:==|in) \(?"([a-z-]+)"', src))
+    dispatched |= set(re.findall(r'argv\[0\] in \(([^)]*)\)', src) and
+                      re.findall(r'"([a-z-]+)"', " ".join(re.findall(r'argv\[0\] in \(([^)]*)\)', src))))
+    for cmd in sorted(dispatched):
+        assert cmd in out, f"gen {cmd} is missing from gen help"
+    assert "tunnel" in out and "doctor" in out and "app serve" in out
