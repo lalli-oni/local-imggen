@@ -14,6 +14,7 @@ built SvelteKit PWA from app/build, on 127.0.0.1.
     POST /api/characters/<name>/lock   characters. Only from a browser on this machine (see _lock), never through a proxy.
     GET /api/runs?offset&limit&preset&q&wallpaper=1    the run history, newest first
     GET /api/runs/<date>/<run>         one run with each image's sidecar (prompt, seed, params, timing)
+    GET /api/live                      runs being rendered now (#156): stage, step, elapsed, ComfyUI's queue, VRAM/RAM
     GET /api/wallpapers                wallpaper runs (daily ones with theme/props) + daily.log
     GET /files/<path under output_dir> images and contact sheets (boardserve's rules)
     anything else                      the app (app/build), index.html for client-side routes
@@ -29,6 +30,7 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -345,6 +347,40 @@ def theme_usage(index: RunIndex) -> dict[str, dict]:
     return used
 
 
+_LIVE_LOCK = threading.Lock()
+_LIVE_CACHE: dict = {}
+
+
+def live_status(paths) -> dict:
+    """What is rendering now (#156): the runs' own state files (livestate.py), ComfyUI's queue, memory.
+    Best effort: ComfyUI busy or down gives null for those parts, not an error."""
+    import urllib.request
+    import livestate
+    import progress
+    now = time.time()
+    runs = livestate.read(paths.root, now)
+    for r in runs:
+        r["elapsed"] = round(now - (r.get("started") or now), 1)
+        r.pop("pid", None)
+        r.pop("updated", None)
+    url = imagegen.load_config()["comfy_url"]
+    with _LIVE_LOCK:  # tabs poll every 2s: one look at ComfyUI a second is enough (it may be swapping and slow)
+        cached = _LIVE_CACHE.get(url)
+        if cached and now - cached[0] < 1.0:
+            queue, mem = cached[1], cached[2]
+        else:
+            queue = None
+            try:
+                with urllib.request.urlopen(url.rstrip("/") + "/queue", timeout=2) as resp:
+                    q = json.loads(resp.read())
+                queue = {"running": len(q.get("queue_running", [])), "pending": len(q.get("queue_pending", []))}
+            except Exception:  # noqa: BLE001 - busy swapping or down
+                pass
+            mem = (progress.memory_snapshot(url) or None) if queue is not None else None
+            _LIVE_CACHE[url] = (now, queue, mem)
+    return {"now": now, "runs": runs, "queue": queue, "memory": mem}
+
+
 def prompts_overview(index: RunIndex) -> dict:
     """Everything that shapes a prompt, read from config.toml, the characters and the projects, for one page.
     Read-only; a part that fails to load is left out with an `errors` note instead of failing the page."""
@@ -518,6 +554,8 @@ class Handler(boardserve.Handler):
             return runs_page(self.index, q)
         if len(parts) == 3 and parts[0] == "runs":
             return run_detail(self.index, f"{parts[1]}/{parts[2]}")
+        if parts == ["live"]:
+            return live_status(self.paths)
         if parts == ["wallpapers"]:
             walls = [r for r in self.index.all() if r["wallpaper"]]
             return {"runs": walls, "log": daily_log(self.paths)}

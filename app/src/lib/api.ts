@@ -362,3 +362,27 @@ export async function setTunnelLock(kind: 'project' | 'character', name: string,
 	}
 	return ((await res.json()) as { tunnel_unlocked: boolean }).tunnel_unlocked;
 }
+
+/** One run being rendered now (#156), from GET /api/live. `run` is the run's id (date/folder). */
+export interface LiveRun {
+	run: string;
+	preset: string;
+	mode: string;
+	prompt: string;
+	count: number;
+	done: number;
+	stage: string | null;
+	step: number | null;
+	steps: number | null;
+	started: number;
+	elapsed: number;
+	stage_order: string[];
+}
+
+export interface LiveStatus {
+	now: number;
+	runs: LiveRun[];
+	/** ComfyUI's own queue; null when ComfyUI did not answer */
+	queue: { running: number; pending: number } | null;
+	memory: Record<string, number> | null;
+}

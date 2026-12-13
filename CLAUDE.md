@@ -66,12 +66,15 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   "Generate 4 more" runs `projects.run_pass` (one job at a time), and the page polls `stamp` (project.json + board.json
   mtimes) to re-render on any change. Serves only images/.html under output_dir; POSTs must be same-origin JSON.
 - `appserve.py` + `app/` (#82): the viewer app.  Design (#137): `docs/dream-realm.md`, tokens only in `app/src/app.css`. `gen app serve [--port 8191] [--open]` is a JSON API (read-only except #136: POST `rate`/`note` on a project, through boardserve's code, so the project page's Pick/Maybe/Reject buttons and the viewer's review mode (1/2/3, arrows, shift+arrows compare) write board.json; everything else is 405)
-  (`/api/overview|projects[/SLUG]|characters[/NAME]|runs[/DATE/RUN]|wallpapers|prompts`, images under `/files/`)
+  (`/api/overview|projects[/SLUG]|characters[/NAME]|runs[/DATE/RUN]|wallpapers|prompts|live`, images under `/files/`)
   built on boardserve.Handler (same Host check and output_dir file rules), and serves the SvelteKit PWA from
   `app/build` (SPA fallback). `app/` is SvelteKit 2 + Svelte 5 + TS (adapter-static, own service worker; pinned devDeps,
   Node only to build: `cd app && npm ci && npm run build`, `npm run dev` proxies to :8191, `npm run check`).
   Types for every endpoint live in `app/src/lib/api.ts`: change them with appserve.py. Run summaries are cached per
-  run.json mtime (`RunIndex`). #99: `/api/prompts` + the Prompts page (`prompts_overview`): daily themes with
+  run.json mtime (`RunIndex`). #156: the Live page + banner (`/live`, `LiveBar.svelte`, polls `/api/live`): each `generate()` writes
+  `<output_dir>/.live/<pid>-N.json` (`livestate.py`: stage, sampler step, images done; a heartbeat, removed at the end, dead or
+  stale files ignored) because ComfyUI only sends progress events to the client that queued the job; the API adds ComfyUI's
+  `/queue` and VRAM/RAM. Read-only, no cancel. #99: `/api/prompts` + the Prompts page (`prompts_overview`): daily themes with
   how often each was used, props, styles, preset suffixes, daily templates, stage instructions, character and project
   prompts, read-only, with a filter box; one page, no editing yet. #100: the Projects and Characters lists have search, sort, status/stage/cast/project filters with counts, removable chips and a clear-all, all in the URL query string (`app/src/lib/filter.ts`, client-side on the list the API sends; `npm test` runs its unit tests with node). Tests: test_appserve.py, test_app_browser.py (needs the build; CI builds it), test_app_unit.py.
 - `daily.py`: `gen daily` (#3): picks the day's theme from `[daily]` in config.toml (a date-seeded pick among themes

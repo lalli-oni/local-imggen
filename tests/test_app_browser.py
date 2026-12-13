@@ -342,3 +342,28 @@ def test_review_mode_keys_and_compare(app):
         page.wait_for_timeout(50)
     assert ratings.count("pick") >= 2 and ratings.count("reject") >= 2, ratings
     assert not errors, errors
+
+
+def test_live_page_and_banner(app, comfy, out_dir):
+    import json
+    import time
+
+    import livestate
+    go, page, errors = app
+    go("/live")
+    page.wait_for_selector("text=Nothing rendering")
+    assert page.locator("a.bar").count() == 0  # no banner while idle
+    live = out_dir / livestate.DIR
+    live.mkdir(parents=True, exist_ok=True)
+    (live / "r.json").write_text(json.dumps({
+        "pid": os.getpid(), "updated": time.time() + 3600, "started": time.time() - 5, "run": "2026-12-13/120000-klein-x",
+        "preset": "klein", "mode": "", "prompt": "a live fox", "count": 4, "done": 1, "stage": "sample",
+        "step": 3, "steps": 8, "stage_order": []}))
+    page.wait_for_selector("section.run", timeout=15000)
+    assert "image 2 of 4" in page.locator("section.run p").first.inner_text().lower()
+    assert "sample step 3/8" in page.locator("section.run p").first.inner_text()
+    page.wait_for_selector("a.bar")
+    assert "klein" in page.locator("a.bar").inner_text()
+    (live / "r.json").unlink()
+    page.wait_for_selector("text=Just ended", timeout=15000)
+    assert not errors, errors

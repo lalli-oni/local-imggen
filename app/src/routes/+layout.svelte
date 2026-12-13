@@ -2,6 +2,7 @@
 	import '../app.css';
 	import { page, navigating } from '$app/state';
 	import Lightbox from '$lib/Lightbox.svelte';
+	import LiveBar from '$lib/LiveBar.svelte';
 
 	let { children } = $props();
 	// The realm's names for the pages; `hint` is the plain name, shown on hover and read by screen readers.
@@ -11,6 +12,7 @@
 		{ href: '/characters', label: 'Familiars', hint: 'Characters' },
 		{ href: '/wallpapers', label: 'Vistas', hint: 'Wallpapers' },
 		{ href: '/prompts', label: 'Incantations', hint: 'Prompts' },
+		{ href: '/live', label: 'Scrying', hint: 'Live runs' },
 		{ href: '/runs', label: 'Dream log', hint: 'All runs' }
 	];
 	const active = (href: string) =>
@@ -36,6 +38,7 @@
 		</nav>
 		{#if navigating.to}<span class="loading" aria-label="Loading"></span>{/if}
 	</header>
+	<LiveBar />
 	<main>
 		{@render children()}
 	</main>

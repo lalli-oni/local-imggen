@@ -67,6 +67,7 @@ def cast_seed(seed: int) -> int:
     return seed ^ 0x9E3779B9
 
 
+_LIVESTATE = None  # livestate.Writer of the running generate() (viewer app live view, #156)
 _LIVE = None  # the live progress block (progress.Progress) while a gen run draws one; log() prints above it
 
 
@@ -1106,12 +1107,46 @@ def _progress(template: dict, params: dict, preset: str, count: int, comfy: "Com
               run_dir: Path, mode: str):
     """Print what is about to run (#61); on a terminal, also draw the live block until the run ends.
     params: what the first job is filled with (the header reads models, steps and sizes from it)."""
-    global _LIVE
     import progress  # lazy: only generate needs it
     try:
         log(progress.describe(fill(template, params), preset, count, stage_of, mode))
     except Exception as e:  # an odd workflow must not stop the run
         log(f"note: no preset summary ({type(e).__name__}: {e})")
+    with contextlib.ExitStack() as stack:
+        _livestate_writer(stack, template, params, preset, count, events, run_dir, mode)
+        with _progress_block(template, params, preset, count, comfy, events, run_dir, mode) as live:
+            yield live
+
+
+def _livestate_writer(stack, template, params, preset, count, events, run_dir, mode) -> None:
+    """The file the viewer app's live view reads (#156). Best effort; needs the websocket for anything but
+    'running'."""
+    global _LIVESTATE
+    import livestate
+    try:
+        wf = _filled_or(template, params)
+        node_stage = {str(k): stage_of(n.get("class_type", "")) for k, n in wf.items() if isinstance(n, dict)}
+        info = {"preset": preset, "mode": mode, "prompt": str(params.get("prompt", ""))[:400],
+                "run": f"{run_dir.parent.name}/{run_dir.name}"}
+        w = stack.enter_context(livestate.Writer(run_dir.parent.parent, info, node_stage, count, STAGE_ORDER))
+    except Exception as e:  # never stop a run for the view
+        log(f"note: no live state for the viewer app ({type(e).__name__}: {e})")
+        return
+    events.listeners.append(w.on_event)
+    if _LIVESTATE is None:  # overlapping runs (MCP job threads): the first keeps the fallback hooks, all write files
+        _LIVESTATE = w
+
+        def release():
+            global _LIVESTATE
+            if _LIVESTATE is w:
+                _LIVESTATE = None
+        stack.callback(release)
+
+
+@contextlib.contextmanager
+def _progress_block(template, params, preset, count, comfy, events, run_dir, mode):
+    global _LIVE
+    import progress
     live = None
     if progress.enabled() and events.ok and _LIVE is None:  # without the websocket there is nothing to show
         try:
@@ -1156,8 +1191,9 @@ def _finish_job(comfy: "Comfy", events: "Events", pid: str, side_nodes: frozense
     side_nodes: SaveImage nodes whose images are by-products (a cast run's scene): fetched into side as
     [(out, png)], not in outs and not checked for black."""
     entry = comfy.wait_entry(pid, idle=events.idle)
-    if _LIVE is not None:  # in case the socket dropped the job's end
-        _LIVE.on_event(pid, "execution_success", {}, time.time())
+    for live in (_LIVE, _LIVESTATE):  # in case the socket dropped the job's end
+        if live is not None:
+            live.on_event(pid, "execution_success", {}, time.time())
     found = [(nid, im) for nid, o in entry.get("outputs", {}).items() for im in o.get("images", [])
              if im.get("type") == "output"]
     outs = [im for nid, im in found if nid not in side_nodes]
@@ -1537,6 +1573,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
                         jobs[i - 1] = (s, retry, time.time(), wf)  # so a stop (Ctrl-C) cancels it
                         if _LIVE is not None:
                             _LIVE.forget(pid)  # the blank job no longer counts as a finished image
+                        if _LIVESTATE is not None:
+                            _LIVESTATE.forget(pid)
                         result = _finish_job(comfy, events, retry, side_nodes)
                     except Exception as e:
                         log(f"  the re-render failed ({type(e).__name__}: {e}); keeping the blank image")
