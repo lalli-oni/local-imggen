@@ -48,30 +48,35 @@ def test_lock_file_inside_output_dir_is_never_trusted(out_dir, monkeypatch):
 
 def test_locked_tools_refuse_and_change_nothing(server, tmp_path):  # noqa: F811
     url, _ = server
-    ok, text = call(url, "project_new", {"slug": "fjord"}, tmp_path)
+    assert call(url, "project_new", {"slug": "fjord", "prompt": "a fjord"}, tmp_path)[0]  # creating is open
+    assert call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)[0]
+    assert call(url, "project_note", {"slug": "fjord", "text": "hi"}, tmp_path)[0]  # votes and notes too
+    ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "x"}, tmp_path)
     assert not ok and "lock" in text and "gen tunnel unlock projects" in text
-    ok, text = call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
+    ok, text = call(url, "character_update", {"name": "tulu", "note": "n", "description": "b"}, tmp_path)
     assert not ok and "lock" in text
-    assert projects.list_projects() == [] and characters.list_characters() == []
+    assert projects.load("fjord")["version"] == 1 and characters.load("tulu")["version"] == 1
 
 
 def test_unlock_applies_to_a_running_tunnel_and_only_to_its_lock(server, tmp_path):  # noqa: F811
     url, _ = server
+    call(url, "project_new", {"slug": "fjord", "prompt": "a fjord"}, tmp_path)
+    call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
     tunnel.set_locks(["projects"], 10)
-    ok, text = call(url, "project_new", {"slug": "fjord", "prompt": "a fjord"}, tmp_path)
+    ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "b"}, tmp_path)
     assert ok, text
-    assert projects.load("fjord")["versions"][0]["author"] == "claude"
-    ok, _ = call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
+    assert projects.load("fjord")["version"] == 2
+    ok, _ = call(url, "character_update", {"name": "tulu", "note": "n", "description": "b"}, tmp_path)
     assert not ok
     tunnel.set_locks(list(tunnel.LOCKS), None)
-    ok, _ = call(url, "project_note", {"slug": "fjord", "text": "hi"}, tmp_path)
+    ok, _ = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "c"}, tmp_path)
     assert not ok
 
 
-def test_characters_unlock_creates_and_updates(server, tmp_path):  # noqa: F811
+def test_characters_unlock_updates(server, tmp_path):  # noqa: F811
     url, _ = server
+    call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
     tunnel.set_locks(["characters"], 10)
-    assert call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)[0]
     assert call(url, "character_update", {"name": "tulu", "note": "why", "description": "a blue squid"}, tmp_path)[0]
     assert characters.load("tulu")["version"] == 2
 
@@ -88,12 +93,12 @@ def test_status_tool_shows_locks_and_no_tool_can_change_them(server, tmp_path): 
 
 def test_every_state_changing_tool_is_gated():
     import mcp_server
-    changing = {"project_new", "project_update", "project_generate", "project_promote", "project_keep",
-                "project_rate", "project_note", "character_new", "character_update"}
-    assert set(tunnel.GATED) == changing
+    gated = {"project_update", "project_promote", "project_keep", "character_update"}
+    assert set(tunnel.GATED) == gated
     assert set(tunnel.GATED) <= set(tunnel.TOOLS)
-    assert {n for n in tunnel.TOOLS if n.startswith(("project_", "character_"))} - changing == {
-        "project_list", "project_get", "project_doc", "character_list", "character_get"}
+    assert {n for n in tunnel.TOOLS if n.startswith(("project_", "character_"))} - gated == {
+        "project_list", "project_get", "project_doc", "character_list", "character_get", "project_new",
+        "project_generate", "project_rate", "project_note", "character_new"}
     assert all(hasattr(mcp_server, n) for n in tunnel.TOOLS)
 
 

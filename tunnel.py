@@ -50,14 +50,14 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # The tools a thread may call. Nothing that touches the Windows desktop (set_wallpaper,
 # open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
 # here, reviewed like any change. The ones in GATED change project or character state: they work only
-# while a human has unlocked their lock on tulu (`gen tunnel unlock`, #151).
+# while a human has unlocked their lock on tulu (`gen tunnel unlock`, #151). New projects/characters,
+# passes (project_generate) and votes/notes (project_rate/note) stay open: a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
          "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
          "project_note", "character_new", "character_update")
-GATED = {"project_new": "projects", "project_update": "projects", "project_generate": "projects",
-         "project_promote": "projects", "project_keep": "projects", "project_rate": "projects",
-         "project_note": "projects", "character_new": "characters", "character_update": "characters"}
+GATED = {"project_update": "projects", "project_promote": "projects", "project_keep": "projects",
+         "character_update": "characters"}  # creating, generating and voting are open (#151)
 LOCKS = ("projects", "characters")
 LOCK_MIN = 120  # an unlock lasts this long unless `--min` says otherwise
 PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir

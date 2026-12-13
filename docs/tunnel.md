@@ -46,8 +46,9 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
 | Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
-| Gated, projects lock (#151) | project_new, project_update, project_generate, project_promote, project_keep, project_rate, project_note |
-| Gated, characters lock (#151) | character_new, character_update |
+| Open writes (#151) | project_new, character_new (creating), project_generate (passes, GPU like generate), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
+| Gated, projects lock (#151) | project_update, project_promote, project_keep |
+| Gated, characters lock (#151) | character_update (stales assets in every project that casts it) |
 
 project_get records what the reader has seen as "thread", separate from the desktop app's "claude".
 
@@ -79,8 +80,7 @@ gen tunnel lock                       # lock everything now (or: gen tunnel lock
   "CHARACTER:REF" (source only) or an image inside `output_dir`; `refs` values are images inside
   `output_dir`; `docs` values are .md/.txt files inside `output_dir`; `params` numbers use LIMITS; any dict
   is capped at 20000 characters. So a thread can't pull a file from elsewhere on tulu into a project.
-- What a thread can do with an unlocked lock: create and edit projects/characters (a new version each, never a
-  deletion: history stays, `gen project`/`gen char` shows `claude` as author), rate and note, and start passes (GPU use, as with generate).
+- What a thread can do with an unlocked lock: edit projects/characters and promote assets (a new version each, never a deletion: history stays, authored `claude`). Without any unlock it can still create projects/characters, start passes and vote/note.
 
 ## Threat model
 
