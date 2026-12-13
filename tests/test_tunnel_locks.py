@@ -171,3 +171,13 @@ def test_ticks_survive_the_tunnel_closing(monkeypatch):
     monkeypatch.setattr(tunnel, "make_server", lambda *a, **k: Srv())
     assert tunnel.serve(port=18999, local=True) == 0
     assert tunlocks.is_unlocked("character", "tapio")
+
+
+def test_a_new_project_or_character_does_not_inherit_a_tick(server, tmp_path):  # noqa: F811
+    url, _ = server
+    tunlocks.set_unlocked("project", "fjord", True)  # left over from a project that no longer exists
+    tunlocks.set_unlocked("character", "tapio", True)
+    assert call(url, "project_new", {"slug": "fjord", "prompt": "a fjord"}, tmp_path)[0]
+    assert call(url, "character_new", {"name": "tapio", "description": "a tapir"}, tmp_path)[0]
+    assert not tunlocks.is_unlocked("project", "fjord") and not tunlocks.is_unlocked("character", "tapio")
+    assert not call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "b"}, tmp_path)[0]

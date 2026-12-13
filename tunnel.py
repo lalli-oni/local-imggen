@@ -58,6 +58,7 @@ TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "vi
          "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
          "project_note", "character_new", "character_update")
+CREATES = {"project_new": ("project", "slug"), "character_new": ("character", "name")}
 # tool -> (kind, name of the argument saying which one): each project/character has its own lock (#153).
 GATED = {"project_update": ("project", "slug"), "project_promote": ("project", "slug"),
          "project_keep": ("project", "slug"), "character_update": ("character", "name")}  # creating, generating and voting are open (#151)
@@ -240,7 +241,7 @@ def check_args(arguments: dict) -> dict:
     return out
 
 
-def _guarded(fn, lock: tuple[str, str] | None = None):
+def _guarded(fn, lock: tuple[str, str] | None = None, created: tuple[str, str] | None = None):
     """fn with the lock check and check_args in front; same signature, so the MCP schema is unchanged."""
     from mcp.server.mcpserver.exceptions import ToolError
     sig = inspect.signature(fn)
@@ -258,6 +259,10 @@ def _guarded(fn, lock: tuple[str, str] | None = None):
             checked = check_args(bound.arguments)
         except ValueError as e:
             raise ToolError(str(e)) from None  # ToolError text reaches the caller; other errors don't
+        if created:  # a new project/character never inherits an old tick for its name
+            kind, arg = created
+            if isinstance(checked.get(arg), str) and tunlocks.is_unlocked(kind, checked[arg]):
+                tunlocks.set_unlocked(kind, checked[arg], False)  # only ever locks
         return fn(**checked)
     return wrapper
 
@@ -271,7 +276,7 @@ def make_mcp():
     server = MCPServer("imagegen-tunnel", instructions=mcp_server.mcp.instructions)
     for name in TOOLS:
         fn = getattr(mcp_server, name)
-        server.add_tool(_guarded(fn, GATED.get(name)), name=name)
+        server.add_tool(_guarded(fn, GATED.get(name), CREATES.get(name)), name=name)
 
     def tunnel_status() -> dict:
         """Which projects/characters a thread may change (everything else is locked). Only the user

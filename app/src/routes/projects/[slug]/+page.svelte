@@ -123,7 +123,7 @@
 		<div class="titles">
 			<a href="/projects" class="small">Projects</a>
 			<h1>{p.title} <span class="muted">v{p.version}</span></h1>
-		<TunnelLock kind="project" name={p.slug} unlocked={p.tunnel_unlocked} />
+			<TunnelLock kind="project" name={p.slug} unlocked={p.tunnel_unlocked} />
 			{#if p.brief}<p class="muted">{p.brief}</p>{/if}
 		</div>
 		<div class="chips">

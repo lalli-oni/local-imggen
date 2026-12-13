@@ -219,7 +219,7 @@ def _stage(st: dict) -> dict | None:
         return None
 
 
-def project_card(slug: str, paths: Paths) -> dict:
+def project_card(slug: str, paths: Paths, ticked: set[str] | None = None) -> dict:
     proj = projects.load(slug)
     st = proj["state"]
     b = boards.load(slug)
@@ -251,7 +251,7 @@ def project_card(slug: str, paths: Paths) -> dict:
             "cast": list(st.get("cast") or {}), "stage": _stage(st), "passes": len(proj["passes"]),
             "assets": len(proj["assets"]), "stale": stale, "counts": boards.counts(b, ids),
             "cover": cover, "updated": max((t for t in times if t), default=None),
-            "tunnel_unlocked": tunlocks.is_unlocked("project", slug)}
+            "tunnel_unlocked": slug in (tunlocks.unlocked()["project"] if ticked is None else ticked)}
 
 
 def project_detail(slug: str, paths: Paths) -> dict:
@@ -284,7 +284,7 @@ def project_detail(slug: str, paths: Paths) -> dict:
     return data
 
 
-def character_card(name: str, paths: Paths) -> dict:
+def character_card(name: str, paths: Paths, ticked: set[str] | None = None) -> dict:
     ch = characters.load(name)
     st = ch["state"]
     d = characters.char_dir(name)
@@ -293,7 +293,7 @@ def character_card(name: str, paths: Paths) -> dict:
             "description": st.get("description", ""), "palette": st.get("palette") or [],
             "ref": paths.url(d / first["file"]) if first else None, "refs": len(st["refs"]),
             "projects": sorted(characters.used_by(name)), "updated": ch["versions"][-1]["at"] if ch["versions"] else None,
-            "tunnel_unlocked": tunlocks.is_unlocked("character", name)}
+            "tunnel_unlocked": name in (tunlocks.unlocked()["character"] if ticked is None else ticked)}
 
 
 def character_detail(name: str, paths: Paths) -> dict:
@@ -502,12 +502,14 @@ class Handler(boardserve.Handler):
         if parts == ["overview"]:
             return overview(self.index)
         if parts == ["projects"]:
-            return {"projects": sorted((project_card(s, self.paths) for s in projects.list_projects()),
+            ticked = tunlocks.unlocked()["project"]
+            return {"projects": sorted((project_card(s, self.paths, ticked) for s in projects.list_projects()),
                                        key=lambda p: p["updated"] or "", reverse=True)}
         if len(parts) == 2 and parts[0] == "projects":
             return project_detail(parts[1], self.paths) if self._exists(projects.project_dir, parts[1], "project.json") else None
         if parts == ["characters"]:
-            return {"characters": [character_card(n, self.paths) for n in characters.list_characters()]}
+            ticked = tunlocks.unlocked()["character"]
+            return {"characters": [character_card(n, self.paths, ticked) for n in characters.list_characters()]}
         if len(parts) == 2 and parts[0] == "characters":
             return character_detail(parts[1], self.paths) if self._exists(characters.char_dir, parts[1], "character.json") else None
         if parts == ["prompts"]:

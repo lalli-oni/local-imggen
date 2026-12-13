@@ -7,6 +7,13 @@
 	let override = $state<boolean | null>(null);
 	let failure = $state('');
 	const on = $derived(override ?? unlocked);
+	// the page component is reused between projects/characters: forget the last one's tick
+	$effect(() => {
+		void name;
+		void unlocked;
+		override = null;
+		failure = '';
+	});
 
 	async function toggle(e: Event) {
 		const want = (e.currentTarget as HTMLInputElement).checked;

@@ -8,9 +8,11 @@ if it ever resolved inside, it is ignored.
 """
 import json
 import os
+import threading
 from pathlib import Path
 
 KINDS = ("project", "character")
+_write = threading.Lock()  # the app serves each request on its own thread
 
 
 def lock_file() -> Path:
@@ -47,19 +49,19 @@ def is_unlocked(kind: str, name: str) -> bool:
 
 def set_unlocked(kind: str | None, name: str | None, value: bool) -> None:
     """Tick (True) or untick one project/character; kind None locks everything. Human side only."""
-    if kind is None:
+    if kind is not None and (kind not in KINDS or not name):
+        raise ValueError(f"kind must be one of {KINDS} and name is required")
+    with _write:
         data: dict = {k: {} for k in KINDS}
-    else:
-        if kind not in KINDS or not name:
-            raise ValueError(f"kind must be one of {KINDS} and name is required")
-        data = {k: dict.fromkeys(sorted(v), True) for k, v in unlocked().items()}
-        if value:
-            data[kind][name] = True
-        else:
-            data[kind].pop(name, None)
-    f = lock_file()
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_name(f.name + ".tmp")
-    tmp.write_text(json.dumps(data))
-    os.chmod(tmp, 0o600)
-    tmp.replace(f)
+        if kind is not None:
+            data = {k: dict.fromkeys(sorted(v), True) for k, v in unlocked().items()}
+            if value:
+                data[kind][name] = True
+            else:
+                data[kind].pop(name, None)
+        f = lock_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps(data))
+        os.chmod(tmp, 0o600)
+        tmp.replace(f)

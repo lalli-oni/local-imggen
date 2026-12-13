@@ -67,11 +67,12 @@ To keep lil tulu safe, never tick her box; ticking another character's box leave
 - The app accepts the tick only from a page of the app itself on the machine: a loopback `Host`, a same-origin
   `Origin` (curl sends none), and none of the headers a proxy/cloudflared adds. Threads only reach `gen tunnel`
   (its own port, MCP tools), never the app.
+- Limit: this keeps threads (which only reach the tunnel's MCP tools) from unlocking themselves. It does not stop a process already running on tulu as you (a shell session) from posting the same request as the page does, since Host and Origin are only headers.
 - State is `~/.config/imagegen/tunnel-locks.json` (`IMAGEGEN_TUNNEL_LOCKS` overrides), `{"project": {"slug": true},
   "character": {"name": true}}`, outside `output_dir`, which is the only place tunnel tools write. If it ever
   resolved inside `output_dir`, it is ignored (locked). Missing, garbled or anything but `true` means locked.
 - It is read on every call, so a tick or untick applies to a tunnel that is already open. A tick stays until
-  you untick it (it survives the tunnel closing); `gen tunnel locks` lists what is ticked, `gen tunnel lock` unticks everything.
+  you untick it (it survives the tunnel closing, and `project_new`/`character_new` clear any tick left on the name they create); `gen tunnel locks` lists what is ticked, `gen tunnel lock` unticks everything.
 - No tunnel tool reads or writes the lock; `tunnel_status` only lists the ticked names.
 - A locked tool returns an error telling the thread to ask you. Reads (project_get, character_get...) are never locked.
 - The gated tools take paths and dicts the old list never saw. `image`, `images`, `source` (and a `refs` list on generate/edit) are "P:N" (project_promote needs a path), a
