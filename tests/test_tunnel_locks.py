@@ -1,11 +1,12 @@
 """#151: project/character changes through the tunnel sit behind locks only a human on tulu can change."""
+import inspect
 import json
-import time
 
 import pytest
 
 import characters
 import projects
+import tunlocks
 import tunnel
 from test_tunnel import TOKEN, server  # noqa: F401  (the running tunnel fixture)
 
@@ -23,27 +24,31 @@ def call(url, tool, args, tmp_path):
 
 
 def test_locked_by_default_and_fails_closed(lock_path):
-    assert tunnel.lock_state() == {"projects": None, "characters": None}
+    assert tunlocks.unlocked() == {"project": set(), "character": set()}
     lock_path.parent.mkdir(parents=True)
-    for junk in ("not json", "[]", '{"projects": true}', '{"projects": "9999999999"}',
-                 json.dumps({"projects": time.time() - 5})):
+    for junk in ("not json", "[]", '{"project": true}', '{"project": {"fjord": "yes"}}', '{"project": {"fjord": 1}}',
+                 '{"project": ["fjord"]}'):
         lock_path.write_text(junk)
-        assert not tunnel.is_unlocked("projects"), junk
+        assert not tunlocks.is_unlocked("project", "fjord"), junk
 
 
-def test_unlock_is_per_lock_and_expires():
-    tunnel.set_locks(["projects"], 1)
-    assert tunnel.is_unlocked("projects") and not tunnel.is_unlocked("characters")
-    assert tunnel.lock_state(time.time() + 61)["projects"] is None
-    tunnel.set_locks(list(tunnel.LOCKS), None)
-    assert not tunnel.is_unlocked("projects")
+def test_unlock_is_per_name_and_per_kind():
+    tunlocks.set_unlocked("character", "tapio", True)
+    assert tunlocks.is_unlocked("character", "tapio")
+    assert not tunlocks.is_unlocked("character", "tulu") and not tunlocks.is_unlocked("project", "tapio")
+    tunlocks.set_unlocked("project", "fjord", True)
+    tunlocks.set_unlocked("character", "tapio", False)
+    assert tunlocks.is_unlocked("project", "fjord") and not tunlocks.is_unlocked("character", "tapio")
+    tunlocks.set_unlocked(None, None, False)
+    assert not tunlocks.is_unlocked("project", "fjord")
+    with pytest.raises(ValueError):
+        tunlocks.set_unlocked("everything", "x", True)
 
 
 def test_lock_file_inside_output_dir_is_never_trusted(out_dir, monkeypatch):
-    p = out_dir / "locks.json"
-    monkeypatch.setenv("IMAGEGEN_TUNNEL_LOCKS", str(p))
-    tunnel.set_locks(["projects", "characters"], 60)
-    assert tunnel.lock_state() == {"projects": None, "characters": None}
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_LOCKS", str(out_dir / "locks.json"))
+    tunlocks.set_unlocked("project", "fjord", True)
+    assert not tunlocks.is_unlocked("project", "fjord")
 
 
 def test_locked_tools_refuse_and_change_nothing(server, tmp_path):  # noqa: F811
@@ -52,39 +57,37 @@ def test_locked_tools_refuse_and_change_nothing(server, tmp_path):  # noqa: F811
     assert call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)[0]
     assert call(url, "project_note", {"slug": "fjord", "text": "hi"}, tmp_path)[0]  # votes and notes too
     ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "x"}, tmp_path)
-    assert not ok and "lock" in text and "gen tunnel unlock projects" in text
+    assert not ok and "locked" in text and "checkbox" in text
     ok, text = call(url, "character_update", {"name": "tulu", "note": "n", "description": "b"}, tmp_path)
-    assert not ok and "lock" in text
+    assert not ok and "locked" in text
     assert projects.load("fjord")["version"] == 1 and characters.load("tulu")["version"] == 1
 
 
-def test_unlock_applies_to_a_running_tunnel_and_only_to_its_lock(server, tmp_path):  # noqa: F811
+def test_unlocking_one_leaves_the_others_locked(server, tmp_path):  # noqa: F811
+    """The point of #153: lil tulu stays locked while another character and a project are open."""
     url, _ = server
     call(url, "project_new", {"slug": "fjord", "prompt": "a fjord"}, tmp_path)
+    call(url, "project_new", {"slug": "beach", "prompt": "a beach"}, tmp_path)
     call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
-    tunnel.set_locks(["projects"], 10)
-    ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "b"}, tmp_path)
-    assert ok, text
-    assert projects.load("fjord")["version"] == 2
-    ok, _ = call(url, "character_update", {"name": "tulu", "note": "n", "description": "b"}, tmp_path)
-    assert not ok
-    tunnel.set_locks(list(tunnel.LOCKS), None)
-    ok, _ = call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "c"}, tmp_path)
-    assert not ok
+    call(url, "character_new", {"name": "tapio", "description": "a tapir"}, tmp_path)
+    tunlocks.set_unlocked("project", "fjord", True)
+    tunlocks.set_unlocked("character", "tapio", True)
+    assert call(url, "project_update", {"slug": "fjord", "note": "n", "prompt": "b"}, tmp_path)[0]
+    assert not call(url, "project_update", {"slug": "beach", "note": "n", "prompt": "b"}, tmp_path)[0]
+    assert call(url, "character_update", {"name": "tapio", "note": "n", "description": "b"}, tmp_path)[0]
+    assert not call(url, "character_update", {"name": "tulu", "note": "n", "description": "b"}, tmp_path)[0]
+    assert characters.load("tulu")["version"] == 1 and projects.load("beach")["version"] == 1
+    # a project and a character with the same name are separate locks
+    assert not call(url, "project_update", {"slug": "tapio", "note": "n", "prompt": "b"}, tmp_path)[0]
+    tunlocks.set_unlocked("character", "tapio", False)  # unticking applies to the open tunnel at once
+    assert not call(url, "character_update", {"name": "tapio", "note": "n", "description": "c"}, tmp_path)[0]
 
 
-def test_characters_unlock_updates(server, tmp_path):  # noqa: F811
+def test_status_tool_shows_unlocked_names_and_no_tool_can_change_them(server, tmp_path):  # noqa: F811
     url, _ = server
-    call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)
-    tunnel.set_locks(["characters"], 10)
-    assert call(url, "character_update", {"name": "tulu", "note": "why", "description": "a blue squid"}, tmp_path)[0]
-    assert characters.load("tulu")["version"] == 2
-
-
-def test_status_tool_shows_locks_and_no_tool_can_change_them(server, tmp_path):  # noqa: F811
-    url, _ = server
+    tunlocks.set_unlocked("character", "tapio", True)
     ok, text = call(url, "tunnel_status", {}, tmp_path)
-    assert ok and "locked" in text
+    assert ok and "tapio" in text and "locked" in text
     names = {n for n, _ in tunnel.list_tools(url, TOKEN)}
     assert names == set(tunnel.TOOLS) | {"tunnel_status"}
     assert not any("lock" in n for n in names - {"tunnel_status"})
@@ -95,6 +98,9 @@ def test_every_state_changing_tool_is_gated():
     import mcp_server
     gated = {"project_update", "project_promote", "project_keep", "character_update"}
     assert set(tunnel.GATED) == gated
+    assert {tunnel.GATED[n][0] for n in gated} == set(tunlocks.KINDS)
+    for n in gated:  # the argument that names what is changed really is one of the tool's
+        assert tunnel.GATED[n][1] in inspect.signature(getattr(mcp_server, n)).parameters
     assert set(tunnel.GATED) <= set(tunnel.TOOLS)
     assert {n for n in tunnel.TOOLS if n.startswith(("project_", "character_"))} - gated == {
         "project_list", "project_get", "project_doc", "character_list", "character_get", "project_new",
@@ -146,50 +152,22 @@ def test_params_and_dicts_are_range_and_size_checked():
     assert tunnel.check_args({"params": {"width": 1024, "cfg": 5}, "cast": {"tulu": None}})
 
 
-# ---- the human side
-
-def test_cli_unlock_needs_a_terminal_and_a_yes(monkeypatch, capsys):
-    with pytest.raises(SystemExit, match="terminal"):
-        tunnel.main(["unlock", "projects"])  # pytest has no tty
-    assert not tunnel.is_unlocked("projects")
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
-    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
-    monkeypatch.setattr("builtins.input", lambda _: "n")
-    with pytest.raises(SystemExit, match="not unlocked"):
-        tunnel.main(["unlock", "all"])
-    assert not tunnel.is_unlocked("projects")
-    monkeypatch.setattr("builtins.input", lambda _: "y")
-    assert tunnel.main(["unlock", "characters", "--min", "5"]) == 0
-    assert tunnel.is_unlocked("characters") and not tunnel.is_unlocked("projects")
-    assert tunnel.main(["lock"]) == 0
-    assert not tunnel.is_unlocked("characters")
+def test_cli_locks_and_lock_all(capsys):
+    tunlocks.set_unlocked("project", "fjord", True)
     assert tunnel.main(["locks"]) == 0
-    assert "LOCKED" in capsys.readouterr().out
+    assert "project fjord: unlocked" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        tunnel.main(["unlock", "project", "fjord"])  # unlocking is the viewer app's checkbox only
+    assert tunnel.main(["lock"]) == 0
+    assert not tunlocks.is_unlocked("project", "fjord")
 
 
-def test_closing_the_tunnel_locks_again(tmp_path, monkeypatch, capsys):
-    tunnel.set_locks(["projects", "characters"], 60)
+def test_ticks_survive_the_tunnel_closing(monkeypatch):
+    tunlocks.set_unlocked("character", "tapio", True)
 
     class Srv:
         should_exit = False
         def run(self, sockets): pass  # noqa: E704
     monkeypatch.setattr(tunnel, "make_server", lambda *a, **k: Srv())
-    assert tunnel.serve(port=0 or 18999, local=True) == 0
-    assert tunnel.lock_state() == {"projects": None, "characters": None}
-    assert "Locks" in capsys.readouterr().out
-
-
-def test_starting_a_tunnel_wipes_an_old_unlock(monkeypatch):
-    tunnel.set_locks(["projects"], 600)  # left by a tunnel that was killed
-
-    class Srv:
-        should_exit = False
-        def run(self, sockets): assert not tunnel.is_unlocked("projects")  # noqa: E704
-    monkeypatch.setattr(tunnel, "make_server", lambda *a, **k: Srv())
-    assert tunnel.serve(port=18998, local=True) == 0
-
-
-def test_infinite_unlock_is_ignored(lock_path):
-    lock_path.parent.mkdir(parents=True)
-    lock_path.write_text('{"projects": Infinity}')
-    assert not tunnel.is_unlocked("projects")
+    assert tunnel.serve(port=18999, local=True) == 0
+    assert tunlocks.is_unlocked("character", "tapio")

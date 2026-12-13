@@ -320,3 +320,38 @@ def test_prompts_odd_config(world, server, monkeypatch):
     syn = next(s for s in d["styles"] if s["name"] == "synthwave")
     assert syn["daily"] and "klein" in syn["presets"]
     assert next(p for p in d["presets"] if p["name"] == "klein")["styles"] == ["synthwave"]
+
+
+def test_tunnel_lock_box_is_per_name_and_local_only(world, server):
+    """#153: the box in the app is the only way to unlock; it needs this machine's own page."""
+    import tunlocks
+    own = {"Origin": f"http://127.0.0.1:{server}"}
+    assert get(server, "/api/projects/walls")[2]["tunnel_unlocked"] is False
+    assert get(server, "/api/characters/tulu")[2]["tunnel_unlocked"] is False
+    assert req(server, "POST", "/api/projects/walls/lock", body={"unlocked": True}, headers=own)[0:1] == (200,)
+    assert tunlocks.is_unlocked("project", "walls") and not tunlocks.is_unlocked("character", "walls")
+    assert get(server, "/api/projects/walls")[2]["tunnel_unlocked"] is True
+    assert get(server, "/api/projects")[2]["projects"][0]["tunnel_unlocked"] is True
+    assert get(server, "/api/characters/tulu")[2]["tunnel_unlocked"] is False  # the other kind, untouched
+    st, _, d = req(server, "POST", "/api/characters/tulu/lock", body={"unlocked": True}, headers=own)
+    assert st == 200 and d == {"tunnel_unlocked": True}
+    assert get(server, "/api/characters")[2]["characters"][0]["tunnel_unlocked"] is True
+    assert req(server, "POST", "/api/characters/tulu/lock", body={"unlocked": False}, headers=own)[0] == 200
+    assert not tunlocks.is_unlocked("character", "tulu") and tunlocks.is_unlocked("project", "walls")
+
+
+def test_tunnel_lock_box_refuses_anything_not_the_local_page(world, server):
+    import tunlocks
+    path = "/api/characters/tulu/lock"
+    own = {"Origin": f"http://127.0.0.1:{server}"}
+    for headers in ({}, {"Origin": "http://evil.example"}, {"Origin": "null"},
+                    {**own, "X-Forwarded-For": "1.2.3.4"}, {**own, "Cf-Connecting-Ip": "1.2.3.4"},
+                    {**own, "Host": "evil.example"}):
+        assert req(server, "POST", path, body={"unlocked": True}, headers=headers)[0] == 403, headers
+    assert req(server, "POST", path, raw=b"unlocked=1", headers={**own, "Content-Type": "text/plain"})[0] == 415
+    for bad in ({"unlocked": "yes"}, {"unlocked": 1}, {}):
+        assert req(server, "POST", path, body=bad, headers=own)[0] == 400, bad
+    assert req(server, "POST", "/api/characters/nope/lock", body={"unlocked": True}, headers=own)[0] == 404
+    assert req(server, "POST", "/api/projects/../lock", body={"unlocked": True}, headers=own)[0] in (404, 405)
+    assert not tunlocks.is_unlocked("character", "tulu")
+    assert not tunlocks.unlocked()["project"] and not tunlocks.unlocked()["character"]

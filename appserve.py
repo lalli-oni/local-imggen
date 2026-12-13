@@ -10,6 +10,8 @@ built SvelteKit PWA from app/build, on 127.0.0.1.
                                        preset suffixes, templates, stage instructions, character and project prompts
     POST /api/projects/<slug>/rate     {images: ["P:N"], rating: pick|maybe|reject|clear} (#136; same code as the board)
     POST /api/projects/<slug>/note     {image?, text}
+    POST /api/projects/<slug>/lock     {unlocked: bool} (#153) tick "threads may edit through gen tunnel"; same for
+    POST /api/characters/<name>/lock   characters. Only from a browser on this machine (see _lock), never through a proxy.
     GET /api/runs?offset&limit&preset&q&wallpaper=1    the run history, newest first
     GET /api/runs/<date>/<run>         one run with each image's sidecar (prompt, seed, params, timing)
     GET /api/wallpapers                wallpaper runs (daily ones with theme/props) + daily.log
@@ -38,6 +40,7 @@ import daily
 import imagegen
 import projects
 import stages
+import tunlocks
 
 DEFAULT_PORT = 8191
 APP_DIR = imagegen.ROOT / "app" / "build"
@@ -247,7 +250,8 @@ def project_card(slug: str, paths: Paths) -> dict:
     return {"slug": slug, "title": proj["title"], "brief": proj["brief"], "version": proj["version"],
             "cast": list(st.get("cast") or {}), "stage": _stage(st), "passes": len(proj["passes"]),
             "assets": len(proj["assets"]), "stale": stale, "counts": boards.counts(b, ids),
-            "cover": cover, "updated": max((t for t in times if t), default=None)}
+            "cover": cover, "updated": max((t for t in times if t), default=None),
+            "tunnel_unlocked": tunlocks.is_unlocked("project", slug)}
 
 
 def project_detail(slug: str, paths: Paths) -> dict:
@@ -274,6 +278,7 @@ def project_detail(slug: str, paths: Paths) -> dict:
     data["state"]["docs"] = sorted(st.get("docs") or {})
     data["state"]["snippets"] = st.get("snippets") or {}
     data.pop("dir", None)
+    data["tunnel_unlocked"] = tunlocks.is_unlocked("project", slug)
     data["passes"].reverse()  # newest first
     data["versions"].reverse()
     return data
@@ -287,7 +292,8 @@ def character_card(name: str, paths: Paths) -> dict:
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
             "description": st.get("description", ""), "palette": st.get("palette") or [],
             "ref": paths.url(d / first["file"]) if first else None, "refs": len(st["refs"]),
-            "projects": sorted(characters.used_by(name)), "updated": ch["versions"][-1]["at"] if ch["versions"] else None}
+            "projects": sorted(characters.used_by(name)), "updated": ch["versions"][-1]["at"] if ch["versions"] else None,
+            "tunnel_unlocked": tunlocks.is_unlocked("character", name)}
 
 
 def character_detail(name: str, paths: Paths) -> dict:
@@ -300,7 +306,7 @@ def character_detail(name: str, paths: Paths) -> dict:
     st = ch["state"]
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
             "description": st.get("description", ""), "palette": st.get("palette") or [], "refs": refs(st),
-            "used_by": characters.used_by(name),
+            "used_by": characters.used_by(name), "tunnel_unlocked": tunlocks.is_unlocked("character", name),
             "versions": [{"version": v["version"], "at": v["at"], "author": v["author"], "note": v["note"],
                           "changed": v["changed"], "stage": v["state"].get("stage", "explore"),
                           "description": v["state"].get("description", ""), "refs": refs(v["state"])}
@@ -426,8 +432,43 @@ class Handler(boardserve.Handler):
     # read what the app wrote). Generating, stages and refs stay with `gen board serve`.
     WRITES = ("rate", "note")
 
+    # Threads reach tulu only through `gen tunnel` (its own port, MCP tools only), never this server. The lock
+    # box is still checked as if they could: it needs a loopback Host, a same-origin Origin (a browser page of
+    # this app; curl sends none), and none of the headers a proxy/cloudflared adds.
+    PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "forwarded", "cf-connecting-ip", "cf-ray", "cf-visitor")
+
+    def _lock(self, parts: list[str]):
+        if not self._host_ok():
+            return self._err(403, "bad Host header")
+        if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or any(
+                h in self.headers for h in self.PROXY_HEADERS):
+            return self._err(403, "the lock is changed only from this app on the machine itself")
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self._err(415, "send JSON (Content-Type: application/json)")
+        kind = "project" if parts[1] == "projects" else "character"
+        exists = self._exists(projects.project_dir if kind == "project" else characters.char_dir, parts[2],
+                              "project.json" if kind == "project" else "character.json")
+        if not exists:
+            return self._err(404, f"no {kind} '{parts[2]}'")
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n) if 0 < n <= 1024 else b"{}")
+            value = body.get("unlocked") if isinstance(body, dict) else None
+        except ValueError:
+            value = None
+        if not isinstance(value, bool):
+            return self._err(400, "send {\"unlocked\": true|false}")
+        try:
+            tunlocks.set_unlocked(kind, parts[2], value)
+        except OSError as e:
+            return self._err(500, f"could not save the lock: {e}")
+        imagegen.log(f"app serve: {kind} {parts[2]}: threads may edit through the tunnel = {value}")
+        return self._json(200, {"tunnel_unlocked": tunlocks.is_unlocked(kind, parts[2])})
+
     def do_POST(self):
         parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if len(parts) == 4 and parts[0] == "api" and parts[1] in ("projects", "characters") and parts[3] == "lock":
+            return self._lock(parts)
         if not (len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] in self.WRITES):
             return self._err(405, "the viewer only rates and notes images; generate with gen board serve")
         super().do_POST()

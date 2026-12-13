@@ -41,6 +41,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+import tunlocks
+
 DEFAULT_PORT = 8192  # not 8191: that is `gen app serve`'s port, and both can run at once (#118)
 IDLE_MIN = 120
 MAX_BODY = 64 * 1024  # tool arguments are small; images only ever go out
@@ -50,16 +52,15 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # The tools a thread may call. Nothing that touches the Windows desktop (set_wallpaper,
 # open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
 # here, reviewed like any change. The ones in GATED change project or character state: they work only
-# while a human has unlocked their lock on tulu (`gen tunnel unlock`, #151). New projects/characters,
+# while a human ticked that project's or character's box in the viewer app on tulu (#153). New projects/characters,
 # passes (project_generate) and votes/notes (project_rate/note) stay open: a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
          "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
          "project_note", "character_new", "character_update")
-GATED = {"project_update": "projects", "project_promote": "projects", "project_keep": "projects",
-         "character_update": "characters"}  # creating, generating and voting are open (#151)
-LOCKS = ("projects", "characters")
-LOCK_MIN = 120  # an unlock lasts this long unless `--min` says otherwise
+# tool -> (kind, name of the argument saying which one): each project/character has its own lock (#153).
+GATED = {"project_update": ("project", "slug"), "project_promote": ("project", "slug"),
+         "project_keep": ("project", "slug"), "character_update": ("character", "name")}  # creating, generating and voting are open (#151)
 PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir
 RUN_PATH_ARGS = {"run_dir"}  # must be a run folder (or its run.json) inside output_dir (#103)
 LIMITS = {  # argument name -> (min, max); anything outside is refused before the tool runs
@@ -134,69 +135,14 @@ def _image_in_output(value: str) -> str:
     return str(p)
 
 
-# ---------------------------------------------------------------- the locks (#151)
-# Only a human at a terminal on tulu changes them (`gen tunnel unlock|lock`). They are a file outside
-# output_dir that no tunnel tool reads or writes, read again on every call, and anything but a clear
-# "unlocked until T" means locked.
-
-def lock_file() -> Path:
-    return Path(os.environ.get("IMAGEGEN_TUNNEL_LOCKS") or Path.home() / ".config/imagegen/tunnel-locks.json")
-
-
-def _locks_in_output() -> bool:
-    import imagegen
-    try:
-        return lock_file().resolve().is_relative_to(Path(imagegen.load_config()["output_dir"]).expanduser().resolve())
-    except OSError:
-        return True
-
-
-def lock_state(now: float | None = None) -> dict[str, float | None]:
-    """{lock: unix time it re-locks, or None while locked}. Fails closed."""
-    now = time.time() if now is None else now
-    out: dict[str, float | None] = dict.fromkeys(LOCKS)
-    try:
-        if _locks_in_output():  # tools can write there: never trust it
-            return out
-        data = json.loads(lock_file().read_text())
-        for name in LOCKS:
-            until = data.get(name) if isinstance(data, dict) else None
-            if isinstance(until, (int, float)) and not isinstance(until, bool) and until > now and until != float("inf"):
-                out[name] = float(until)
-    except (OSError, ValueError, AttributeError):
-        pass
-    return out
-
-
-def is_unlocked(name: str) -> bool:
-    return lock_state()[name] is not None
-
-
-def set_locks(names: list[str], minutes: float | None) -> None:
-    """Unlock names for `minutes`, or lock them (None). Human side only: no tool calls this."""
-    f = lock_file()
-    try:
-        data = json.loads(f.read_text())
-        data = data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        data = {}
-    now = time.time()
-    for name in LOCKS:
-        if name in names:
-            data[name] = None if minutes is None else now + minutes * 60
-        elif not (isinstance(data.get(name), (int, float)) and data[name] > now):
-            data[name] = None
-    f.parent.mkdir(parents=True, exist_ok=True)
-    tmp = f.with_name(f.name + ".tmp")
-    tmp.write_text(json.dumps(data))
-    os.chmod(tmp, 0o600)
-    tmp.replace(f)
-
+# ---------------------------------------------------------------- the locks (#151, per name #153)
+# Every project and character is locked unless a human ticked its "threads may edit" box in the viewer
+# app on tulu (tunlocks.py; the file is outside output_dir and no tunnel tool reads or writes it).
 
 def describe_locks() -> list[str]:
-    st = lock_state()
-    return [f"{n:11} " + ("LOCKED" if st[n] is None else "unlocked until " + time.strftime("%H:%M", time.localtime(st[n])))
-            for n in LOCKS]
+    st = tunlocks.unlocked()
+    lines = [f"{kind} {name}: unlocked" for kind in tunlocks.KINDS for name in sorted(st[kind])]
+    return lines + ["everything else: LOCKED"]
 
 
 def _in_output(value: str, exts: set[str], what: str) -> str:
@@ -294,17 +240,20 @@ def check_args(arguments: dict) -> dict:
     return out
 
 
-def _guarded(fn, lock: str | None = None):
+def _guarded(fn, lock: tuple[str, str] | None = None):
     """fn with the lock check and check_args in front; same signature, so the MCP schema is unchanged."""
     from mcp.server.mcpserver.exceptions import ToolError
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        if lock and not is_unlocked(lock):  # checked on every call: a human's lock/unlock applies at once
-            raise ToolError(f"the '{lock}' lock is on: this changes {lock}, and only the user can unlock it "
-                            f"on tulu (`gen tunnel unlock {lock}`). Ask them; tunnel_status shows the locks.")
         bound = sig.bind(*args, **kwargs)
+        if lock:  # checked on every call: a human's tick applies at once
+            kind, arg = lock
+            name = bound.arguments.get(arg)
+            if not isinstance(name, str) or not tunlocks.is_unlocked(kind, name):
+                raise ToolError(f"{kind} '{name}' is locked: only the user can unlock it, with its checkbox in the "
+                                "viewer app on tulu. Ask them; tunnel_status shows what is unlocked.")
         try:
             checked = check_args(bound.arguments)
         except ValueError as e:
@@ -325,10 +274,10 @@ def make_mcp():
         server.add_tool(_guarded(fn, GATED.get(name)), name=name)
 
     def tunnel_status() -> dict:
-        """Which locks are on. A locked tool refuses; only the user can unlock one, on tulu."""
-        st = lock_state()
-        return {n: ("locked" if st[n] is None else f"unlocked, about {max(1, int((st[n] - time.time()) / 60))} min left")
-                for n in LOCKS}
+        """Which projects/characters a thread may change (everything else is locked). Only the user
+        can unlock one, with its checkbox in the viewer app on tulu."""
+        st = tunlocks.unlocked()
+        return {"unlocked": {k: sorted(st[k]) for k in tunlocks.KINDS}, "all_others": "locked"}
     server.add_tool(tunnel_status, name="tunnel_status")
     return server
 
@@ -502,7 +451,6 @@ def serve(port: int = DEFAULT_PORT, idle_min: float = IDLE_MIN, local: bool = Fa
         sock.close()
         raise SystemExit(f"port {port} is in use ({e}): is a gen tunnel already open? Or use --port.")
     try:
-        set_locks(list(LOCKS), None)  # an unlock left by a tunnel that was killed never carries over
         server = make_server(port, token, idle_min * 60)
         if local:
             url = f"http://127.0.0.1:{port}/mcp"
@@ -515,17 +463,13 @@ def serve(port: int = DEFAULT_PORT, idle_min: float = IDLE_MIN, local: bool = Fa
         print(f"\nimagegen tunnel is open: the imagegen MCP tools only, no shell.\n"
               f"Paste this line into the project thread:\n\n"
               f"  imagegen tunnel: IMAGEGEN_TUNNEL_URL={url} IMAGEGEN_TUNNEL_TOKEN={token}\n\n"
-              f"Locks (a human unlocks them in another terminal: gen tunnel unlock projects|characters):\n  "
+              f"Locks (a human unlocks them in another terminal: tick a project/character in the viewer app, `gen app serve`):\n  "
               + "\n  ".join(describe_locks()) + "\n"
               f"Every request is logged below. Ctrl-C closes it; so do {idle_min:g} min without requests.\n"
               f"The token is new each time, so an old one stops working when this closes.\n", flush=True)
         server.run(sockets=[sock])
     finally:
         sock.close()
-        try:
-            set_locks(list(LOCKS), None)  # closing the tunnel locks everything again
-        except OSError:
-            pass
         _warn_running_jobs()
         if proc and proc.poll() is None:
             proc.terminate()
@@ -599,12 +543,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--local", action="store_true", help="no cloudflared: serve on 127.0.0.1 only")
     sub = ap.add_subparsers(dest="cmd", title="thread side (no subcommand = open the tunnel, on tulu)")
     sub.add_parser("tools", help="list the tools behind the tunnel")
-    sub.add_parser("locks", help="show the projects/characters locks (on tulu)")
-    u = sub.add_parser("unlock", help="let threads change projects/characters, for a while (on tulu, asks y/N)")
-    u.add_argument("names", nargs="+", choices=[*LOCKS, "all"])
-    u.add_argument("--min", type=float, default=LOCK_MIN, help=f"minutes until it locks again (default {LOCK_MIN})")
-    lk = sub.add_parser("lock", help="lock again (default: all)")
-    lk.add_argument("names", nargs="*", choices=[*LOCKS, "all"])
+    sub.add_parser("locks", help="show which projects/characters threads may change (on tulu)")
+    sub.add_parser("lock", help="untick every project and character (on tulu); ticking is in the viewer app")
     c = sub.add_parser("call", help="call one tool")
     c.add_argument("tool")
     c.add_argument("args", nargs="?", default="{}", help="JSON object of arguments")
@@ -628,20 +568,7 @@ def _run(a) -> int:
         print("\n".join(describe_locks()))
         return 0
     if a.cmd == "lock":
-        set_locks(list(LOCKS) if not a.names or "all" in a.names else a.names, None)
-        print("\n".join(describe_locks()))
-        return 0
-    if a.cmd == "unlock":
-        names = list(LOCKS) if "all" in a.names else a.names
-        if not 0 < a.min <= 24 * 60:
-            raise SystemExit("--min must be between 0 and 1440")
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            raise SystemExit("unlock needs a person at a terminal: run it yourself on tulu")
-        print(f"Threads will be able to change {' and '.join(names)} through the tunnel for {a.min:g} min "
-              "(and until it closes).")
-        if input("Unlock? [y/N] ").strip().lower() != "y":
-            raise SystemExit("not unlocked")
-        set_locks(names, a.min)
+        tunlocks.set_unlocked(None, None, False)
         print("\n".join(describe_locks()))
         return 0
     if a.cmd == "tools":
