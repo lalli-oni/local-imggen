@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import StageBadge from '$lib/StageBadge.svelte';
 	import Thumb from '$lib/Thumb.svelte';
+	import TunnelLock from '$lib/TunnelLock.svelte';
 	import { lightbox, type LightboxItem, type PickRating } from '$lib/lightbox.svelte';
 	import { when } from '$lib/format';
 
@@ -122,6 +123,7 @@
 		<div class="titles">
 			<a href="/projects" class="small">Projects</a>
 			<h1>{p.title} <span class="muted">v{p.version}</span></h1>
+			<TunnelLock kind="project" name={p.slug} unlocked={p.tunnel_unlocked} />
 			{#if p.brief}<p class="muted">{p.brief}</p>{/if}
 		</div>
 		<div class="chips">

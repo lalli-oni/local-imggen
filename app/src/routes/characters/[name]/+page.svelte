@@ -2,6 +2,7 @@
 	import type { Ref, StageName } from '$lib/api';
 	import StageBadge from '$lib/StageBadge.svelte';
 	import Thumb from '$lib/Thumb.svelte';
+	import TunnelLock from '$lib/TunnelLock.svelte';
 	import { lightbox } from '$lib/lightbox.svelte';
 	import { when } from '$lib/format';
 
@@ -24,6 +25,7 @@
 	<header class="head">
 		<a href="/characters" class="small">Characters</a>
 		<h1>{c.title} <span class="muted">v{c.version}</span></h1>
+		<TunnelLock kind="character" name={c.name} unlocked={c.tunnel_unlocked} />
 	</header>
 
 	<div class="layout">

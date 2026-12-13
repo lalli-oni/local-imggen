@@ -56,25 +56,24 @@ Not exposed: set_wallpaper and open_contact_sheet (they act on the Windows deskt
 (reads any folder). There is no shell, no file listing and no
 download of arbitrary files. Adding a tool is an edit to `TOOLS`, reviewed like any change.
 
-## The locks (#151)
+## The locks (#151, per project and character #153)
 
-The gated tools change project and character state, so each group sits behind a lock that is **on by
-default** and that only a person at a terminal on tulu can turn off. In another terminal on tulu:
+The gated tools (project_update/promote/keep, character_update) change one project or one character, and each
+project and each character has its own lock, **locked by default**. A person turns one on with its checkbox,
+"Let threads edit this project/character through the tunnel", at the top of its page in the viewer app
+(`gen app serve`, in a browser on tulu). Nothing else unlocks: there is no "all" and no command line unlock.
+To keep lil tulu safe, never tick her box; ticking another character's box leaves her locked.
 
-```bash
-gen tunnel unlock projects            # asks y/N; also: characters, or all. --min N (default 120, max 1440)
-gen tunnel unlock characters --min 30
-gen tunnel locks                      # what is unlocked and until when
-gen tunnel lock                       # lock everything now (or: gen tunnel lock projects)
-```
-
-- State is `~/.config/imagegen/tunnel-locks.json` (`IMAGEGEN_TUNNEL_LOCKS` overrides), outside
-  `output_dir`, which is the only place tunnel tools write. If it ever resolved inside `output_dir`, it is ignored (locked).
-- It is read on every call, so unlock/lock applies to a tunnel that is already open. A missing, garbled
-  or expired file means locked. Each unlock expires by itself, and a tunnel locks everything when it starts and when it closes, so unlock
-  *after* `gen tunnel` is open (it prints a reminder). A killed tunnel's unlock is wiped by the next start.
-- No tunnel tool reads or writes the lock; `tunnel_status` only reports it. `unlock` refuses without a
-  terminal, so a script can't run it.
+- The app accepts the tick only from a page of the app itself on the machine: a loopback `Host`, a same-origin
+  `Origin` (curl sends none), and none of the headers a proxy/cloudflared adds. Threads only reach `gen tunnel`
+  (its own port, MCP tools), never the app.
+- Limit: this keeps threads (which only reach the tunnel's MCP tools) from unlocking themselves. It does not stop a process already running on tulu as you (a shell session) from posting the same request as the page does, since Host and Origin are only headers.
+- State is `~/.config/imagegen/tunnel-locks.json` (`IMAGEGEN_TUNNEL_LOCKS` overrides), `{"project": {"slug": true},
+  "character": {"name": true}}`, outside `output_dir`, which is the only place tunnel tools write. If it ever
+  resolved inside `output_dir`, it is ignored (locked). Missing, garbled or anything but `true` means locked.
+- It is read on every call, so a tick or untick applies to a tunnel that is already open. A tick stays until
+  you untick it (it survives the tunnel closing, and `project_new`/`character_new` clear any tick left on the name they create); `gen tunnel locks` lists what is ticked, `gen tunnel lock` unticks everything.
+- No tunnel tool reads or writes the lock; `tunnel_status` only lists the ticked names.
 - A locked tool returns an error telling the thread to ask you. Reads (project_get, character_get...) are never locked.
 - The gated tools take paths and dicts the old list never saw. `image`, `images`, `source` (and a `refs` list on generate/edit) are "P:N" (project_promote needs a path), a
   "CHARACTER:REF" (source only) or an image inside `output_dir`; `refs` values are images inside

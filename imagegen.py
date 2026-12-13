@@ -27,7 +27,7 @@ Usage:
   gen app serve [--open]                        # the viewer app (read-only) on http://127.0.0.1:8191
   gen char new|list|status|set ...              # shared characters projects cast (see characters.py)
   gen tunnel [--idle-min 120]                   # the MCP tools for project threads, until Ctrl-C (tunnel.py)
-  gen tunnel unlock|lock|locks [projects|characters|all]   # let threads change projects/characters (#151)
+  gen tunnel lock|locks   # which projects/characters threads may change (ticked in the viewer app, #153)
 """
 from __future__ import annotations
 
