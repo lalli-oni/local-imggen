@@ -495,7 +495,7 @@ def test_each_serve_gets_a_new_token(monkeypatch):
 def test_save_to_a_file_path_writes_that_file(server, make_run, tmp_path):  # #160
     url, _ = server
     img = make_run()["images"][0]["path"]
-    target = tmp_path / "shots" / "fox.png"  # parent folder does not exist yet
+    target = tmp_path / "shots" / "fox.jpg"  # parent folder does not exist yet; view_image returns JPEG
     ok, lines = tunnel.call("view_image", {"path": str(img), "size": 64}, url, TOKEN, target)
     assert ok and lines == [f"[image saved: {target}]"]
     assert target.is_file() and not target.is_dir()
@@ -551,3 +551,28 @@ def test_other_tools_are_not_retried(monkeypatch, tmp_path):  # #160
     with pytest.raises(MCPError):
         tunnel.call("generate", {"prompt": "x"}, "u", "t", tmp_path)
     assert calls == ["generate"]
+
+
+def test_get_job_is_retried_after_a_transport_error_too(monkeypatch, tmp_path):  # #160
+    calls = []
+
+    class Res:
+        is_error = False
+        content = [type("T", (), {"type": "text", "text": "done"})()]
+
+    def dropped(tool, args, url, token):
+        calls.append(tool)
+        if len(calls) == 1:
+            raise ConnectionResetError("tunnel dropped")
+        return Res()
+
+    monkeypatch.setattr(tunnel, "_call_once", dropped)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    ok, lines = tunnel.call("get_job", {"job_id": "j"}, "u", "t", tmp_path)
+    assert ok and calls == ["get_job", "get_job"]
+
+
+def test_image_suffix_follows_the_real_type(tmp_path):  # #160
+    assert tunnel._image_target(tmp_path / "fox.png", "x", 0, 1, "jpg") == tmp_path / "fox.jpg"
+    assert tunnel._image_target(tmp_path / "fox.jpeg", "x", 0, 1, "jpg") == tmp_path / "fox.jpeg"
+    assert tunnel._image_target(tmp_path / "fox.png", "x", 1, 2, "webp") == tmp_path / "fox-2.webp"
