@@ -311,11 +311,20 @@ def project_get(slug: str, preview: bool = False, history: int = 5) -> list:
 
 @mcp.tool()
 def project_new(slug: str, title: str | None = None, brief: str = "", prompt: str | None = None,
-                preset: str | None = None, palette: list[str] | None = None) -> dict:
-    """Create a project (v1). slug: lowercase letters, digits, dashes. Refine it with project_update."""
+                preset: str | None = None, palette: list[str] | None = None,
+                cast: list[str] | None = None) -> dict:
+    """Create a project (v1). slug: lowercase letters, digits, dashes. Refine it with project_update.
+    cast: names of existing shared characters (character_list) to cast from v1, unpinned; an unknown
+    name fails and creates nothing. Pins and uncasting go through project_update."""
     import projects
     kw = {k: v for k, v in dict(prompt=prompt, preset=preset, palette=palette).items() if v is not None}
-    projects.new(slug, title, brief, "claude", **kw)
+    if cast:
+        kw["cast"] = {name: None for name in cast}
+    try:
+        projects.new(slug, title, brief, "claude", **kw)
+    except (FileNotFoundError, ValueError) as e:  # an unknown or badly named cast name: say which (known: ...), also over the tunnel
+        from mcp.server.mcpserver.exceptions import ToolError
+        raise ToolError(str(e)) from None
     return projects.summary(slug, mark_seen=SEEN_AS)
 
 
@@ -434,7 +443,7 @@ def project_import(slug: str, folder: str, apply: bool = False, shows: list[str]
 
 @mcp.tool()
 def character_list() -> list[dict]:
-    """List shared characters (name, title, version). Projects cast them (project_update cast=...)."""
+    """List shared characters (name, title, version). Cast them at creation with project_new(cast=[...]); pins and later changes use project_update."""
     import characters
     return [{"name": n, "title": (c := characters.load(n))["title"], "version": c["version"]}
             for n in characters.list_characters()]
@@ -456,7 +465,7 @@ def character_get(name: str, preview: bool = False) -> list:
 def character_new(name: str, description: str, title: str | None = None,
                   palette: list[str] | None = None, refs: dict | None = None) -> dict:
     """Create a shared character (v1). description: the prompt text that draws it (traits, colours,
-    style); refs: {name: image path}. Cast it in a project with project_update(cast={name: None})."""
+    style); refs: {name: image path}. Cast it with project_new(cast=[name]), or project_update(cast={name: None}) later."""
     import characters
     kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs).items() if v is not None}
     characters.new(name, title, "claude", **kw)

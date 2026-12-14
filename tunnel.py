@@ -53,7 +53,9 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
 # here, reviewed like any change. The ones in GATED change project or character state: they work only
 # while a human ticked that project's or character's box in the viewer app on tulu (#153). New projects/characters,
-# passes (project_generate, incl. stage passes: stage/source/text) and votes/notes (project_rate/note) stay open: a human can overrule them.
+# passes (project_generate, incl. stage passes: stage/source/text) and votes/notes (project_rate/note) stay open, and
+# project_new(cast=) may cast any character, locked or not (it only reads the character; changing a character stays
+# gated): a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
          "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
