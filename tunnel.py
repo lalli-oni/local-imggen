@@ -517,17 +517,43 @@ async def _with_client(url: str, token: str, fn):
         return await fn(c)
 
 
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+GET_JOB_RETRY_S = 2  # one retry after a transient MCP error on get_job (a read, so safe to repeat)
+
+
+def _image_target(save: Path, tool: str, i: int, n: int, ext: str) -> Path:
+    """Where image i of n goes: a file path (one image: that exact path; several: -1, -2 before the suffix),
+    or else a generated name inside save as a directory."""
+    if save.suffix.lower() in IMAGE_EXTS and not save.is_dir():
+        return save if n == 1 else save.with_name(f"{save.stem}-{i + 1}{save.suffix}")
+    return save / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+
+
+def _call_once(tool: str, args: dict, url: str, token: str):
+    return asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
+
+
 def call(tool: str, args: dict, url: str, token: str, save_dir: Path) -> tuple[bool, list[str]]:
-    """Call one tool. Returns (ok, printable lines); images are saved under save_dir and listed by path."""
-    res = asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
-    lines = []
-    for i, item in enumerate(res.content):
+    """Call one tool. Returns (ok, printable lines); images are saved to save_dir (a directory, or a file
+    path with an image extension) and listed by path."""
+    from mcp.shared.exceptions import MCPError
+    try:
+        res = _call_once(tool, args, url, token)
+    except MCPError:
+        if tool != "get_job":
+            raise
+        time.sleep(GET_JOB_RETRY_S)
+        res = _call_once(tool, args, url, token)
+    n_images = sum(item.type == "image" for item in res.content)
+    lines, k = [], 0
+    for item in res.content:
         if item.type == "text":
             lines.append(item.text)
         elif item.type == "image":
-            save_dir.mkdir(parents=True, exist_ok=True)
             ext = item.mime_type.split("/")[-1].replace("jpeg", "jpg")
-            p = save_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+            p = _image_target(save_dir, tool, k, n_images, ext)
+            k += 1
+            p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(base64.b64decode(item.data))
             lines.append(f"[image saved: {p}]")
         else:
@@ -554,7 +580,7 @@ def main(argv: list[str]) -> int:
     c.add_argument("tool")
     c.add_argument("args", nargs="?", default="{}", help="JSON object of arguments")
     c.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
-                   help="where images from the result go")
+                   help="where images go: a folder, or a file path ending in .png/.jpg/.webp (several images: -1, -2...)")
     a = ap.parse_args(argv)
     try:
         return _run(a)

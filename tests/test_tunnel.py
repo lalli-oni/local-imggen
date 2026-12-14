@@ -490,3 +490,64 @@ def test_each_serve_gets_a_new_token(monkeypatch):
     tunnel.serve(local=True)
     tunnel.serve(local=True)
     assert len(set(tokens)) == 2
+
+
+def test_save_to_a_file_path_writes_that_file(server, make_run, tmp_path):  # #160
+    url, _ = server
+    img = make_run()["images"][0]["path"]
+    target = tmp_path / "shots" / "fox.png"  # parent folder does not exist yet
+    ok, lines = tunnel.call("view_image", {"path": str(img), "size": 64}, url, TOKEN, target)
+    assert ok and lines == [f"[image saved: {target}]"]
+    assert target.is_file() and not target.is_dir()
+
+
+def test_save_to_a_file_path_numbers_several_images(tmp_path):  # #160
+    target = tmp_path / "fox.png"
+    assert tunnel._image_target(target, "generate", 0, 2, "png") == tmp_path / "fox-1.png"
+    assert tunnel._image_target(target, "generate", 1, 2, "png") == tmp_path / "fox-2.png"
+    assert tunnel._image_target(target, "generate", 0, 1, "png") == target
+
+
+def test_save_to_a_folder_keeps_generated_names(tmp_path):  # #160
+    folder = tmp_path / "imgs"
+    p = tunnel._image_target(folder, "view_image", 0, 1, "jpg")
+    assert p.parent == folder and p.suffix == ".jpg" and "-view_image-" in p.name
+    existing = tmp_path / "shots.png"  # an existing folder whose name ends in an image extension stays a folder
+    existing.mkdir()
+    p = tunnel._image_target(existing, "view_image", 0, 1, "png")
+    assert p.parent == existing and p.suffix == ".png"
+
+
+def test_get_job_is_retried_once_after_a_transient_mcp_error(monkeypatch, tmp_path):  # #160
+    from mcp.shared.exceptions import MCPError
+    calls = []
+
+    class Res:
+        is_error = False
+        content = [type("T", (), {"type": "text", "text": "done"})()]
+
+    def flaky(tool, args, url, token):
+        calls.append(tool)
+        if len(calls) == 1:
+            raise MCPError(0, "transient")
+        return Res()
+
+    monkeypatch.setattr(tunnel, "_call_once", flaky)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    ok, lines = tunnel.call("get_job", {"job_id": "j"}, "u", "t", tmp_path)
+    assert ok and lines == ["done"] and calls == ["get_job", "get_job"]
+
+
+def test_other_tools_are_not_retried(monkeypatch, tmp_path):  # #160
+    from mcp.shared.exceptions import MCPError
+    calls = []
+
+    def boom(tool, args, url, token):
+        calls.append(tool)
+        raise MCPError(0, "transient")
+
+    monkeypatch.setattr(tunnel, "_call_once", boom)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    with pytest.raises(MCPError):
+        tunnel.call("generate", {"prompt": "x"}, "u", "t", tmp_path)
+    assert calls == ["generate"]
