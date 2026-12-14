@@ -132,6 +132,18 @@ def test_recent_runs_skips_unreadable_run_json(make_run, out_dir):
     assert [r["run_dir"] for r in imagegen.recent_runs(10)] == [good["run_dir"]]
 
 
+def test_project_new_casts_characters(comfy):
+    import characters
+    characters.new("tulu", description="a squid")
+    s = mcp_server.project_new("beach", prompt="a beach", cast=["tulu"])
+    assert list(s["state"]["cast"]) == ["tulu"] and s["state"]["cast"]["tulu"]["pin"] is None
+    assert s["version"] == 1
+    with pytest.raises(Exception, match="no character 'nobody'"):
+        mcp_server.project_new("bad", cast=["nobody"])
+    import projects
+    assert not (projects.project_dir("bad") / "project.json").exists()
+
+
 def test_project_tools(comfy, make_image):
     s = mcp_server.project_new("fox", prompt="a fox", palette=["#ff8800"])
     assert s["version"] == 1

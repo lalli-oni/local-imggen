@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Windows scheduled task that runs `gen daily` once a day (#3).
 #
-#   windows/daily-task.sh on [--at HH:MM]   create or update the task (default 06:00)
+#   windows/daily-task.sh on [--at HH:MM] [--wake]   create or update the task (default 06:00; --wake: wake a sleeping PC for it)
 #   windows/daily-task.sh off               remove it
 #   windows/daily-task.sh status            is it there, last/next run, last lines of daily.log
 #   windows/daily-task.sh run               start it now (to check it end to end)
@@ -9,7 +9,8 @@
 # The task belongs to your Windows user and runs only while you are logged on (setting the wallpaper
 # needs your desktop session). It starts WSL if it isn't running (`wsl.exe -d <distro> -e ...`), and
 # with "start when available" a run missed while the PC was off or asleep happens at the next chance.
-# conhost --headless keeps a console window from popping up. No admin rights, no systemd, no sudo.
+# --wake adds -WakeToRun (a sleeping PC wakes for the run; off by default). While it runs, imagegen holds Windows
+# awake itself (#114, keep_awake in config.toml). conhost --headless keeps a console window from popping up. No admin rights, no systemd, no sudo.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 TASK=imagegen-daily
@@ -28,9 +29,11 @@ ps() {
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 at=06:00
+wake=
 while [ $# -gt 0 ]; do
   case "$1" in
     --at) at=${2:-}; shift 2 || { usage; exit 2; } ;;
+    --wake) wake=-WakeToRun; shift ;;
     *) usage; exit 2 ;;
   esac
 done
@@ -45,9 +48,9 @@ case "$cmd" in
     args="--headless wsl.exe -d $DISTRO --cd $HERE -e $VENV/bin/python $HERE/imagegen.py daily"
     ps "\$ErrorActionPreference = 'Stop'; \$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '$args'; \
 \$t = New-ScheduledTaskTrigger -Daily -At '$at'; \
-\$s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1); \
+\$s = New-ScheduledTaskSettingsSet -StartWhenAvailable $wake -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1); \
 Register-ScheduledTask -TaskName '$TASK' -Action \$a -Trigger \$t -Settings \$s -Description 'imagegen: gen daily (new wallpaper)' -Force | Out-Null"
-    echo "==> Task '$TASK' runs daily at $at:"
+    echo "==> Task '$TASK' runs daily at $at${wake:+ (wakes the PC if asleep)}:"
     echo "    conhost.exe $args"
     echo "Try it now: $0 run   (then $0 status)"
     echo "Undo:       $0 off"

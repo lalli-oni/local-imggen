@@ -27,11 +27,13 @@ Usage:
   gen app serve [--open]                        # the viewer app (read-only) on http://127.0.0.1:8191
   gen char new|list|status|set ...              # shared characters projects cast (see characters.py)
   gen tunnel [--idle-min 120]                   # the MCP tools for project threads, until Ctrl-C (tunnel.py)
+  gen tunnel lock|locks   # which projects/characters threads may change (ticked in the viewer app, #153)
 """
 from __future__ import annotations
 
 import base64
 import contextlib
+import functools
 import hashlib
 import html
 import http.client
@@ -65,6 +67,7 @@ def cast_seed(seed: int) -> int:
     return seed ^ 0x9E3779B9
 
 
+_LIVESTATE = None  # livestate.Writer of the running generate() (viewer app live view, #156)
 _LIVE = None  # the live progress block (progress.Progress) while a gen run draws one; log() prints above it
 
 
@@ -192,6 +195,19 @@ def _is_timeout(e: BaseException) -> bool:
     return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
 
 
+SETTLE_MAX = 20.0   # s to wait for /free to take effect (Comfy.unload)
+SETTLE_STEP = 0.5
+AUTO_UNLOAD = True  # #142: free ComfyUI's models before a job on another model; gen bakeoff does it itself
+
+
+def workflow_models(workflow: dict) -> set[str]:
+    """The diffusion model / checkpoint files a workflow loads (not VAEs, encoders or upscalers: those can
+    differ inside one family)."""
+    return {str(v) for node in workflow.values() if isinstance(node, dict)
+            for k, v in (node.get("inputs") or {}).items()
+            if k in ("unet_name", "ckpt_name") and isinstance(v, str)}
+
+
 class Comfy:
     def __init__(self, url: str):
         self.url = url.rstrip("/")
@@ -234,6 +250,37 @@ class Comfy:
 
     def system_stats(self) -> dict:
         return json.loads(self._get("/system_stats", timeout=5))
+
+    def vram_used_gib(self) -> float | None:
+        try:
+            dev = next(d for d in self.system_stats().get("devices", []) if "vram_total" in d)
+            return (dev["vram_total"] - dev["vram_free"]) / 1024 ** 3
+        except Exception:
+            return None
+
+    def unload(self, step: float | None = None, limit: float | None = None) -> None:
+        """free(), then wait until VRAM use stops falling: /free only sets flags that ComfyUI's worker acts
+        on a moment later, and the next model must not load on top of the old one (#142)."""
+        step = SETTLE_STEP if step is None else step
+        limit = SETTLE_MAX if limit is None else limit
+        self.free()
+        t0, last = time.time(), self.vram_used_gib()
+        while time.time() - t0 < limit:
+            time.sleep(step)
+            now = self.vram_used_gib()
+            if now is None or last is None or (now >= last - 0.05 and time.time() - t0 >= 2 * step):
+                return
+            last = now
+
+    def last_models(self) -> set[str]:
+        """Model files (diffusion model / checkpoint) of the job ComfyUI ran last, anyone's; empty when
+        unknown (fresh start, history cleared). That is what is probably still loaded."""
+        try:
+            hist = json.loads(self._get("/history?max_items=1", timeout=POLL_TIMEOUT))
+            entry = next(iter(hist.values()))
+            return workflow_models(entry["prompt"][2])
+        except Exception:
+            return set()
 
     CRASH_HINT = ("ComfyUI probably crashed (often out of RAM/VRAM): "
                   "journalctl -u comfyui -n 50; sudo dmesg | grep -i oom")
@@ -1060,12 +1107,46 @@ def _progress(template: dict, params: dict, preset: str, count: int, comfy: "Com
               run_dir: Path, mode: str):
     """Print what is about to run (#61); on a terminal, also draw the live block until the run ends.
     params: what the first job is filled with (the header reads models, steps and sizes from it)."""
-    global _LIVE
     import progress  # lazy: only generate needs it
     try:
         log(progress.describe(fill(template, params), preset, count, stage_of, mode))
     except Exception as e:  # an odd workflow must not stop the run
         log(f"note: no preset summary ({type(e).__name__}: {e})")
+    with contextlib.ExitStack() as stack:
+        _livestate_writer(stack, template, params, preset, count, events, run_dir, mode)
+        with _progress_block(template, params, preset, count, comfy, events, run_dir, mode) as live:
+            yield live
+
+
+def _livestate_writer(stack, template, params, preset, count, events, run_dir, mode) -> None:
+    """The file the viewer app's live view reads (#156). Best effort; needs the websocket for anything but
+    'running'."""
+    global _LIVESTATE
+    import livestate
+    try:
+        wf = _filled_or(template, params)
+        node_stage = {str(k): stage_of(n.get("class_type", "")) for k, n in wf.items() if isinstance(n, dict)}
+        info = {"preset": preset, "mode": mode, "prompt": str(params.get("prompt", ""))[:400],
+                "run": f"{run_dir.parent.name}/{run_dir.name}"}
+        w = stack.enter_context(livestate.Writer(run_dir.parent.parent, info, node_stage, count, STAGE_ORDER))
+    except Exception as e:  # never stop a run for the view
+        log(f"note: no live state for the viewer app ({type(e).__name__}: {e})")
+        return
+    events.listeners.append(w.on_event)
+    if _LIVESTATE is None:  # overlapping runs (MCP job threads): the first keeps the fallback hooks, all write files
+        _LIVESTATE = w
+
+        def release():
+            global _LIVESTATE
+            if _LIVESTATE is w:
+                _LIVESTATE = None
+        stack.callback(release)
+
+
+@contextlib.contextmanager
+def _progress_block(template, params, preset, count, comfy, events, run_dir, mode):
+    global _LIVE
+    import progress
     live = None
     if progress.enabled() and events.ok and _LIVE is None:  # without the websocket there is nothing to show
         try:
@@ -1110,8 +1191,9 @@ def _finish_job(comfy: "Comfy", events: "Events", pid: str, side_nodes: frozense
     side_nodes: SaveImage nodes whose images are by-products (a cast run's scene): fetched into side as
     [(out, png)], not in outs and not checked for black."""
     entry = comfy.wait_entry(pid, idle=events.idle)
-    if _LIVE is not None:  # in case the socket dropped the job's end
-        _LIVE.on_event(pid, "execution_success", {}, time.time())
+    for live in (_LIVE, _LIVESTATE):  # in case the socket dropped the job's end
+        if live is not None:
+            live.on_event(pid, "execution_success", {}, time.time())
     found = [(nid, im) for nid, o in entry.get("outputs", {}).items() for im in o.get("images", [])
              if im.get("type") == "output"]
     outs = [im for nid, im in found if nid not in side_nodes]
@@ -1216,7 +1298,73 @@ def image_list(n: int, first: int = 2) -> str:
     return f"image {nums[0]}" if n == 1 else f"images {', '.join(nums[:-1])} and {nums[-1]}"
 
 
-def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
+# ---------------------------------------------------------------- keep Windows awake (#114)
+
+_AWAKE_PS = ("Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class K { "
+             "[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f); }'; "
+             "[void][K]::SetThreadExecutionState(0x80000001); [void][Console]::In.ReadToEnd()")  # CONTINUOUS|SYSTEM_REQUIRED
+_awake_lock = threading.Lock()
+_awake_users = 0
+_awake_proc = None
+
+
+def _awake_wanted() -> bool:
+    if os.environ.get("IMAGEGEN_KEEP_AWAKE", "").strip() in ("0", "false", "no"):
+        return False
+    try:
+        if not load_config().get("keep_awake", True):
+            return False
+    except Exception:  # noqa: BLE001 - a broken config fails later with a better message
+        pass
+    return shutil.which("powershell.exe") is not None
+
+
+@contextlib.contextmanager
+def keep_awake():
+    """Hold Windows awake (SetThreadExecutionState, system required, the screen may still sleep) while a job runs.
+    A powershell.exe holds it and ends when we close its stdin or exit, so a crash or Ctrl-C releases it too.
+    Nested and parallel uses share one process. No powershell.exe (not WSL), `keep_awake = false` in config.toml
+    or IMAGEGEN_KEEP_AWAKE=0: does nothing. Never raises."""
+    global _awake_users, _awake_proc
+    with _awake_lock:
+        if _awake_users == 0 and _awake_wanted():
+            try:
+                _awake_proc = subprocess.Popen(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _AWAKE_PS],
+                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                _awake_proc = None
+        _awake_users += 1
+    try:
+        yield
+    finally:
+        with _awake_lock:
+            _awake_users -= 1
+            if _awake_users == 0 and _awake_proc is not None:
+                proc, _awake_proc = _awake_proc, None
+                try:
+                    proc.stdin.close()
+                    proc.wait(timeout=5)
+                except Exception:  # noqa: BLE001
+                    proc.kill()
+
+
+def _unload_other_family(comfy: Comfy, wf: dict) -> None:
+    """#142: ComfyUI keeps the last model loaded. Before a job on a different diffusion model, free it, so
+    the two never sit in RAM/VRAM together (swapping stalled Windows). Same model again (Qwen scene then
+    Qwen edit, klein t2i then klein edit) keeps it loaded. Best effort: a failed /free only costs a log line."""
+    new = workflow_models(wf)
+    old = comfy.last_models() if new else set()
+    if not old or old & new:
+        return
+    log(f"unloading {', '.join(sorted(old))} before {', '.join(sorted(new))}")
+    try:
+        comfy.unload()
+    except Exception as e:
+        log(f"   could not unload models first ({e})")
+
+
+def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, cfg: float | None = None, label: str | None = None,
              source_image: str | None = None, mask: str | None = None,
@@ -1404,6 +1552,8 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
             for i in range(count):
                 s = (base_seed + i) % MAX_SEED
                 wf = fill(template, {**params, "seed": s, "cast_seed": cast_seed(s), "prompt": dress(per_image[i])})
+                if i == 0 and AUTO_UNLOAD:
+                    _unload_other_family(comfy, wf)
                 jobs.append((s, comfy.queue(wf), time.time(), wf))
             log(f"queued {count} x {preset} (seeds {base_seed}..) -> {run_dir}")
 
@@ -1423,6 +1573,8 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
                         jobs[i - 1] = (s, retry, time.time(), wf)  # so a stop (Ctrl-C) cancels it
                         if _LIVE is not None:
                             _LIVE.forget(pid)  # the blank job no longer counts as a finished image
+                        if _LIVESTATE is not None:
+                            _LIVESTATE.forget(pid)
                         result = _finish_job(comfy, events, retry, side_nodes)
                     except Exception as e:
                         log(f"  the re-render failed ({type(e).__name__}: {e}); keeping the blank image")
@@ -1510,6 +1662,13 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
         run["contact_sheet_windows"] = to_windows_path(sheet)
         run["run_dir_windows"] = to_windows_path(run_dir)
         return run
+
+
+@functools.wraps(_generate)
+def generate(*args, **kwargs) -> dict:
+    """_generate (above, the docs) while Windows is held awake (#114)."""
+    with keep_awake():
+        return _generate(*args, **kwargs)
 
 
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,
@@ -1804,12 +1963,45 @@ def _add_style_arg(parser, help: str = "a [styles.NAME] look from config.toml (r
 DEBUG_RUNS = False  # `gen --debug ...` / IMAGEGEN_DEBUG=1: keep workflow.json + versions in each run
 
 
+# Every subcommand main() dispatches, one line each. `gen --help` / `gen help` print them, so a new command
+# gets listed here too (tests/test_cli.py checks that each one is in this list).
+COMMANDS = """\
+  gen "prompt" [-p PRESET] [-n N] [--style NAME] [--open] [--wallpaper]
+                          text to image with a preset (the default command)
+  presets                 list the presets
+  styles                  list the [styles] looks
+  recent [N]              recent runs
+  sheet [PATH|DATE]       rebuild contact sheets (default: latest run)
+  set-wallpaper PATH      set a Windows wallpaper
+  vary PATH [--mask M]    img2img variations, or inpaint with a mask
+  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen)
+  cutout PATH [--clean]   remove the background (transparent PNG)
+  crt PATH...             the CRT/VHS look on finished images
+  bakeoff PATH "instr"... compare edit models (or --t2i: text-to-image models)
+  sweep "prompt" -p A,B   grid over models/settings, one labelled sheet
+  project ...             creative projects: new|list|status|set|gen|promote|keep|import|doc|rate|note|board
+  char ...                shared characters: new|list|status|set
+  board serve [SLUG]      the project board, clickable, on http://127.0.0.1:8190
+  app serve               the viewer app on http://127.0.0.1:8191 (--open)
+  daily [--show]          today's wallpaper from [daily] in config.toml
+  tunnel                  MCP tools over a temporary HTTPS tunnel for project threads
+  doctor                  read-only health check (ComfyUI, GPU, models, workflows)
+  help                    this list (gen SUBCOMMAND --help for each one's options)"""
+
+
+def help_text() -> str:
+    return "usage: gen \"prompt\" [options]  |  gen COMMAND [args]\n\ncommands:\n" + COMMANDS + "\n"
+
+
 def main(argv: list[str]) -> int:
     import argparse
     global DEBUG_RUNS
     if "--debug" in argv:
         DEBUG_RUNS = True
         argv = [a for a in argv if a != "--debug"]
+    if argv in ([], ["help"], ["-h"], ["--help"]):
+        print(help_text(), end="")
+        return 0
     if argv and argv[0] == "presets":
         for name, p in list_presets().items():
             look = f" [style: {', '.join(p['styles'])}]" if p.get("styles") else ""

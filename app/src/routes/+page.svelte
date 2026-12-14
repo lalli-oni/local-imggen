@@ -11,9 +11,20 @@
 	const wallImage = $derived(wall?.images.find((im) => !im.blank && im.url) ?? null);
 </script>
 
-<svelte:head><title>imagegen</title></svelte:head>
+<svelte:head><title>lil tulu's dream realm</title></svelte:head>
 
 <div class="page">
+	<section class="welcome">
+		<img class="avatar" src="/tulu/tulu-none.svg" alt="lil tulu" width="112" height="112" />
+		<div class="say">
+			<p class="kicker-realm">The Sanctum</p>
+			<h1>lil tulu's dream realm</h1>
+			<p class="voice">Alright, mortal… every picture the pipeline has dreamed up lives here.</p>
+			<p class="muted small">
+				Wander the rituals (projects), meet the familiars (characters), and read the dream log (runs).
+			</p>
+		</div>
+	</section>
 	{#if wall && wallImage}
 		<button
 			class="hero"
@@ -102,17 +113,59 @@
 		flex-direction: column;
 		gap: 2px;
 		padding: 48px 24px 20px;
-		background: linear-gradient(transparent, rgb(8 6 14 / 0.9));
+		background: linear-gradient(transparent, rgb(5 8 10 / 0.9));
 	}
 	.hero-text strong {
 		font-size: 22px;
 	}
 	.kicker {
-		color: var(--accent);
-		font-size: 12px;
+		color: var(--eye-amber);
+		font-size: 11px;
 		font-weight: 600;
 		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		letter-spacing: 0.16em;
+	}
+	.welcome {
+		display: flex;
+		align-items: flex-end;
+		gap: 20px;
+		min-height: 200px;
+		padding: 20px 24px;
+		border-radius: var(--radius-xl);
+		border: 1px solid var(--line);
+		background:
+			linear-gradient(90deg, rgb(5 8 10 / 0.92) 15%, rgb(5 8 10 / 0.45) 70%, rgb(5 8 10 / 0.15)),
+			url('/tulu/sanctum.jpg') right 30% / cover;
+	}
+	.avatar {
+		flex: none;
+		filter: drop-shadow(0 0 18px rgb(125 255 79 / 0.3));
+		animation: tulu-bob 3s ease-in-out infinite;
+	}
+	.say {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		max-width: 60ch;
+	}
+	.say h1 {
+		text-shadow: var(--glow-text-ooze);
+	}
+	.voice {
+		margin: 4px 0 0;
+		font-family: var(--font-voice);
+		font-weight: 700;
+		font-size: 19px;
+		line-height: 1.25;
+	}
+	.say p {
+		margin: 0;
+	}
+	@media (max-width: 640px) {
+		.welcome {
+			flex-direction: column;
+			align-items: flex-start;
+		}
 	}
 	.stats {
 		margin: -12px 0 0;

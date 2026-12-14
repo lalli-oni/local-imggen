@@ -1,4 +1,4 @@
-"""gen app serve (#82): the viewer app. A read-only JSON API over everything imagegen made, plus the
+"""gen app serve (#82): the viewer app. A JSON API (read-only except rate/note, #136) over everything imagegen made, plus the
 built SvelteKit PWA from app/build, on 127.0.0.1.
 
     GET /api/overview                  counts, the latest wallpaper, recent runs
@@ -8,8 +8,13 @@ built SvelteKit PWA from app/build, on 127.0.0.1.
     GET /api/characters/<name>         one character: refs, palette, versions (with their refs)
     GET /api/prompts                   the prompt material in one place (#99): daily themes with their use, props, styles,
                                        preset suffixes, templates, stage instructions, character and project prompts
+    POST /api/projects/<slug>/rate     {images: ["P:N"], rating: pick|maybe|reject|clear} (#136; same code as the board)
+    POST /api/projects/<slug>/note     {image?, text}
+    POST /api/projects/<slug>/lock     {unlocked: bool} (#153) tick "threads may edit through gen tunnel"; same for
+    POST /api/characters/<name>/lock   characters. Only from a browser on this machine (see _lock), never through a proxy.
     GET /api/runs?offset&limit&preset&q&wallpaper=1    the run history, newest first
     GET /api/runs/<date>/<run>         one run with each image's sidecar (prompt, seed, params, timing)
+    GET /api/live                      runs being rendered now (#156): stage, step, elapsed, ComfyUI's queue, VRAM/RAM
     GET /api/wallpapers                wallpaper runs (daily ones with theme/props) + daily.log
     GET /files/<path under output_dir> images and contact sheets (boardserve's rules)
     anything else                      the app (app/build), index.html for client-side routes
@@ -25,6 +30,7 @@ import os
 import re
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -36,6 +42,7 @@ import daily
 import imagegen
 import projects
 import stages
+import tunlocks
 
 DEFAULT_PORT = 8191
 APP_DIR = imagegen.ROOT / "app" / "build"
@@ -214,7 +221,7 @@ def _stage(st: dict) -> dict | None:
         return None
 
 
-def project_card(slug: str, paths: Paths) -> dict:
+def project_card(slug: str, paths: Paths, ticked: set[str] | None = None) -> dict:
     proj = projects.load(slug)
     st = proj["state"]
     b = boards.load(slug)
@@ -245,7 +252,8 @@ def project_card(slug: str, paths: Paths) -> dict:
     return {"slug": slug, "title": proj["title"], "brief": proj["brief"], "version": proj["version"],
             "cast": list(st.get("cast") or {}), "stage": _stage(st), "passes": len(proj["passes"]),
             "assets": len(proj["assets"]), "stale": stale, "counts": boards.counts(b, ids),
-            "cover": cover, "updated": max((t for t in times if t), default=None)}
+            "cover": cover, "updated": max((t for t in times if t), default=None),
+            "tunnel_unlocked": slug in (tunlocks.unlocked()["project"] if ticked is None else ticked)}
 
 
 def project_detail(slug: str, paths: Paths) -> dict:
@@ -272,12 +280,13 @@ def project_detail(slug: str, paths: Paths) -> dict:
     data["state"]["docs"] = sorted(st.get("docs") or {})
     data["state"]["snippets"] = st.get("snippets") or {}
     data.pop("dir", None)
+    data["tunnel_unlocked"] = tunlocks.is_unlocked("project", slug)
     data["passes"].reverse()  # newest first
     data["versions"].reverse()
     return data
 
 
-def character_card(name: str, paths: Paths) -> dict:
+def character_card(name: str, paths: Paths, ticked: set[str] | None = None) -> dict:
     ch = characters.load(name)
     st = ch["state"]
     d = characters.char_dir(name)
@@ -285,7 +294,8 @@ def character_card(name: str, paths: Paths) -> dict:
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
             "description": st.get("description", ""), "palette": st.get("palette") or [],
             "ref": paths.url(d / first["file"]) if first else None, "refs": len(st["refs"]),
-            "projects": sorted(characters.used_by(name)), "updated": ch["versions"][-1]["at"] if ch["versions"] else None}
+            "projects": sorted(characters.used_by(name)), "updated": ch["versions"][-1]["at"] if ch["versions"] else None,
+            "tunnel_unlocked": name in (tunlocks.unlocked()["character"] if ticked is None else ticked)}
 
 
 def character_detail(name: str, paths: Paths) -> dict:
@@ -298,7 +308,7 @@ def character_detail(name: str, paths: Paths) -> dict:
     st = ch["state"]
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
             "description": st.get("description", ""), "palette": st.get("palette") or [], "refs": refs(st),
-            "used_by": characters.used_by(name),
+            "used_by": characters.used_by(name), "tunnel_unlocked": tunlocks.is_unlocked("character", name),
             "versions": [{"version": v["version"], "at": v["at"], "author": v["author"], "note": v["note"],
                           "changed": v["changed"], "stage": v["state"].get("stage", "explore"),
                           "description": v["state"].get("description", ""), "refs": refs(v["state"])}
@@ -335,6 +345,40 @@ def theme_usage(index: RunIndex) -> dict[str, dict]:
         e["uses"] += 1
         e["last"] = max(e["last"], day)
     return used
+
+
+_LIVE_LOCK = threading.Lock()
+_LIVE_CACHE: dict = {}
+
+
+def live_status(paths) -> dict:
+    """What is rendering now (#156): the runs' own state files (livestate.py), ComfyUI's queue, memory.
+    Best effort: ComfyUI busy or down gives null for those parts, not an error."""
+    import urllib.request
+    import livestate
+    import progress
+    now = time.time()
+    runs = livestate.read(paths.root, now)
+    for r in runs:
+        r["elapsed"] = round(now - (r.get("started") or now), 1)
+        r.pop("pid", None)
+        r.pop("updated", None)
+    url = imagegen.load_config()["comfy_url"]
+    with _LIVE_LOCK:  # tabs poll every 2s: one look at ComfyUI a second is enough (it may be swapping and slow)
+        cached = _LIVE_CACHE.get(url)
+        if cached and now - cached[0] < 1.0:
+            queue, mem = cached[1], cached[2]
+        else:
+            queue = None
+            try:
+                with urllib.request.urlopen(url.rstrip("/") + "/queue", timeout=2) as resp:
+                    q = json.loads(resp.read())
+                queue = {"running": len(q.get("queue_running", [])), "pending": len(q.get("queue_pending", []))}
+            except Exception:  # noqa: BLE001 - busy swapping or down
+                pass
+            mem = (progress.memory_snapshot(url) or None) if queue is not None else None
+            _LIVE_CACHE[url] = (now, queue, mem)
+    return {"now": now, "runs": runs, "queue": queue, "memory": mem}
 
 
 def prompts_overview(index: RunIndex) -> dict:
@@ -419,10 +463,56 @@ class Handler(boardserve.Handler):
     paths: Paths
     app_dir: Path
 
-    def do_POST(self):
-        self._err(405, "the viewer is read-only")
+    # The one write the viewer does (#136): rating and noting board images, through the board server's
+    # POST code (same Host/origin/JSON checks, same boards.rate/note, so the board and `gen project dataset`
+    # read what the app wrote). Generating, stages and refs stay with `gen board serve`.
+    WRITES = ("rate", "note")
 
-    do_PUT = do_DELETE = do_PATCH = do_POST
+    # Threads reach tulu only through `gen tunnel` (its own port, MCP tools only), never this server. The lock
+    # box is still checked as if they could: it needs a loopback Host, a same-origin Origin (a browser page of
+    # this app; curl sends none), and none of the headers a proxy/cloudflared adds.
+    PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "forwarded", "cf-connecting-ip", "cf-ray", "cf-visitor")
+
+    def _lock(self, parts: list[str]):
+        if not self._host_ok():
+            return self._err(403, "bad Host header")
+        if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or any(
+                h in self.headers for h in self.PROXY_HEADERS):
+            return self._err(403, "the lock is changed only from this app on the machine itself")
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self._err(415, "send JSON (Content-Type: application/json)")
+        kind = "project" if parts[1] == "projects" else "character"
+        exists = self._exists(projects.project_dir if kind == "project" else characters.char_dir, parts[2],
+                              "project.json" if kind == "project" else "character.json")
+        if not exists:
+            return self._err(404, f"no {kind} '{parts[2]}'")
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n) if 0 < n <= 1024 else b"{}")
+            value = body.get("unlocked") if isinstance(body, dict) else None
+        except ValueError:
+            value = None
+        if not isinstance(value, bool):
+            return self._err(400, "send {\"unlocked\": true|false}")
+        try:
+            tunlocks.set_unlocked(kind, parts[2], value)
+        except OSError as e:
+            return self._err(500, f"could not save the lock: {e}")
+        imagegen.log(f"app serve: {kind} {parts[2]}: threads may edit through the tunnel = {value}")
+        return self._json(200, {"tunnel_unlocked": tunlocks.is_unlocked(kind, parts[2])})
+
+    def do_POST(self):
+        parts = [unquote(p) for p in urlsplit(self.path).path.split("/") if p]
+        if len(parts) == 4 and parts[0] == "api" and parts[1] in ("projects", "characters") and parts[3] == "lock":
+            return self._lock(parts)
+        if not (len(parts) == 4 and parts[:2] == ["api", "projects"] and parts[3] in self.WRITES):
+            return self._err(405, "the viewer only rates and notes images; generate with gen board serve")
+        super().do_POST()
+
+    def do_PUT(self):
+        self._err(405, "the viewer only rates and notes images")
+
+    do_DELETE = do_PATCH = do_PUT
 
     def do_GET(self):
         if not self._host_ok():
@@ -448,12 +538,14 @@ class Handler(boardserve.Handler):
         if parts == ["overview"]:
             return overview(self.index)
         if parts == ["projects"]:
-            return {"projects": sorted((project_card(s, self.paths) for s in projects.list_projects()),
+            ticked = tunlocks.unlocked()["project"]
+            return {"projects": sorted((project_card(s, self.paths, ticked) for s in projects.list_projects()),
                                        key=lambda p: p["updated"] or "", reverse=True)}
         if len(parts) == 2 and parts[0] == "projects":
             return project_detail(parts[1], self.paths) if self._exists(projects.project_dir, parts[1], "project.json") else None
         if parts == ["characters"]:
-            return {"characters": [character_card(n, self.paths) for n in characters.list_characters()]}
+            ticked = tunlocks.unlocked()["character"]
+            return {"characters": [character_card(n, self.paths, ticked) for n in characters.list_characters()]}
         if len(parts) == 2 and parts[0] == "characters":
             return character_detail(parts[1], self.paths) if self._exists(characters.char_dir, parts[1], "character.json") else None
         if parts == ["prompts"]:
@@ -462,6 +554,8 @@ class Handler(boardserve.Handler):
             return runs_page(self.index, q)
         if len(parts) == 3 and parts[0] == "runs":
             return run_detail(self.index, f"{parts[1]}/{parts[2]}")
+        if parts == ["live"]:
+            return live_status(self.paths)
         if parts == ["wallpapers"]:
             walls = [r for r in self.index.all() if r["wallpaper"]]
             return {"runs": walls, "log": daily_log(self.paths)}
@@ -502,14 +596,14 @@ def make_server(port: int = DEFAULT_PORT, host: str = "127.0.0.1", app_dir: Path
     """A ready server (not yet serving); port 0 picks a free one (tests)."""
     paths = Paths(Path(imagegen.load_config()["output_dir"]))
     handler = type("AppHandler", (Handler,), {"root": paths.root, "paths": paths, "index": RunIndex(paths),
-                                              "app_dir": (app_dir or APP_DIR).resolve(), "jobs": None})
+                                              "app_dir": (app_dir or APP_DIR).resolve(), "jobs": boardserve.Jobs()})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
     return srv
 
 
 USAGE = """usage: gen app serve [--port N] [--open]
-  the viewer app (read-only: projects, characters, wallpapers, every run) on http://127.0.0.1:PORT
+  the viewer app (projects, characters, wallpapers, every run; rate and note board images) on http://127.0.0.1:PORT
   (default {port}) until Ctrl+C. Install it from the browser's address bar to get its own window.
   Build the app first: cd ~/imagegen/app && npm ci && npm run build"""
 

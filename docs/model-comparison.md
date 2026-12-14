@@ -14,6 +14,8 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 | `klein` | FLUX.2 klein 4B fp8 | 3.8 GB + 7.5 GB encoder | 4 (16 for fewer quirks) | Apache-2.0 | `models/flux2-klein.sh` |
 | `klein3` | FLUX 3 Image Klein 5.6B bf16 (no fp8 exists) | 11.1 GB + 8.9 GB encoder | 16, no CFG | FLUX Kommunity (free under $5M), gated on Hugging Face | `models/flux3-klein.sh` |
 | `qwen` | Qwen-Image 2.1 bf16 | 14 GB + 17 GB encoder | 25 | Qwen Research (non-commercial) | `models/qwen-image-2.1.sh` |
+| `boogu` / `boogu_edit` | Boogu-Image-0.1 Turbo / Edit fp8 (10B) | 9.6 GB each + 10.6 GB encoder | 4 / 25 | Apache-2.0, not gated | `models/boogu-image.sh` (fp8: unstable on tulu, see below) |
+| `boogu_q4` / `boogu_edit_q4` | Boogu-Image-0.1 Turbo / Edit-Turbo, Q4_0 GGUF (community quants) | 6.8 GB each + 10.6 GB encoder | 4 / 4 | Apache-2.0 | `models/boogu-gguf.sh` (needs the ComfyUI-GGUF node) |
 | `hidream` | HiDream-O1-Image 8B Full, fp8_scaled (#125) | 8.1 GB, one file (no VAE, no encoder) | 60, cfg 5 | MIT, public repo | `models/hidream-o1.sh` |
 
 ## Test set (fixed: every model gets exactly this, and a new model later gets run on it too)
@@ -149,6 +151,65 @@ klein3 and qwen both swapped into system RAM during the run, so their times incl
 Not made yet. klein stays the default for `gen edit` (PR #49). The pick between klein and klein3 for edits, and whether
 qwen's fidelity is worth its time, waits for the table above and Þór's pick (see #108).
 
+## Boogu-Image-0.1 (#127)
+
+Candidate that does generation and edit in one 10B family (Apache-2.0, not gated). Same fixed test set as above; nothing else changed. Run on
+2026-11-30 to 2026-12-03, mostly through `gen tunnel` (so per-image times, but no per-cell VRAM/RAM peaks except where stated).
+
+### fp8 does not work on tulu
+`boogu` (Turbo fp8, 4 steps) gave black frames: cabin 6 of 8 rendered, arcade 1 of 8 (all later cells black even after the automatic re-render).
+The ComfyUI log showed `invalid value encountered in cast` (NaN image) with `model weight dtype float16, manual cast float16`; forcing bf16 compute
+(`ModelComputeDtype`, now in the workflows) improved one run to 2 of 4 under load, but not reliably. The fp8 model plus its 10 GB encoder also filled
+tulu's RAM (22.5 of 23.5 GiB, swap 16 GiB) and a 4-image arcade run stalled for 26 minutes. No fp8 build of Edit-Turbo exists (only bf16 20.6 GB and
+int8, which renders black on gfx1201), and the 25-step Edit fp8 was never completed.
+
+### Q4_0 GGUF works
+`boogu_q4` / `boogu_edit_q4` use community Q4_0 GGUF files (6.8 GB each, needs the ComfyUI-GGUF custom node and the `gguf` package).
+**Every image rendered**: arcade 4 of 4, cabin 4 of 4, market 4 of 4, edit 12 of 12, no black frames, same bf16 compute node. Settings: Turbo 4 steps, cfg 1,
+lcm + sgm_uniform (Boogu's published values); Edit-Turbo 4 steps, cfg 1, same sampler (no official ComfyUI template exists: our guess, which worked).
+
+Text-to-image, 1344x768, 4 steps, seeds as in the other grids (rows of the final grids above are other models):
+
+![boogu cabin](model-comparison/boogu-q4-cabin.jpg)
+![boogu arcade](model-comparison/boogu-q4-arcade.jpg)
+![boogu market](model-comparison/boogu-q4-market.jpg)
+
+Written assessment (Claude's reads from downscaled previews, not an artifact count; Þór liked the output, 2026-12-03):
+- **Arcade (synthwave):** the cleanest of the four models on this prompt: "GAME ON" spelled right in 4 of 4, marquees read "GAME"/"GAMES", kids at
+  cabinets, the cat asleep on the counter, a claw machine, waterbeds and wicker chairs, clean synthwave suns. Less moody and less photographic than qwen,
+  more polished and poster-like than klein3 (some cabinet text is still invented).
+- **Cabin:** rich, coherent log cabins with firelight, fog, waterfalls, plausible smoke, different compositions per seed, all reading as a cosy log cabin.
+  No duplicated doors seen.
+- **Market:** dense and photographic: fishermen in waders, crates of fish, gulls, the tilted rowing boat, a harbour behind. Crowd and hands look good at preview size.
+
+Edit-Turbo on the lil tulu ref (`characters/tulu/refs/main-v1.png`), six agreed prompts, seeds 1 and 2:
+
+![boogu edit](model-comparison/boogu-q4-edit.jpg)
+
+| Prompt | boogu_edit_q4 @4 |
+|---|---|
+| Wave | Arm raised in a clear wave, both seeds; character on-model |
+| Surprised | Wide eyes and open mouth; the eyebrows stay angry, so it reads shocked/angry |
+| Umbrella (left hand) | Red umbrella in the character's left hand in both seeds (klein3 also got the hand right; klein and qwen missed once) |
+| Night sky | Keeps the character exactly; a clear starry night sky with a moon |
+| Pixel art | A real pixel-art sprite, character and colours kept (klein3 was called cleanest; not compared side by side) |
+| Side view | **Failed**: both seeds returned the unchanged front view |
+
+### Time and memory (Q4)
+| | Warm per image | First image of a run (load + encode) | Notes |
+|---|---|---|---|
+| boogu_q4 t2i @4 | 11 to 13 s | 91 to 145 s | one outlier 221 s (shared PC), 82 s average on the market run |
+| boogu_edit_q4 @4 | 18 to 25 s | 50 to 194 s | |
+
+Peak VRAM and RAM were not captured by `gen tunnel` runs; the fp8 sweep peaked at VRAM 12.2 GiB and RAM 22.5 GiB (swap full). The Q4 numbers are still to
+measure with `gen bakeoff` / `gen sweep`. With WoW running on the same PC generation still worked but was slow (arcade fp8 20 minutes) and the game stuttered (Þór).
+
+### Verdict so far
+Q4 Boogu is the first candidate with strong generation and a working 4-step edit in one family: faster than klein3 (about 12 s against 31 to 38 s) and far faster
+than qwen, with cleaner text on the arcade prompt. Its edit followed five of the six prompts (wave, surprised, umbrella, night sky, pixel art) and failed the side
+view (qwen's best); not yet compared side by side with the other three on the same seeds. Costs: a third-party custom node plus community quants (not from the Boogu team), the encoder is still 10 GB, and long-run stability is only
+shown over 24 images. Open for the family decision: peak RAM/VRAM and swap on tulu, a second pass on the side-view and character-reference tests (#4), and a LoRA
+route (Boogu is a new architecture; nothing found yet).
 ## HiDream-O1-Image (#125)
 
 Added as a different family that does both jobs, to see whether it is **noticeably better at both generation and edit** than

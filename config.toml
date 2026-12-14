@@ -4,6 +4,8 @@
 comfy_url  = "http://127.0.0.1:8188"
 output_dir = "/mnt/c/Users/lalli/Pictures/imagegen"   # change this line to move outputs
 
+keep_awake = true   # hold Windows awake (no sleep) while a generation runs (#114); false to leave power alone
+
 checkpoint       = "sd_xl_base_1.0.safetensors"
 default_negative = "blurry, low quality, watermark, text, signature, jpeg artifacts"
 
@@ -117,7 +119,7 @@ post = ["remove_bg", "keep_largest", "trim"]
 # doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, indoor rooms with 80s interiors like shag pile carpet, wood-panelled walls, waterbeds and rattan furniture, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
@@ -176,6 +178,9 @@ cast_prompt = ""
 ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours and its short rounded tail. Any other creatures look clearly different from {name}."
 count = 1                     # images per day; the first one becomes the wallpaper
 no_repeat_days = 7            # at least this many days between two uses of a theme (past daily runs)
+# #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
+# months/weekdays/themes (not over holiday `dates`) until all have been used within no_repeat_days.
+scenes_file = "scenes.toml"
 cast = ["tulu"]               # characters (gen char) in every daily; their descriptions lead the prompt
 style = "synthwave, retro_digital"  # [styles] names, or a phrase of literal text; "" = the preset's styles
 # Missions, absurd set pieces and a punny sign each. Give a sign's exact text in quotes (Qwen writes gibberish
@@ -208,7 +213,7 @@ themes = [
 ]
 
 # 80s/90s items: each day props_per_day of them, from as many different categories, are added to the theme
-# (", with a boombox and a DeLorean in the scene"). The date picks them, like the theme. Add freely.
+# (", with a boombox and a DeLorean worked naturally into the scene"). The date picks them, like the theme. Add freely.
 props_per_day = 3
 [daily.props]
 tech = ["a big chrome boombox", "a yellow Walkman with orange foam headphones", "a stack of VHS tapes",
@@ -374,6 +379,61 @@ shift = 2.77259
 width = 1024
 height = 1024
 steps = 16
+
+# Boogu-Image-0.1 (10B, Apache 2.0, fp8, ~20 GB with the shared Qwen3-VL-8B fp8 encoder qwen_lite already uses):
+# ~/imagegen/models/boogu-image.sh. Compared against klein3 and qwen for the one-model-family decision (#64).
+# Two presets, since Turbo (4 steps, no CFG) has no edit twin in fp8: Edit-Turbo exists only as bf16 (20.6 GB) and int8.
+# Not used: the Base model (25-50 steps), the int8-convrot/nvfp4 files (black images on gfx1201), the Turbo LoRA.
+[presets.boogu]
+description = "Boogu-Image-0.1 Turbo 10B (fp8, 4 steps): text-to-image; its ref test goes through boogu_edit"
+model = "Boogu-Image 0.1 Turbo"
+workflow = "boogu_turbo_t2i.json"
+ref_preset = "boogu_edit"
+download = "boogu-image.sh"
+unet = "boogu_image_turbo_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+width = 1024
+height = 1024
+steps = 4
+
+# Edit-only (instruction edit, one reference image, stable at about 1 MP): gen edit IMAGE "..." -p boogu_edit
+[presets.boogu_edit]
+description = "Boogu-Image-0.1 Edit 10B (fp8, 25 steps, cfg 3.5): gen edit IMAGE \"...\" -p boogu_edit"
+model = "Boogu-Image 0.1 Edit"
+edit_workflow = "boogu_edit.json"
+download = "boogu-image.sh"
+unet = "boogu_image_edit_fp8_scaled.safetensors"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+steps = 25
+cfg = 3.5
+
+# Boogu as 4-bit GGUF (community quantisations, ~6.8 GB each instead of 10.3 GB fp8): the fp8 one filled tulu's RAM and
+# swap and gave black frames. Needs the ComfyUI-GGUF custom node: ~/imagegen/models/boogu-gguf.sh --help.
+# Edit-Turbo's workflow is a guess from Boogu's code (4 steps, cfg 1, lcm + sgm_uniform like Turbo), not an official template.
+[presets.boogu_q4]
+description = "Boogu-Image-0.1 Turbo 10B (Q4_0 GGUF, 4 steps): text-to-image; its ref test goes through boogu_edit_q4"
+model = "Boogu-Image 0.1 Turbo Q4"
+workflow = "boogu_turbo_t2i_gguf.json"
+ref_preset = "boogu_edit_q4"
+download = "boogu-gguf.sh"
+unet = "boogu-turbo-dit-Q4_0.gguf"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+width = 1024
+height = 1024
+steps = 4
+
+[presets.boogu_edit_q4]
+description = "Boogu-Image-0.1 Edit-Turbo 10B (Q4_0 GGUF, 4 steps): gen edit IMAGE \"...\" -p boogu_edit_q4"
+model = "Boogu-Image 0.1 Edit-Turbo Q4"
+edit_workflow = "boogu_edit_turbo_gguf.json"
+download = "boogu-gguf.sh"
+unet = "boogu-edit-turbo-dit-Q4_0.gguf"
+text_encoder = "qwen3vl_8b_fp8_scaled.safetensors"
+vae = "ae.safetensors"
+steps = 4
 
 # HiDream-O1-Image 8B Full (#125), fp8_scaled checkpoint (~8.1 GB, MIT licence, public repo): ~/imagegen/models/hidream-o1.sh.
 # A pixel-space transformer: no VAE file and no separate text encoder (one checkpoint), native ComfyUI nodes (PR #13817).

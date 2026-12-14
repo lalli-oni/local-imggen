@@ -146,12 +146,14 @@ def check_torch() -> dict:
 
 def _model_names(url: str, folder: str, api_up: bool) -> tuple[set[str], str]:
     """Model files ComfyUI sees in a folder (its API includes extra_model_paths), else the disk."""
+    d = COMFY_DIR / "models" / folder
     if api_up:
         try:
-            return set(_get_json(f"{url.rstrip('/')}/models/{folder}")), "ComfyUI"
+            # ComfyUI's /models list leaves out .gguf files (ComfyUI-GGUF loads them), so add those from the disk
+            gguf = {str(p.relative_to(d)) for p in d.rglob("*.gguf")} if d.is_dir() else set()
+            return set(_get_json(f"{url.rstrip('/')}/models/{folder}")) | gguf, "ComfyUI"
         except Exception:
             pass
-    d = COMFY_DIR / "models" / folder
     names = {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()} if d.is_dir() else set()
     return names, str(d)
 
@@ -209,6 +211,20 @@ def check_models(conf: dict, api_up: bool) -> list[dict]:
         out.append(_check("model rembg u2net", "warn",
                           f"{u2} missing; the first background removal will download it (~170 MB)",
                           "re-run ~/imagegen/setup.sh to fetch it now"))
+    return out
+
+
+def check_target_sizes(conf: dict) -> list[dict]:
+    """#92: a preset that sets only one of target_width / target_height. The upscale workflows need both,
+    and list_presets quietly drops the size hint for a half-set preset, so nothing else reports it."""
+    out = []
+    for name, p in conf["presets"].items():
+        have = {k for k in ("target_width", "target_height") if k in p}
+        if len(have) == 1:
+            missing = ({"target_width", "target_height"} - have).pop()
+            out.append(_check(f"preset {name} target size", "warn",
+                              f"sets {', '.join(sorted(have))} but not {missing}",
+                              f"add {missing} to [presets.{name}] in config.toml, or remove the other one"))
     return out
 
 
@@ -370,6 +386,7 @@ def run_checks(include_mcp: bool = True) -> list[dict]:
     checks.append(check_torch())
     checks += check_models(conf, api_up=stats is not None)
     checks += check_workflows(conf)
+    checks += check_target_sizes(conf)
     checks.append(check_styles(conf))
     if stats is not None:
         checks.append(check_nodes(conf, conf["comfy_url"]))

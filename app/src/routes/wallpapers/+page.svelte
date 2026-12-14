@@ -28,11 +28,12 @@
 	}
 </script>
 
-<svelte:head><title>Wallpapers · imagegen</title></svelte:head>
+<svelte:head><title>Wallpapers · lil tulu's dream realm</title></svelte:head>
 
 <div class="page">
 	<div class="section-head">
-		<h1>Wallpapers</h1>
+		<div><p class="kicker-realm">Vistas</p>
+		<h1>Wallpapers</h1></div>
 		<div class="filters small muted">
 			<label><input type="checkbox" bind:checked={dailyOnly} /> daily only</label>
 			<label><input type="checkbox" bind:checked={showBlank} /> show blank</label>
@@ -108,7 +109,7 @@
 		position: absolute;
 		inset: auto 0 0 0;
 		padding: 30px 14px 10px;
-		background: linear-gradient(transparent, rgb(8 6 14 / 0.88));
+		background: linear-gradient(transparent, rgb(5 8 10 / 0.88));
 		display: flex;
 		flex-direction: column;
 	}

@@ -32,7 +32,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   vignette, #74: lines that follow brightness (`beam`), VHS `wobble`, `roll` bands, `noise` grain, lines bowed (`curve`)
   and stronger at the edges (`edge`), soft corners (`edge_blur`); knobs in `[crt]`, `CRT_DEFAULTS`, sizes per 1080 lines). Writes `<stem>-crt.png` and keeps the clean PNG;
   on a -crt.png it restarts from the clean one. `gen crt PATH... [--lines N ...]` re-tunes finished images.
-  `retro_digital` uses it. `[daily.props]` (category = [items]) + `props_per_day`: date-picked 80s items, one per
+  `retro_digital` uses it. `[daily] scenes_file` (#150, `scenes.toml`: directed tableaus written ahead by a Claude thread, win over themes, optional per-scene cast; the scene draws a distinct `hero` and the swap replaces it, tested on tulu); the synthwave suffix no longer forces wood-panelled interiors. `[daily.props]` (category = [items]) + `props_per_day`: date-picked 80s items, one per
   category, added to the theme ("..., with X and Y in the scene"); run.json `daily.props`.
 - `templates/contact_sheet.html`: the per-run `index.html` viewer (fit-all / size slider, A/B compare).
   Static, no build, opened via file://; `write_contact_sheet` inlines the run data as JSON.
@@ -71,15 +71,18 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   (stdlib http.server) with `"live": true`, so a click selects a card and buttons and keys (arrows, 1/2/3/0, n, o) rate and note via `/api/projects/<slug>/...`,
   "Generate 4 more" runs `projects.run_pass` (one job at a time), and the page polls `stamp` (project.json + board.json
   mtimes) to re-render on any change. Serves only images/.html under output_dir; POSTs must be same-origin JSON.
-- `appserve.py` + `app/` (#82): the viewer app. `gen app serve [--port 8191] [--open]` is a read-only JSON API
-  (`/api/overview|projects[/SLUG]|characters[/NAME]|runs[/DATE/RUN]|wallpapers|prompts`, images under `/files/`, no POST)
+- `appserve.py` + `app/` (#82): the viewer app.  Design (#137): `docs/dream-realm.md`, tokens only in `app/src/app.css`. `gen app serve [--port 8191] [--open]` is a JSON API (read-only except #136: POST `rate`/`note` on a project, through boardserve's code, so the project page's Pick/Maybe/Reject buttons and the viewer's review mode (1/2/3, arrows, shift+arrows compare) write board.json; everything else is 405)
+  (`/api/overview|projects[/SLUG]|characters[/NAME]|runs[/DATE/RUN]|wallpapers|prompts|live`, images under `/files/`)
   built on boardserve.Handler (same Host check and output_dir file rules), and serves the SvelteKit PWA from
   `app/build` (SPA fallback). `app/` is SvelteKit 2 + Svelte 5 + TS (adapter-static, own service worker; pinned devDeps,
   Node only to build: `cd app && npm ci && npm run build`, `npm run dev` proxies to :8191, `npm run check`).
   Types for every endpoint live in `app/src/lib/api.ts`: change them with appserve.py. Run summaries are cached per
-  run.json mtime (`RunIndex`). #99: `/api/prompts` + the Prompts page (`prompts_overview`): daily themes with
+  run.json mtime (`RunIndex`). #156: the Live page + banner (`/live`, `LiveBar.svelte`, polls `/api/live`): each `generate()` writes
+  `<output_dir>/.live/<pid>-N.json` (`livestate.py`: stage, sampler step, images done; a heartbeat, removed at the end, dead or
+  stale files ignored) because ComfyUI only sends progress events to the client that queued the job; the API adds ComfyUI's
+  `/queue` and VRAM/RAM. Read-only, no cancel. #99: `/api/prompts` + the Prompts page (`prompts_overview`): daily themes with
   how often each was used, props, styles, preset suffixes, daily templates, stage instructions, character and project
-  prompts, read-only, with a filter box; one page, no editing yet. Tests: test_appserve.py, test_app_browser.py (needs the build; CI builds it).
+  prompts, read-only, with a filter box; one page, no editing yet. #100: the Projects and Characters lists have search, sort, status/stage/cast/project filters with counts, removable chips and a clear-all, all in the URL query string (`app/src/lib/filter.ts`, client-side on the list the API sends; `npm test` runs its unit tests with node). Tests: test_appserve.py, test_app_browser.py (needs the build; CI builds it), test_app_unit.py.
 - `daily.py`: `gen daily` (#3): picks the day's theme from `[daily]` in config.toml (a date-seeded pick among themes
   not used by past daily runs in `no_repeat_days`; `[daily.dates]` ("MM-DD" or "YYYY-MM-DD"), `[daily.months]`, `[daily.weekdays]` replace them, most specific first), puts the `cast` characters' descriptions
   first, runs the preset, sets the first image as wallpaper. Default preset `wallpaper_cast` (#52, scene first: Qwen draws the theme
@@ -87,14 +90,15 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   (`[daily] ref`: one or a list, default each cast character's first ref; `scene_prompt`/`cast_prompt` templates, `cast_prompts()`).
   `wallpaper_ref` (edit-only, #51) still works: the first ref drawn into a scene at 16:9 + 4x upscale, text from `ref_prompt`. Failures leave the wallpaper alone; every attempt
   adds a line to `<output_dir>/daily.log`. `gen daily --show [--date D]` previews.
-  `windows/daily-task.sh on [--at HH:MM]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
+  #114: `generate()` holds Windows awake (`keep_awake()`: a powershell.exe with SetThreadExecutionState, released when it ends; `keep_awake = false` in config.toml or `IMAGEGEN_KEEP_AWAKE=0` turns it off); `daily-task.sh on --wake` adds -WakeToRun (opt-in).
+  `windows/daily-task.sh on [--at HH:MM] [--wake]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
   start-when-available) that runs it via `conhost --headless wsl.exe ... imagegen.py daily`.
 - `progress.py`: live progress for `generate()` (#61): `describe` (the preset header line: models, passes, steps,
   sizes), and on a TTY (`IMAGEGEN_PROGRESS=0|1` overrides) `Progress`, a block redrawn in place from `Events.listeners`
   (stages done/running/pending, sampler step, ETA from the preset's past run.json timings, VRAM/RAM bars from
   /system_stats). `imagegen.log()` prints above it while `_LIVE` is set. Imports nothing from imagegen.
 - `tunnel.py` (#71, a stopgap until project threads can use trusted devices): `gen tunnel`, started by hand on tulu,
-  serves an allow-list of the MCP tools (`TOOLS`: render + read; image paths only inside output_dir, `LIMITS`) on
+  serves an allow-list of the MCP tools (`TOOLS`: render + read, plus creating, passes, votes and notes, and project/character edits (`GATED`, #151: project_update/promote/keep, character_update) that refuse unless a human ticked that one project's/character's checkbox in the viewer app on tulu (#153; `tunlocks.py`, locked by default, a file outside output_dir read per call, tick accepted only from the app's own page on localhost; `gen tunnel locks|lock`); image paths only inside output_dir, `LIMITS`) on
   127.0.0.1 behind a fresh bearer token and a cloudflared quick tunnel; logs every request, Ctrl-C/idle/20 bad
   requests close it. A thread with the URL + token from Þór's message runs `python tunnel.py tools|call TOOL '{json}'`
   (images saved, paths printed); without them, copy-paste commands as before. Never store the token. Threat model,
@@ -115,7 +119,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   black on gfx1201). `flux3-klein.sh` (~20 GB, #95: FLUX 3 Image Klein 5.6B bf16 + Qwen3-VL-4B encoder, preset `klein3`; GATED: accept the licence on
   Hugging Face; `_fetch.sh` reads a read token from `$HF_TOKEN`, `$HF_TOKEN_PATH`, `$HF_HOME/token` or `~/.cache/huggingface/token`; no
   fp8 build exists, the int8-convrot/nvfp4 files are skipped). `hidream-o1.sh` (~8.1 GB, #125: HiDream-O1-Image 8B fp8, one checkpoint, MIT, public; preset `hidream`, comparison only; the preset keys
-  `no_default_modes` (no SDXL img2img/inpaint graphs) and `edit_multiple` (edit size rounded to 32)). `qwen3vl-8b-fp8.sh` (~10.6 GB): the fp8 text encoder for `qwen_lite` (bf16's 16 GB swapped WSL and stalled Windows). A preset's `download` key names its script; `gen doctor` shows those models (and nodes only
+  `no_default_modes` (no SDXL img2img/inpaint graphs) and `edit_multiple` (edit size rounded to 32)). `boogu-image.sh` (~20 GB, #127: Boogu-Image-0.1 Turbo t2i `boogu` + Edit `boogu_edit`, fp8, Apache 2.0, not gated, shares qwen_lite's encoder and Kontext's `ae.safetensors`; Edit-Turbo has no fp8 file). `boogu-gguf.sh` (~13.7 GB, #127: the same as 4-bit GGUF, presets `boogu_q4` + `boogu_edit_q4` (Edit-Turbo); needs the ComfyUI-GGUF custom node, a manual `git clone`; fp8 Boogu swapped tulu's RAM full and gave black frames). `qwen3vl-8b-fp8.sh` (~10.6 GB): the fp8 text encoder for `qwen_lite` (bf16's 16 GB swapped WSL and stalled Windows). A preset's `download` key names its script; `gen doctor` shows those models (and nodes only
   they use) as warn while missing. Never run automatically.
 - `test.sh` + `tests/`: the test suite (see Testing below). `requirements-dev.txt` / `requirements-browser.txt`
   hold test-only deps; CI runs it on every PR (`.github/workflows/test.yml`).

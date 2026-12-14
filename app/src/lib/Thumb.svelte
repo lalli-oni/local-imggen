@@ -72,7 +72,7 @@
 		gap: 6px;
 		padding: 2px 7px;
 		border-radius: 6px;
-		background: rgb(10 8 16 / 0.75);
+		background: rgb(5 8 10 / 0.75);
 		font-size: 12px;
 		color: var(--text);
 	}

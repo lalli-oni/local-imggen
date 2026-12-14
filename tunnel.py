@@ -2,7 +2,7 @@
 
 Project threads run in the cloud and can't reach tulu (trusted devices + projects isn't supported yet).
 `gen tunnel` serves an allow-list of mcp_server.py's tools (TOOLS: render, poll, read results; no shell,
-nothing that changes the desktop or project state) over MCP's streamable HTTP on 127.0.0.1, and opens
+nothing that changes the desktop; project/character changes only behind human-only locks, #151) over MCP's streamable HTTP on 127.0.0.1, and opens
 a Cloudflare quick tunnel (`cloudflared`, no account) to it. Image paths must be image files inside
 output_dir, and arguments are range-checked (LIMITS) before a tool runs. It prints the URL and a fresh
 random token; Þór pastes both into the thread. The token is checked before a request body is read.
@@ -41,17 +41,29 @@ import time
 from collections import deque
 from pathlib import Path
 
+import tunlocks
+
 DEFAULT_PORT = 8192  # not 8191: that is `gen app serve`'s port, and both can run at once (#118)
 IDLE_MIN = 120
 MAX_BODY = 64 * 1024  # tool arguments are small; images only ever go out
 MAX_BAD = 20  # rejected requests (wrong token, too large) before the tunnel closes itself
 RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests)
 
-# The tools a thread may call. Read and render only: nothing that touches the Windows desktop
-# (set_wallpaper, open_contact_sheet), reads an arbitrary folder (project_import) or changes project or
-# character state. Adding one is a deliberate edit here, reviewed like any change.
+# The tools a thread may call. Nothing that touches the Windows desktop (set_wallpaper,
+# open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
+# here, reviewed like any change. The ones in GATED change project or character state: they work only
+# while a human ticked that project's or character's box in the viewer app on tulu (#153). New projects/characters,
+# passes (project_generate, incl. stage passes: stage/source/text) and votes/notes (project_rate/note) stay open, and
+# project_new(cast=) may cast any character, locked or not (it only reads the character; changing a character stays
+# gated): a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
-         "vary", "edit", "cutout", "project_list", "project_get", "character_list", "character_get")
+         "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
+         "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
+         "project_note", "character_new", "character_update")
+CREATES = {"project_new": ("project", "slug"), "character_new": ("character", "name")}
+# tool -> (kind, name of the argument saying which one): each project/character has its own lock (#153).
+GATED = {"project_update": ("project", "slug"), "project_promote": ("project", "slug"),
+         "project_keep": ("project", "slug"), "character_update": ("character", "name")}  # creating, generating and voting are open (#151)
 PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir
 RUN_PATH_ARGS = {"run_dir"}  # must be a run folder (or its run.json) inside output_dir (#103)
 LIMITS = {  # argument name -> (min, max); anything outside is refused before the tool runs
@@ -59,6 +71,10 @@ LIMITS = {  # argument name -> (min, max); anything outside is refused before th
     "strength": (0.0, 1.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
     "history": (0, 20), "offset": (0, 10000)}
 MAX_TEXT = 4000  # characters in any one string argument
+MAX_DICT = 20000  # characters of JSON in one dict argument (params, snippets, refs, docs, cast)
+ID_RE = re.compile(r"\d+:\d+$")  # a pass image "P:N"
+CHAR_REF_RE = re.compile(r"[a-z0-9-]+:[a-z0-9_-]+$")  # a character's ref "CHARACTER:REF" (not a path)
+DOC_EXTS = {".md", ".txt"}
 URL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")  # not the API host in error lines
 URL_WAIT_S = 60
 INSTALL_HINT = """cloudflared is not installed. On tulu (WSL), a pinned, checksum-checked binary in ~/.local/bin:
@@ -122,6 +138,64 @@ def _image_in_output(value: str) -> str:
     return str(p)
 
 
+# ---------------------------------------------------------------- the locks (#151, per name #153)
+# Every project and character is locked unless a human ticked its "threads may edit" box in the viewer
+# app on tulu (tunlocks.py; the file is outside output_dir and no tunnel tool reads or writes it).
+
+def describe_locks() -> list[str]:
+    st = tunlocks.unlocked()
+    lines = [f"{kind} {name}: unlocked" for kind in tunlocks.KINDS for name in sorted(st[kind])]
+    return lines + ["everything else: LOCKED"]
+
+
+def _in_output(value: str, exts: set[str], what: str) -> str:
+    import imagegen
+    root = Path(imagegen.load_config()["output_dir"]).expanduser().resolve()
+    try:
+        p = imagegen.to_linux_path(value).resolve()
+    except Exception:  # noqa: BLE001
+        p = None
+    if p is None or not p.is_relative_to(root) or p.suffix.lower() not in exts or not p.is_file():
+        raise ValueError(f"must be an existing {what} inside the imagegen output folder")
+    return str(p)
+
+
+def _image_or_id(value: str, allow_char_ref: bool = False) -> str:
+    """"P:N" (or "CHARACTER:REF" when allowed) pass as they are; anything else must be an image in output_dir."""
+    v = value.strip()
+    if ID_RE.match(v) or (allow_char_ref and CHAR_REF_RE.match(v)):
+        return v
+    return _image_in_output(value)
+
+
+def _check_paths_in(name: str, v):
+    """Paths inside the structured arguments the state-changing tools take."""
+    import projects
+    if name in ("image", "images", "source") or (name == "refs" and isinstance(v, list)):
+        one = lambda x: _image_or_id(x, allow_char_ref=name == "source") if name != "refs" else _image_in_output(x)  # noqa: E731
+        return [one(x) for x in v] if isinstance(v, list) else one(v)
+    if name == "refs" and isinstance(v, dict):  # {name: path or {"path", "role"}}
+        out = {}
+        for k, x in v.items():
+            if isinstance(x, dict):
+                x = {**x, "path": _image_in_output(x["path"])} if isinstance(x.get("path"), str) else x
+            elif isinstance(x, str):
+                x = _image_in_output(x)
+            elif x is not None:
+                raise ValueError(f"refs.{k}: a path, {{path, role}} or null")
+            out[k] = x
+        return out
+    if name == "docs" and isinstance(v, dict):  # {name: .md/.txt path}
+        return {k: (_in_output(x, DOC_EXTS, ".md/.txt file") if x else x) for k, x in v.items()}
+    if name == "params" and isinstance(v, dict):
+        for k, x in v.items():
+            if k in LIMITS and isinstance(x, (int, float)) and not isinstance(x, bool):
+                lo, hi = LIMITS[k]
+                if not lo <= x <= hi:
+                    raise ValueError(f"params.{k}: must be between {lo} and {hi}")
+    return v
+
+
 def check_args(arguments: dict) -> dict:
     """Refuse out-of-range numbers, long strings and paths outside output_dir. Returns the arguments
     with paths resolved (symlinks followed), so the tool opens exactly the file that was checked."""
@@ -130,7 +204,12 @@ def check_args(arguments: dict) -> dict:
         if isinstance(v, str):
             if len(v) > MAX_TEXT or "\x00" in v:
                 raise ValueError(f"{name}: at most {MAX_TEXT} characters, no NUL")
-            if name in PATH_ARGS:
+            if name in ("image", "source"):
+                try:
+                    v = _check_paths_in(name, v)
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}") from None
+            elif name in PATH_ARGS:
                 try:
                     v = _image_in_output(v)
                 except ValueError as e:
@@ -144,6 +223,18 @@ def check_args(arguments: dict) -> dict:
         elif isinstance(v, list):
             if len(v) > 20 or not all(isinstance(x, str) and len(x) <= 200 for x in v):
                 raise ValueError(f"{name}: at most 20 short strings")
+            if name in ("images", "refs"):  # refs: generate/edit take a list of image paths
+                try:
+                    v = _check_paths_in(name, v)
+                except ValueError as e:
+                    raise ValueError(f"{name}: {e}") from None
+        elif isinstance(v, dict):
+            if len(json.dumps(v)) > MAX_DICT or "\\u0000" in json.dumps(v):
+                raise ValueError(f"{name}: too large")
+            try:
+                v = _check_paths_in(name, v)
+            except (ValueError, KeyError) as e:
+                raise ValueError(f"{name}: {e}") from None
         elif isinstance(v, (int, float)) and not isinstance(v, bool) and name in LIMITS:
             lo, hi = LIMITS[name]
             if not lo <= v <= hi:
@@ -152,24 +243,34 @@ def check_args(arguments: dict) -> dict:
     return out
 
 
-def _guarded(fn):
-    """fn with check_args in front; same signature, so the MCP schema is unchanged."""
+def _guarded(fn, lock: tuple[str, str] | None = None, created: tuple[str, str] | None = None):
+    """fn with the lock check and check_args in front; same signature, so the MCP schema is unchanged."""
     from mcp.server.mcpserver.exceptions import ToolError
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         bound = sig.bind(*args, **kwargs)
+        if lock:  # checked on every call: a human's tick applies at once
+            kind, arg = lock
+            name = bound.arguments.get(arg)
+            if not isinstance(name, str) or not tunlocks.is_unlocked(kind, name):
+                raise ToolError(f"{kind} '{name}' is locked: only the user can unlock it, with its checkbox in the "
+                                "viewer app on tulu. Ask them; tunnel_status shows what is unlocked.")
         try:
             checked = check_args(bound.arguments)
         except ValueError as e:
             raise ToolError(str(e)) from None  # ToolError text reaches the caller; other errors don't
+        if created:  # a new project/character never inherits an old tick for its name
+            kind, arg = created
+            if isinstance(checked.get(arg), str) and tunlocks.is_unlocked(kind, checked[arg]):
+                tunlocks.set_unlocked(kind, checked[arg], False)  # only ever locks
         return fn(**checked)
     return wrapper
 
 
 def make_mcp():
-    """A separate MCP server holding only TOOLS (wrapped), with mcp_server's instructions."""
+    """A separate MCP server holding only TOOLS (wrapped, GATED ones behind their lock), with mcp_server's instructions."""
     from mcp.server.mcpserver import MCPServer
 
     import mcp_server
@@ -177,7 +278,14 @@ def make_mcp():
     server = MCPServer("imagegen-tunnel", instructions=mcp_server.mcp.instructions)
     for name in TOOLS:
         fn = getattr(mcp_server, name)
-        server.add_tool(_guarded(fn), name=name)
+        server.add_tool(_guarded(fn, GATED.get(name), CREATES.get(name)), name=name)
+
+    def tunnel_status() -> dict:
+        """Which projects/characters a thread may change (everything else is locked). Only the user
+        can unlock one, with its checkbox in the viewer app on tulu."""
+        st = tunlocks.unlocked()
+        return {"unlocked": {k: sorted(st[k]) for k in tunlocks.KINDS}, "all_others": "locked"}
+    server.add_tool(tunnel_status, name="tunnel_status")
     return server
 
 
@@ -362,6 +470,8 @@ def serve(port: int = DEFAULT_PORT, idle_min: float = IDLE_MIN, local: bool = Fa
         print(f"\nimagegen tunnel is open: the imagegen MCP tools only, no shell.\n"
               f"Paste this line into the project thread:\n\n"
               f"  imagegen tunnel: IMAGEGEN_TUNNEL_URL={url} IMAGEGEN_TUNNEL_TOKEN={token}\n\n"
+              f"Locks (a human unlocks them in another terminal: tick a project/character in the viewer app, `gen app serve`):\n  "
+              + "\n  ".join(describe_locks()) + "\n"
               f"Every request is logged below. Ctrl-C closes it; so do {idle_min:g} min without requests.\n"
               f"The token is new each time, so an old one stops working when this closes.\n", flush=True)
         server.run(sockets=[sock])
@@ -409,22 +519,123 @@ async def _with_client(url: str, token: str, fn):
         return await fn(c)
 
 
-def call(tool: str, args: dict, url: str, token: str, save_dir: Path) -> tuple[bool, list[str]]:
-    """Call one tool. Returns (ok, printable lines); images are saved under save_dir and listed by path."""
-    res = asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
-    lines = []
-    for i, item in enumerate(res.content):
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+GET_JOB_RETRY_S = 2  # one retry after a transient MCP error on get_job (a read, so safe to repeat)
+WAIT_TIMEOUT_S = 1200  # gen tunnel wait: give up after 20 min (jobs take 5-9 min), the job keeps running
+WAIT_INTERVAL_S = 5  # sleep between get_job polls (each poll already waits up to 45s on tulu)
+WAIT_LOST_LIMIT = 3  # gen tunnel wait: give up after this many polls in a row fail (exit 3, job keeps running)
+LOST_EXIT = 3
+
+
+def _image_target(save: Path, tool: str, i: int, n: int, ext: str) -> Path:
+    """Where image i of n goes: a file path (one image: that exact path; several: -1, -2 before the suffix;
+    the suffix follows the image's real type), or else a generated name inside save as a directory."""
+    if save.suffix.lower() in IMAGE_EXTS and not save.is_dir():
+        if save.suffix.lower().lstrip(".").replace("jpeg", "jpg") != ext:
+            save = save.with_suffix(f".{ext}")
+        return save if n == 1 else save.with_name(f"{save.stem}-{i + 1}{save.suffix}")
+    return save / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+
+
+def _call_once(tool: str, args: dict, url: str, token: str):
+    return asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
+
+
+def _call_retrying(tool: str, args: dict, url: str, token: str):
+    """One call; get_job (a read, so safe to repeat) gets one retry after a transient MCP or transport error."""
+    try:
+        return _call_once(tool, args, url, token)
+    except Exception:  # MCP or transport errors (connection drops, cloudflared 5xx, exception groups)
+        if tool != "get_job":
+            raise
+        time.sleep(GET_JOB_RETRY_S)
+        return _call_once(tool, args, url, token)
+
+
+def _render(res, tool: str, save: Path) -> list[str]:
+    """Printable lines for a tool result; images are written to save and listed by path."""
+    n_images = sum(item.type == "image" for item in res.content)
+    lines, k = [], 0
+    for item in res.content:
         if item.type == "text":
             lines.append(item.text)
         elif item.type == "image":
-            save_dir.mkdir(parents=True, exist_ok=True)
             ext = item.mime_type.split("/")[-1].replace("jpeg", "jpg")
-            p = save_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+            p = _image_target(save, tool, k, n_images, ext)
+            k += 1
+            p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(base64.b64decode(item.data))
             lines.append(f"[image saved: {p}]")
         else:
             lines.append(f"[{item.type} content]")
-    return not res.is_error, lines
+    return lines
+
+
+def call(tool: str, args: dict, url: str, token: str, save: Path) -> tuple[bool, list[str]]:
+    """Call one tool. Returns (ok, printable lines); images are saved to save (a directory, or a file
+    path with an image extension, overwritten if it exists) and listed by path."""
+    res = _call_retrying(tool, args, url, token)
+    return not res.is_error, _render(res, tool, save)
+
+
+def _job_status(res) -> str | None:
+    """The status get_job reports in its text items ("running", "done" or "error"), or None."""
+    for item in res.content:
+        if item.type != "text":
+            continue
+        try:
+            data = json.loads(item.text)
+        except ValueError:
+            continue
+        for d in (data if isinstance(data, list) else [data]):
+            if isinstance(d, dict) and "status" in d:
+                return str(d["status"])
+    return None
+
+
+def wait(job_id: str, url: str, token: str, save: Path, timeout: float = WAIT_TIMEOUT_S,
+         interval: float = WAIT_INTERVAL_S, clock=time.monotonic, sleep=time.sleep) -> tuple[int, list[str]]:
+    """Poll get_job until the job is done or failed, or timeout seconds pass. Returns (exit code, lines):
+    0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact WAIT_LOST_LIMIT polls in a row,
+    124 timed out, 130 Ctrl-C. Exits 3, 124 and 130 leave the job running on tulu."""
+    started = clock()
+    again = f"Run: python tunnel.py wait {job_id}"
+    lost = 0
+    try:
+        while True:
+            elapsed = clock() - started
+            if elapsed >= timeout:
+                return 124, [f"timed out after {round(timeout)}s; job {job_id} is still running on tulu. {again}"]
+            try:
+                res = _call_retrying("get_job", {"job_id": job_id}, url, token)
+            except Exception as e:  # transport error that survived the retry: keep polling a little longer
+                lost += 1
+                if lost >= WAIT_LOST_LIMIT:
+                    leaf = _leaf(e)
+                    return LOST_EXIT, [f"lost contact with the tunnel {lost} polls in a row ({type(leaf).__name__}: {leaf}); "
+                               f"job {job_id} may still be running on tulu. {again}"]
+                print(f"[wait] job {job_id}: lost contact, retrying", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            lost = 0
+            status = None if res.is_error else _job_status(res)
+            if status == "running":
+                print(f"[wait] job {job_id}: running, {round(clock() - started)}s elapsed", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            return (0 if status == "done" else 1), _render(res, "get_job", save)
+    except KeyboardInterrupt:
+        return 130, [f"stopped waiting; job {job_id} is still running on tulu. {again}"]
+
+
+def _seconds(text: str, minimum: float, strict: bool) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text}")
+    if value < minimum or (strict and value == minimum):
+        raise argparse.ArgumentTypeError(f"must be {'more than' if strict else 'at least'} {minimum:g}: {text}")
+    return value
 
 
 def list_tools(url: str, token: str) -> list[tuple[str, str]]:
@@ -440,18 +651,29 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--local", action="store_true", help="no cloudflared: serve on 127.0.0.1 only")
     sub = ap.add_subparsers(dest="cmd", title="thread side (no subcommand = open the tunnel, on tulu)")
     sub.add_parser("tools", help="list the tools behind the tunnel")
+    sub.add_parser("locks", help="show which projects/characters threads may change (on tulu)")
+    sub.add_parser("lock", help="untick every project and character (on tulu); ticking is in the viewer app")
+    w = sub.add_parser("wait", help="wait for a generate job (poll get_job until it is done)")
+    w.add_argument("job", help="job_id from generate")
+    w.add_argument("--timeout", type=lambda t: _seconds(t, 0, True), default=WAIT_TIMEOUT_S,
+                   help=f"seconds before giving up; the job keeps running (default {WAIT_TIMEOUT_S})")
+    w.add_argument("--interval", type=lambda t: _seconds(t, 0, False), default=WAIT_INTERVAL_S,
+                   help=f"seconds to sleep between polls (default {WAIT_INTERVAL_S})")
+    w.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
+                   help="where preview images go (see call --save)")
     c = sub.add_parser("call", help="call one tool")
     c.add_argument("tool")
     c.add_argument("args", nargs="?", default="{}", help="JSON object of arguments")
     c.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
-                   help="where images from the result go")
+                   help="where images go: a folder, or a file path ending in .png/.jpg/.webp "
+                        "(several images: -1, -2...; an existing file is overwritten)")
     a = ap.parse_args(argv)
     try:
         return _run(a)
     except (SystemExit, KeyboardInterrupt):
         raise
     except BaseException as e:  # noqa: BLE001 - the client wraps HTTP errors in exception groups
-        if a.cmd not in ("tools", "call"):
+        if a.cmd not in ("tools", "call", "wait"):
             raise
         leaf = _leaf(e)
         raise SystemExit(f"tunnel call failed ({type(leaf).__name__}: {leaf}). Is the tunnel still open, and are "
@@ -459,10 +681,21 @@ def main(argv: list[str]) -> int:
 
 
 def _run(a) -> int:
+    if a.cmd == "locks":
+        print("\n".join(describe_locks()))
+        return 0
+    if a.cmd == "lock":
+        tunlocks.set_unlocked(None, None, False)
+        print("\n".join(describe_locks()))
+        return 0
     if a.cmd == "tools":
         for name, desc in list_tools(*_client_target()):
             print(f"{name:20} {desc}")
         return 0
+    if a.cmd == "wait":
+        code, lines = wait(a.job, *_client_target(), Path(a.save), a.timeout, a.interval)
+        print("\n".join(lines))
+        return code
     if a.cmd == "call":
         try:
             args = json.loads(a.args)

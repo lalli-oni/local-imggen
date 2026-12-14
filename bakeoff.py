@@ -24,6 +24,8 @@ gen / gen edit put them too.
 """
 from __future__ import annotations
 
+import functools
+
 import argparse
 import json
 import random
@@ -121,25 +123,10 @@ class Sampler:
         return {k: round(v, 2) for k, v in self.peak.items()}
 
 
-def _vram_used(comfy: imagegen.Comfy) -> float | None:
-    try:
-        dev = next(d for d in comfy.system_stats().get("devices", []) if "vram_total" in d)
-        return (dev["vram_total"] - dev["vram_free"]) / GIB
-    except Exception:
-        return None
-
-
 def _unload(comfy: imagegen.Comfy) -> None:
-    """/free only sets flags that ComfyUI's worker acts on a moment later: wait until VRAM use stops
-    falling, so the next preset's numbers don't include the previous model."""
-    comfy.free()
-    t0, last = time.time(), _vram_used(comfy)
-    while time.time() - t0 < SETTLE_MAX:
-        time.sleep(SETTLE_STEP)
-        now = _vram_used(comfy)
-        if now is None or last is None or (now >= last - 0.05 and time.time() - t0 >= 2 * SETTLE_STEP):
-            return
-        last = now
+    """Free every model and wait until VRAM stops falling, so the next preset's numbers don't include
+    the previous model."""
+    comfy.unload(SETTLE_STEP, SETTLE_MAX)
 
 
 def _require_idle(comfy: imagegen.Comfy) -> None:
@@ -189,6 +176,20 @@ def _size_steps(run: dict) -> tuple[str | None, int | None]:
     return _size_steps_of(imagegen.find_sidecar(Path(run["images"][0]["path"])) if run.get("images") else None)
 
 
+def _manages_unload(fn):
+    """A bake-off frees models itself, per preset (and not at all with --no-free): generate()'s own
+    unload on a model change (#142) would add a second /free and spoil what --no-free asks for."""
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        old, imagegen.AUTO_UNLOAD = imagegen.AUTO_UNLOAD, False
+        try:
+            return fn(*a, **kw)
+        finally:
+            imagegen.AUTO_UNLOAD = old
+    return wrapper
+
+
+@_manages_unload
 def _bake(comfy: imagegen.Comfy, out: Path, columns: list[tuple[str, list[tuple]]], free: bool,
           interval: float, save=None) -> tuple[list[dict], list[dict]]:
     """Run the columns. columns: [(preset, [(column name, label, call or skip note, items), ...]), ...], one

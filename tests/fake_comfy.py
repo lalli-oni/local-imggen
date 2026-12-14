@@ -69,7 +69,10 @@ class FakeComfy:
                        "upscale_models": ["RealESRGAN_x4plus.pth"],
                        "diffusion_models": ["flux1-dev-kontext_fp8_scaled.safetensors",
                                             "flux-2-klein-4b-fp8.safetensors", "qwen_image_2.1_bf16.safetensors",
-                                            "flux3-image-klein-bf16.safetensors"],
+                                            "flux3-image-klein-bf16.safetensors",
+                                            "boogu_image_turbo_fp8_scaled.safetensors",
+                                            "boogu_image_edit_fp8_scaled.safetensors",
+                                            "boogu-turbo-dit-Q4_0.gguf", "boogu-edit-turbo-dit-Q4_0.gguf"],
                        "text_encoders": ["clip_l.safetensors", "t5xxl_fp8_e4m3fn_scaled.safetensors",
                                          "qwen_3_4b.safetensors", "qwen3vl_8b_bf16.safetensors",
                                          "qwen3vl_8b_fp8_scaled.safetensors", "qwen3vl_4b_bf16.safetensors"],
@@ -210,6 +213,11 @@ class FakeComfy:
                          "vram_total": 16 * 1024 ** 3, "vram_free": fake.vram_free}]
                     return self._send(200, {"system": {"comfyui_version": "fake", "ram_total": 24 * 1024 ** 3,
                                                        "ram_free": fake.ram_free}, "devices": devs})
+                if u.path == "/history":  # newest finished jobs, as ComfyUI: {id: {"prompt": [n, id, workflow, ...]}}
+                    done = [pid for pid in fake.order if fake.prompts[pid].get("done")]
+                    done = done[::-1][:int(q.get("max_items", len(done)))]
+                    return self._send(200, {pid: {"prompt": [i, pid, fake.prompts[pid]["workflow"], {}, []]}
+                                            for i, pid in enumerate(done)})
                 if u.path.startswith("/history/"):
                     return self._send(200, fake._history(u.path.rsplit("/", 1)[1]))
                 if u.path == "/view":

@@ -81,6 +81,7 @@ export interface ProjectCard {
 	counts: Counts;
 	cover: string | null;
 	updated: string | null;
+	tunnel_unlocked: boolean;
 }
 
 export interface Note {
@@ -116,6 +117,8 @@ export interface Pass {
 }
 
 export interface Project {
+	/** #153: a human ticked "threads may edit" (gen tunnel); everything starts locked */
+	tunnel_unlocked: boolean;
 	slug: string;
 	title: string;
 	brief: string;
@@ -161,6 +164,7 @@ export interface CharacterCard {
 	refs: number;
 	projects: string[];
 	updated: string | null;
+	tunnel_unlocked: boolean;
 }
 
 export interface Ref {
@@ -170,6 +174,7 @@ export interface Ref {
 }
 
 export interface Character {
+	tunnel_unlocked: boolean;
 	name: string;
 	title: string;
 	version: number;
@@ -309,4 +314,75 @@ export async function api<T>(fetch: Fetch, path: string): Promise<T> {
 
 export function enc(part: string): string {
 	return encodeURIComponent(part);
+}
+
+/** Rate board images (POST rate): pick / maybe / reject, or clear. Throws with the server's message. */
+export async function rate(slug: string, images: string[], rating: 'pick' | 'maybe' | 'reject' | 'clear') {
+	let res: Response;
+	try {
+		res = await fetch(`/api/projects/${enc(slug)}/rate`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ images, rating })
+		});
+	} catch {
+		throw new Error('Cannot reach gen app serve. Is it running on tulu?');
+	}
+	if (!res.ok) {
+		let msg = res.statusText;
+		try {
+			msg = (await res.json()).error ?? msg;
+		} catch {
+			/* not JSON */
+		}
+		throw new Error(msg);
+	}
+}
+
+/** Tick or untick "threads may edit through gen tunnel" (#153). The server accepts it only from this app on the machine itself. */
+export async function setTunnelLock(kind: 'project' | 'character', name: string, unlocked: boolean) {
+	let res: Response;
+	try {
+		res = await fetch(`/api/${kind === 'project' ? 'projects' : 'characters'}/${enc(name)}/lock`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ unlocked })
+		});
+	} catch {
+		throw new Error('Cannot reach gen app serve. Is it running on tulu?');
+	}
+	if (!res.ok) {
+		let msg = res.statusText;
+		try {
+			msg = (await res.json()).error ?? msg;
+		} catch {
+			/* not JSON */
+		}
+		throw new Error(msg);
+	}
+	return ((await res.json()) as { tunnel_unlocked: boolean }).tunnel_unlocked;
+}
+
+/** One run being rendered now (#156), from GET /api/live. `run` is the run's id (date/folder). */
+export interface LiveRun {
+	run: string;
+	preset: string;
+	mode: string;
+	prompt: string;
+	count: number;
+	done: number;
+	stage: string | null;
+	step: number | null;
+	steps: number | null;
+	started: number;
+	elapsed: number;
+	stage_order: string[];
+}
+
+export interface LiveStatus {
+	now: number;
+	runs: LiveRun[];
+	/** ComfyUI's own queue; null when ComfyUI did not answer */
+	queue: { running: number; pending: number } | null;
+	memory: Record<string, number> | null;
 }

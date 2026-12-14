@@ -172,6 +172,82 @@ def test_gated_hint_only_when_every_script_is_gated(comfy):
     assert "flux2-klein.sh" in c["fix"] and "huggingface/token" not in c["fix"]  # klein4B's script is public
 
 
+# ---- Boogu-Image-0.1 (compared against klein3 and qwen)
+
+def test_boogu_text_to_image(comfy):
+    imagegen.generate("a lighthouse", "boogu", seed=3, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UNETLoader")["unet_name"] == "boogu_image_turbo_fp8_scaled.safetensors"
+    clip = _node(wf, "CLIPLoader")
+    assert (clip["clip_name"], clip["type"]) == ("qwen3vl_8b_fp8_scaled.safetensors", "boogu")
+    ks = _node(wf, "KSampler")  # the ComfyUI template: 4 steps, cfg 1, lcm + sgm_uniform, zeroed negative
+    assert (ks["seed"], ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"]) == (3, 4, 1.0, "lcm", "sgm_uniform")
+    assert wf[ks["negative"][0]]["class_type"] == "ConditioningZeroOut"
+    # fp8 weights compute in fp16 by default on this GPU, and Boogu gave NaN (black) images there: force bf16
+    assert wf[ks["model"][0]]["class_type"] == "ModelComputeDtype" and wf[ks["model"][0]]["inputs"]["dtype"] == "bf16"
+    assert (_node(wf, "EmptyLatentImage")["width"], _node(wf, "EmptyLatentImage")["height"]) == (1344, 768)
+    assert _node(wf, "CLIPTextEncode")["text"] == "a lighthouse"
+
+
+def test_boogu_edit_passes_one_image_and_samples_with_cfg(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="boogu_edit", seed=5, steps=12)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UNETLoader")["unet_name"] == "boogu_image_edit_fp8_scaled.safetensors"
+    enc = _node(wf, "TextEncodeBooguEdit")
+    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage" and enc["prompt"] == "make it wave"
+    assert enc["negative_prompt"] == ""  # required by the node (tulu's ComfyUI refused the graph without it)
+    sc = _node(wf, "SamplerCustom")
+    assert (sc["noise_seed"], sc["cfg"]) == (5, 3.5) and sc["negative"][1] == 1
+    assert _node(wf, "BasicScheduler")["steps"] == 12
+    assert _node(wf, "ModelSamplingAuraFlow")["shift"] == 3.16
+    assert wf[sc["model"][0]]["class_type"] == "ModelComputeDtype" and _node(wf, "ModelComputeDtype")["dtype"] == "bf16"
+    lat = _node(wf, "EmptyLatentImage")  # the edit keeps the source's shape
+    assert abs(lat["width"] / lat["height"] - 1920 / 1080) < 0.1
+
+
+def test_boogu_edit_preset_is_edit_only_and_turbo_points_its_ref_test_at_it():
+    presets = imagegen.list_presets()
+    assert "workflow" not in presets["boogu_edit"] and presets["boogu"]["ref_preset"] == "boogu_edit"
+
+
+def test_boogu_q4_text_to_image_uses_the_gguf_loader(comfy):
+    imagegen.generate("a lighthouse", "boogu_q4", seed=3, width=1344, height=768)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UnetLoaderGGUF")["unet_name"] == "boogu-turbo-dit-Q4_0.gguf"
+    assert not any(n["class_type"] == "UNETLoader" for n in wf.values())
+    ks = _node(wf, "KSampler")
+    assert (ks["steps"], ks["cfg"], ks["sampler_name"], ks["scheduler"]) == (4, 1.0, "lcm", "sgm_uniform")
+    assert wf[ks["model"][0]]["class_type"] == "ModelComputeDtype"
+
+
+def test_boogu_edit_q4_is_a_four_step_edit_with_one_reference(comfy, make_image):
+    imagegen.edit(str(make_image(size=(1920, 1080))), "make it wave", preset="boogu_edit_q4", seed=5)
+    wf = comfy.workflows()[0]
+    assert _node(wf, "UnetLoaderGGUF")["unet_name"] == "boogu-edit-turbo-dit-Q4_0.gguf"
+    enc = _node(wf, "TextEncodeBooguEdit")
+    assert wf[enc["images.image_1"][0]]["class_type"] == "LoadImage" and enc["negative_prompt"] == ""
+    ks = _node(wf, "KSampler")
+    assert (ks["seed"], ks["steps"], ks["cfg"]) == (5, 4, 1.0) and ks["negative"][1] == 1
+
+
+def test_boogu_gguf_doctor_points_at_the_script(comfy):
+    comfy.models["diffusion_models"] = []
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    c = checks["model boogu-turbo-dit-Q4_0.gguf"]
+    assert c["status"] == "warn" and "models/boogu-gguf.sh" in c["fix"]
+
+
+def test_doctor_finds_gguf_files_that_comfyuis_model_list_leaves_out(comfy, tmp_path, monkeypatch):
+    comfy.models["diffusion_models"] = []  # ComfyUI's /models/diffusion_models never lists .gguf files
+    d = tmp_path / "models" / "diffusion_models"
+    d.mkdir(parents=True)
+    (d / "boogu-turbo-dit-Q4_0.gguf").write_bytes(b"x")
+    monkeypatch.setattr(doctor, "COMFY_DIR", tmp_path)
+    checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
+    assert checks["model boogu-turbo-dit-Q4_0.gguf"]["status"] == "ok"
+    assert checks["model boogu-edit-turbo-dit-Q4_0.gguf"]["status"] == "warn"  # not on disk
+
+
 def test_hidream_text_to_image(comfy):
     imagegen.generate("a lighthouse", "hidream", seed=4, width=1344, height=768)
     wf = comfy.workflows()[0]

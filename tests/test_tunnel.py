@@ -128,14 +128,16 @@ def test_tunnel_accepts_any_host_header(server):
 def test_only_the_allow_listed_tools_are_served(server):
     url, _ = server
     names = {n for n, _ in tunnel.list_tools(url, TOKEN)}
-    assert names == set(tunnel.TOOLS)
-    for risky in ("set_wallpaper", "open_contact_sheet", "project_import", "project_update", "character_new"):
+    assert names == set(tunnel.TOOLS) | {"tunnel_status"}
+    for risky in ("set_wallpaper", "open_contact_sheet", "project_import"):
         assert risky not in names
 
 
 def test_allow_listed_tools_keep_their_schema():
     full = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     for t in asyncio.run(tunnel.make_mcp().list_tools()):
+        if t.name == "tunnel_status":
+            continue
         assert t.input_schema == full[t.name].input_schema and t.description == full[t.name].description
 
 
@@ -488,3 +490,273 @@ def test_each_serve_gets_a_new_token(monkeypatch):
     tunnel.serve(local=True)
     tunnel.serve(local=True)
     assert len(set(tokens)) == 2
+
+
+def test_save_to_a_file_path_writes_that_file(server, make_run, tmp_path):  # #160
+    url, _ = server
+    img = make_run()["images"][0]["path"]
+    target = tmp_path / "shots" / "fox.jpg"  # parent folder does not exist yet; view_image returns JPEG
+    ok, lines = tunnel.call("view_image", {"path": str(img), "size": 64}, url, TOKEN, target)
+    assert ok and lines == [f"[image saved: {target}]"]
+    assert target.is_file() and not target.is_dir()
+
+
+def test_save_to_a_file_path_numbers_several_images(tmp_path):  # #160
+    target = tmp_path / "fox.png"
+    assert tunnel._image_target(target, "generate", 0, 2, "png") == tmp_path / "fox-1.png"
+    assert tunnel._image_target(target, "generate", 1, 2, "png") == tmp_path / "fox-2.png"
+    assert tunnel._image_target(target, "generate", 0, 1, "png") == target
+
+
+def test_save_to_a_folder_keeps_generated_names(tmp_path):  # #160
+    folder = tmp_path / "imgs"
+    p = tunnel._image_target(folder, "view_image", 0, 1, "jpg")
+    assert p.parent == folder and p.suffix == ".jpg" and "-view_image-" in p.name
+    existing = tmp_path / "shots.png"  # an existing folder whose name ends in an image extension stays a folder
+    existing.mkdir()
+    p = tunnel._image_target(existing, "view_image", 0, 1, "png")
+    assert p.parent == existing and p.suffix == ".png"
+
+
+def test_get_job_is_retried_once_after_a_transient_mcp_error(monkeypatch, tmp_path):  # #160
+    from mcp.shared.exceptions import MCPError
+    calls = []
+
+    class Res:
+        is_error = False
+        content = [type("T", (), {"type": "text", "text": "done"})()]
+
+    def flaky(tool, args, url, token):
+        calls.append(tool)
+        if len(calls) == 1:
+            raise MCPError(0, "transient")
+        return Res()
+
+    monkeypatch.setattr(tunnel, "_call_once", flaky)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    ok, lines = tunnel.call("get_job", {"job_id": "j"}, "u", "t", tmp_path)
+    assert ok and lines == ["done"] and calls == ["get_job", "get_job"]
+
+
+def test_other_tools_are_not_retried(monkeypatch, tmp_path):  # #160
+    from mcp.shared.exceptions import MCPError
+    calls = []
+
+    def boom(tool, args, url, token):
+        calls.append(tool)
+        raise MCPError(0, "transient")
+
+    monkeypatch.setattr(tunnel, "_call_once", boom)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    with pytest.raises(MCPError):
+        tunnel.call("generate", {"prompt": "x"}, "u", "t", tmp_path)
+    assert calls == ["generate"]
+
+
+def test_get_job_is_retried_after_a_transport_error_too(monkeypatch, tmp_path):  # #160
+    calls = []
+
+    class Res:
+        is_error = False
+        content = [type("T", (), {"type": "text", "text": "done"})()]
+
+    def dropped(tool, args, url, token):
+        calls.append(tool)
+        if len(calls) == 1:
+            raise ConnectionResetError("tunnel dropped")
+        return Res()
+
+    monkeypatch.setattr(tunnel, "_call_once", dropped)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    ok, lines = tunnel.call("get_job", {"job_id": "j"}, "u", "t", tmp_path)
+    assert ok and calls == ["get_job", "get_job"]
+
+
+def test_image_suffix_follows_the_real_type(tmp_path):  # #160
+    assert tunnel._image_target(tmp_path / "fox.png", "x", 0, 1, "jpg") == tmp_path / "fox.jpg"
+    assert tunnel._image_target(tmp_path / "fox.jpeg", "x", 0, 1, "jpg") == tmp_path / "fox.jpeg"
+    assert tunnel._image_target(tmp_path / "fox.png", "x", 1, 2, "webp") == tmp_path / "fox-2.webp"
+# ---------------------------------------------------------------- stage passes (#161)
+
+def test_stage_passes_through_the_tunnel(server, comfy, out_dir, make_image, tmp_path):
+    import characters
+    import projects
+    url, _ = server
+    characters.new("tulu", "lil tulu", description="chibi cthulhu", refs={"main": str(make_image("ref.png"))})
+    projects.new("tulu", "lil tulu", cast={"tulu": None})
+    # explicit stage + CHARACTER:REF source + text: open like any pass (no lock tick needed)
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "polish", "count": 1, "seed": 3,
+                                                 "source": "tulu:main", "text": "fix the eye"}, url, TOKEN, tmp_path)
+    assert ok, lines
+    out = json.loads(lines[0])
+    assert out["status"] == "done" and len(out["images"]) == 1
+    assert projects.load("tulu")["passes"][-1]["stage"] == "polish"
+    # a pass image "P:N" is accepted as the source too
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "converge", "count": 1, "seed": 4,
+                                                 "source": "1:1"}, url, TOKEN, tmp_path)
+    assert ok, lines
+    assert projects.load("tulu")["passes"][-1]["source"] == "1:1"
+    # the stage is the character's: changing it stays behind the lock
+    ok, lines = tunnel.call("character_update", {"name": "tulu", "note": "x", "stage": "polish"}, url, TOKEN, tmp_path)
+    assert not ok and "locked" in " ".join(lines)
+
+
+def test_stage_source_outside_output_dir_is_refused(server, out_dir, tmp_path):
+    import projects
+    url, _ = server
+    projects.new("tulu", "lil tulu")
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "polish", "text": "x",
+                                                 "source": "/etc/passwd"}, url, TOKEN, tmp_path)
+    assert not ok and "source" in " ".join(lines)
+
+
+# ---- gen tunnel wait (#164): poll get_job until done, progress lines, exit codes
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def _tool_result(*texts, is_error=False):
+    return type("R", (), {"is_error": is_error,
+                          "content": [type("T", (), {"type": "text", "text": t})() for t in texts]})()
+
+
+def _job(status, **extra):
+    import json as _json
+    return _json.dumps({"job_id": "j1", "status": status, **extra})
+
+
+def _scripted_get_job(monkeypatch, results):
+    calls = []
+
+    def fake(tool, args, url, token):
+        calls.append((tool, args))
+        r = results.pop(0)
+        if isinstance(r, BaseException):
+            raise r
+        return r
+
+    monkeypatch.setattr(tunnel, "_call_once", fake)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    return calls
+
+
+def test_wait_polls_until_done_and_prints_progress(monkeypatch, tmp_path, capsys):
+    clock = _Clock()
+    calls = _scripted_get_job(monkeypatch, [
+        _tool_result(_job("running", elapsed_s=45)),
+        _tool_result(_job("running", elapsed_s=90)),
+        _tool_result(_job("done", timing="comfy 300s"), '{"base_seed": 7}'),
+    ])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, timeout=600, interval=5, clock=clock, sleep=clock.sleep)
+    assert code == 0
+    assert [c[0] for c in calls] == ["get_job"] * 3 and calls[0][1] == {"job_id": "j1"}
+    assert "done" in lines[0] and "base_seed" in lines[1]
+    out = capsys.readouterr().out
+    assert out.count("[wait] job j1: running") == 2
+    assert clock.t == 10  # two sleeps of the interval between the three polls
+
+
+def test_wait_exits_1_when_the_job_failed(monkeypatch, tmp_path):
+    _scripted_get_job(monkeypatch, [_tool_result(_job("error", error="RuntimeError: boom"))])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and "boom" in lines[0]
+
+
+def test_wait_exits_1_for_an_unknown_job(monkeypatch, tmp_path):
+    _scripted_get_job(monkeypatch, [_tool_result("unknown job 'x'", is_error=True)])
+    code, lines = tunnel.wait("x", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and "unknown job" in lines[0]
+
+
+def test_wait_times_out_and_says_the_job_still_runs(monkeypatch, tmp_path):
+    clock = _Clock()
+    _scripted_get_job(monkeypatch, [_tool_result(_job("running"))] * 10)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, timeout=12, interval=5, clock=clock, sleep=clock.sleep)
+    assert code == 124
+    assert "still running" in lines[0] and "tunnel.py wait j1" in lines[0]
+    assert clock.t == 12  # the last sleep is cut to the time left, so it never overshoots the timeout
+
+
+def test_wait_survives_one_transient_get_job_error(monkeypatch, tmp_path):
+    from mcp.shared.exceptions import MCPError
+    clock = _Clock()
+    calls = _scripted_get_job(monkeypatch, [MCPError(0, "transient"), _tool_result(_job("done"))])
+    code, _ = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == 0 and len(calls) == 2
+
+
+def test_wait_stops_cleanly_on_ctrl_c(monkeypatch, tmp_path):
+    def interrupted(*_a, **_k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tunnel, "_call_once", interrupted)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 130 and "still running" in lines[0]
+
+
+def test_wait_saves_preview_images_of_the_finished_job(monkeypatch, tmp_path):
+    import base64
+    png = base64.b64encode(b"\x89PNG-fake").decode()
+    img = type("T", (), {"type": "image", "data": png, "mime_type": "image/png"})()
+    done = type("R", (), {"is_error": False, "content": [
+        type("T", (), {"type": "text", "text": _job("done")})(), img]})()
+    _scripted_get_job(monkeypatch, [done])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 0
+    saved = [l for l in lines if l.startswith("[image saved: ")]
+    assert len(saved) == 1 and tunnel.Path(saved[0][len("[image saved: "):-1]).read_bytes() == b"\x89PNG-fake"
+
+
+def test_cli_wait_needs_the_url_and_token(monkeypatch):
+    monkeypatch.delenv("IMAGEGEN_TUNNEL_URL", raising=False)
+    monkeypatch.delenv("IMAGEGEN_TUNNEL_TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="IMAGEGEN_TUNNEL_URL"):
+        tunnel.main(["wait", "j1"])
+
+
+def test_cli_wait_returns_the_exit_code(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_URL", "https://x/mcp")
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
+    _scripted_get_job(monkeypatch, [_tool_result(_job("error", error="nope"))])
+    assert tunnel.main(["wait", "j1", "--save", str(tmp_path)]) == 1
+    assert "nope" in capsys.readouterr().out
+
+
+def test_wait_survives_two_failed_polls_in_a_row(monkeypatch, tmp_path):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost, lost, lost, lost, _tool_result(_job("done"))])
+    code, _ = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == 0
+
+
+def test_wait_gives_up_as_lost_contact_and_says_the_job_runs(monkeypatch, tmp_path, capsys):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost] * 6)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == tunnel.LOST_EXIT == 3
+    assert "lost contact" in lines[0] and "may still be running" in lines[0] and "tunnel.py wait j1" in lines[0]
+    assert capsys.readouterr().out.count("lost contact, retrying") == 2
+
+
+def test_a_reply_without_a_status_is_a_failure_not_success(monkeypatch, tmp_path):  # #164 review
+    _scripted_get_job(monkeypatch, [_tool_result("just some text")])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and lines == ["just some text"]
+
+
+@pytest.mark.parametrize("args", [["--interval", "-1"], ["--timeout", "0"], ["--timeout", "soon"]])
+def test_cli_wait_refuses_bad_seconds(monkeypatch, args):  # #164 review
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_URL", "https://x/mcp")
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
+    with pytest.raises(SystemExit):
+        tunnel.main(["wait", "j1", *args])

@@ -30,7 +30,15 @@ python tunnel.py call doctor
 python tunnel.py call generate '{"prompt": "a fox", "preset": "draft"}'
 python tunnel.py call get_job '{"job_id": "ab12cd34"}'
 python tunnel.py call view_image '{"path": "/mnt/c/Users/lalli/Pictures/imagegen/..."}'   # saves a JPEG, prints its path
+python tunnel.py wait <job_id>   # long jobs: polls get_job until done (see below), saves preview images
 ```
+
+`wait` polls `get_job` for you, so a thread doesn't have to call it by hand every 45 seconds. It prints one
+`[wait] job ID: running, Ns elapsed` line per poll and then the result, like `call`. Options: `--timeout S`
+(default 1200, i.e. 20 minutes), `--interval S` (seconds between polls, default 5), `--save PATH` (as for `call`).
+Exit codes: 0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact with the tunnel (three polls in a row
+failed even after the retry), 124 timed out (a poll already in flight can run up to 45s past it), 130 Ctrl-C.
+A timeout, lost contact or Ctrl-C does not stop the job on tulu; run `python tunnel.py wait <job_id>` again to keep waiting.
 
 The cloud environment must allow the tunnel's host. A quick tunnel gets a new random
 `<words>.trycloudflare.com` name every time, so either add `*.trycloudflare.com` under Allowed domains
@@ -45,13 +53,41 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 |---|---|
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
+| Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
+| Open writes (#151) | project_new (also `cast`: existing characters, locked or not, since it only reads them and the new project stays locked, #158), character_new (creating), project_generate (passes, GPU like generate; `stage=explore|converge|polish|current` with `source` (`P:N`, `CHARACTER:REF` or a path in output_dir) and `text` runs a character stage pass, docs/character-stages.md; picking the character's stage is `character_update`, which is locked), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
+| Gated, projects lock (#151) | project_update, project_promote, project_keep |
+| Gated, characters lock (#151) | character_update (stales assets in every project that casts it) |
 
 project_get records what the reader has seen as "thread", separate from the desktop app's "claude".
 
-Not exposed: set_wallpaper and open_contact_sheet (they act on the Windows desktop), project_import
-(reads any folder), and everything that changes project or character state (project_new/update/
-generate/promote/keep/rate/note/doc, character_new/update). There is no shell, no file listing and no
+Not exposed: set_wallpaper and open_contact_sheet (they act on the Windows desktop) and project_import
+(reads any folder). There is no shell, no file listing and no
 download of arbitrary files. Adding a tool is an edit to `TOOLS`, reviewed like any change.
+
+## The locks (#151, per project and character #153)
+
+The gated tools (project_update/promote/keep, character_update) change one project or one character, and each
+project and each character has its own lock, **locked by default**. A person turns one on with its checkbox,
+"Let threads edit this project/character through the tunnel", at the top of its page in the viewer app
+(`gen app serve`, in a browser on tulu). Nothing else unlocks: there is no "all" and no command line unlock.
+To keep lil tulu safe, never tick her box; ticking another character's box leaves her locked.
+
+- The app accepts the tick only from a page of the app itself on the machine: a loopback `Host`, a same-origin
+  `Origin` (curl sends none), and none of the headers a proxy/cloudflared adds. Threads only reach `gen tunnel`
+  (its own port, MCP tools), never the app.
+- Limit: this keeps threads (which only reach the tunnel's MCP tools) from unlocking themselves. It does not stop a process already running on tulu as you (a shell session) from posting the same request as the page does, since Host and Origin are only headers.
+- State is `~/.config/imagegen/tunnel-locks.json` (`IMAGEGEN_TUNNEL_LOCKS` overrides), `{"project": {"slug": true},
+  "character": {"name": true}}`, outside `output_dir`, which is the only place tunnel tools write. If it ever
+  resolved inside `output_dir`, it is ignored (locked). Missing, garbled or anything but `true` means locked.
+- It is read on every call, so a tick or untick applies to a tunnel that is already open. A tick stays until
+  you untick it (it survives the tunnel closing, and `project_new`/`character_new` clear any tick left on the name they create); `gen tunnel locks` lists what is ticked, `gen tunnel lock` unticks everything.
+- No tunnel tool reads or writes the lock; `tunnel_status` only lists the ticked names.
+- A locked tool returns an error telling the thread to ask you. Reads (project_get, character_get...) are never locked.
+- The gated tools take paths and dicts the old list never saw. `image`, `images`, `source` (and a `refs` list on generate/edit) are "P:N" (project_promote needs a path), a
+  "CHARACTER:REF" (source only) or an image inside `output_dir`; `refs` values are images inside
+  `output_dir`; `docs` values are .md/.txt files inside `output_dir`; `params` numbers use LIMITS; any dict
+  is capped at 20000 characters. So a thread can't pull a file from elsewhere on tulu into a project.
+- What a thread can do with an unlocked lock: edit projects/characters and promote assets (a new version each, never a deletion: history stays, authored `claude`). Without any unlock it can still create projects/characters, start passes and vote/note.
 
 ## Threat model
 
@@ -69,7 +105,7 @@ on localhost, are logged but can't close it). WebSocket upgrades are dropped una
 unrelated. The token does pass through the project thread (Þór pastes it there) and so through
 Anthropic's chat history; it is useless once that tunnel is closed.
 
-**What a token holder can do.** Run the tools above: render images on the GPU, read imagegen's own
+**What a token holder can do.** Run the tools above (the gated ones only while you have unlocked them): render images on the GPU, read imagegen's own
 output (thumbnails, run JSON, project and character summaries) and doctor's report. Image paths
 (`path`, `mask`) must resolve, after following symlinks, to an existing .png/.jpg/.jpeg/.webp inside
 `output_dir`, and the tool gets the resolved path, so `../`, absolute paths elsewhere and symlinks

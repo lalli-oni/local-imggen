@@ -2,6 +2,7 @@
 	import type { Ref, StageName } from '$lib/api';
 	import StageBadge from '$lib/StageBadge.svelte';
 	import Thumb from '$lib/Thumb.svelte';
+	import TunnelLock from '$lib/TunnelLock.svelte';
 	import { lightbox } from '$lib/lightbox.svelte';
 	import { when } from '$lib/format';
 
@@ -24,6 +25,7 @@
 	<header class="head">
 		<a href="/characters" class="small">Characters</a>
 		<h1>{c.title} <span class="muted">v{c.version}</span></h1>
+		<TunnelLock kind="character" name={c.name} unlocked={c.tunnel_unlocked} />
 	</header>
 
 	<div class="layout">
@@ -63,6 +65,11 @@
 				{#each Object.entries(c.used_by) as [slug, u] (slug)}
 					<p class="small">
 						<a href="/projects/{encodeURIComponent(slug)}">{slug}</a>
+						{#if data.boards[slug]}
+							<a class="chip" href="/projects/{encodeURIComponent(slug)}" title="Open the board to pick images"
+								>{data.boards[slug].pick} picked · {data.boards[slug].unrated} to rate</a
+							>
+						{/if}
 						{#if u.pin}<span class="chip">pinned to v{u.pin}</span>{/if}
 						{#if u.assets.length}<span class="muted"> · shows in {u.assets.join(', ')}</span>{/if}
 					</p>

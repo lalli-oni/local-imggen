@@ -35,6 +35,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("IMAGEGEN_OUTPUT_DIR", str(out))
     monkeypatch.setenv("IMAGEGEN_COMFY_URL", CLOSED_URL)
     monkeypatch.setenv("PATH", f"{STUBS}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("IMAGEGEN_KEEP_AWAKE", "0")  # tests of #114 set it back to 1
     monkeypatch.setenv("STUB_LOG", str(tmp_path / "stub-calls.log"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
@@ -51,6 +52,7 @@ def fast_polls(monkeypatch):
     monkeypatch.setattr(imagegen, "POLL_EVERY", 0.01)
     monkeypatch.setattr(imagegen, "RETRY_EVERY", 0.01)
     monkeypatch.setattr(bakeoff, "SETTLE_STEP", 0.01)
+    monkeypatch.setattr(imagegen, "SETTLE_STEP", 0.01)
 
 
 @pytest.fixture
