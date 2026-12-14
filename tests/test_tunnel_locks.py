@@ -68,6 +68,8 @@ def test_new_project_with_cast_is_still_locked(server, tmp_path):  # noqa: F811
     assert call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)[0]
     assert call(url, "project_new", {"slug": "fjord", "prompt": "a fjord", "cast": ["tulu"]}, tmp_path)[0]
     assert list(projects.load("fjord")["state"]["cast"]) == ["tulu"]
+    ok, text = call(url, "project_new", {"slug": "x", "cast": ["nobody"]}, tmp_path)
+    assert not ok and "no character 'nobody'" in text and "known: tulu" in text
     ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "uncast": ["tulu"]}, tmp_path)
     assert not ok and "locked" in text
     assert list(projects.load("fjord")["state"]["cast"]) == ["tulu"]

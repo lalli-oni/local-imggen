@@ -138,7 +138,7 @@ def test_project_new_casts_characters(comfy):
     s = mcp_server.project_new("beach", prompt="a beach", cast=["tulu"])
     assert list(s["state"]["cast"]) == ["tulu"] and s["state"]["cast"]["tulu"]["pin"] is None
     assert s["version"] == 1
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="no character 'nobody'"):
         mcp_server.project_new("bad", cast=["nobody"])
     import projects
     assert not (projects.project_dir("bad") / "project.json").exists()
