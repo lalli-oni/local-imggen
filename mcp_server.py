@@ -311,10 +311,15 @@ def project_get(slug: str, preview: bool = False, history: int = 5) -> list:
 
 @mcp.tool()
 def project_new(slug: str, title: str | None = None, brief: str = "", prompt: str | None = None,
-                preset: str | None = None, palette: list[str] | None = None) -> dict:
-    """Create a project (v1). slug: lowercase letters, digits, dashes. Refine it with project_update."""
+                preset: str | None = None, palette: list[str] | None = None,
+                cast: list[str] | None = None) -> dict:
+    """Create a project (v1). slug: lowercase letters, digits, dashes. Refine it with project_update.
+    cast: names of existing shared characters (character_list) to cast from v1, unpinned; an unknown
+    name fails and creates nothing. Pins and uncasting go through project_update."""
     import projects
     kw = {k: v for k, v in dict(prompt=prompt, preset=preset, palette=palette).items() if v is not None}
+    if cast:
+        kw["cast"] = {name: None for name in cast}
     projects.new(slug, title, brief, "claude", **kw)
     return projects.summary(slug, mark_seen=SEEN_AS)
 

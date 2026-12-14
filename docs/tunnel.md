@@ -46,7 +46,7 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
 | Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
-| Open writes (#151) | project_new, character_new (creating), project_generate (passes, GPU like generate), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
+| Open writes (#151) | project_new (also `cast`: existing characters, #158), character_new (creating), project_generate (passes, GPU like generate), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
 | Gated, projects lock (#151) | project_update, project_promote, project_keep |
 | Gated, characters lock (#151) | character_update (stales assets in every project that casts it) |
 

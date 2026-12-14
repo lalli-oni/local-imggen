@@ -63,6 +63,16 @@ def test_locked_tools_refuse_and_change_nothing(server, tmp_path):  # noqa: F811
     assert projects.load("fjord")["version"] == 1 and characters.load("tulu")["version"] == 1
 
 
+def test_new_project_with_cast_is_still_locked(server, tmp_path):  # noqa: F811
+    url, _ = server
+    assert call(url, "character_new", {"name": "tulu", "description": "a squid"}, tmp_path)[0]
+    assert call(url, "project_new", {"slug": "fjord", "prompt": "a fjord", "cast": ["tulu"]}, tmp_path)[0]
+    assert list(projects.load("fjord")["state"]["cast"]) == ["tulu"]
+    ok, text = call(url, "project_update", {"slug": "fjord", "note": "n", "uncast": ["tulu"]}, tmp_path)
+    assert not ok and "locked" in text
+    assert list(projects.load("fjord")["state"]["cast"]) == ["tulu"]
+
+
 def test_unlocking_one_leaves_the_others_locked(server, tmp_path):  # noqa: F811
     """The point of #153: lil tulu stays locked while another character and a project are open."""
     url, _ = server
