@@ -728,3 +728,35 @@ def test_cli_wait_returns_the_exit_code(monkeypatch, capsys, tmp_path):
     _scripted_get_job(monkeypatch, [_tool_result(_job("error", error="nope"))])
     assert tunnel.main(["wait", "j1", "--save", str(tmp_path)]) == 1
     assert "nope" in capsys.readouterr().out
+
+
+def test_wait_survives_two_failed_polls_in_a_row(monkeypatch, tmp_path):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost, lost, lost, lost, _tool_result(_job("done"))])
+    code, _ = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == 0
+
+
+def test_wait_gives_up_as_lost_contact_and_says_the_job_runs(monkeypatch, tmp_path, capsys):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost] * 6)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == tunnel.LOST_EXIT == 3
+    assert "lost contact" in lines[0] and "may still be running" in lines[0] and "tunnel.py wait j1" in lines[0]
+    assert capsys.readouterr().out.count("lost contact, retrying") == 2
+
+
+def test_a_reply_without_a_status_is_a_failure_not_success(monkeypatch, tmp_path):  # #164 review
+    _scripted_get_job(monkeypatch, [_tool_result("just some text")])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and lines == ["just some text"]
+
+
+@pytest.mark.parametrize("args", [["--interval", "-1"], ["--timeout", "0"], ["--timeout", "soon"]])
+def test_cli_wait_refuses_bad_seconds(monkeypatch, args):  # #164 review
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_URL", "https://x/mcp")
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
+    with pytest.raises(SystemExit):
+        tunnel.main(["wait", "j1", *args])

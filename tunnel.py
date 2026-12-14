@@ -521,6 +521,8 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 GET_JOB_RETRY_S = 2  # one retry after a transient MCP error on get_job (a read, so safe to repeat)
 WAIT_TIMEOUT_S = 1200  # gen tunnel wait: give up after 20 min (jobs take 5-9 min), the job keeps running
 WAIT_INTERVAL_S = 5  # sleep between get_job polls (each poll already waits up to 45s on tulu)
+WAIT_LOST_LIMIT = 3  # gen tunnel wait: give up after this many polls in a row fail (exit 3, job keeps running)
+LOST_EXIT = 3
 
 
 def _image_target(save: Path, tool: str, i: int, n: int, ext: str) -> Path:
@@ -592,25 +594,46 @@ def _job_status(res) -> str | None:
 def wait(job_id: str, url: str, token: str, save: Path, timeout: float = WAIT_TIMEOUT_S,
          interval: float = WAIT_INTERVAL_S, clock=time.monotonic, sleep=time.sleep) -> tuple[int, list[str]]:
     """Poll get_job until the job is done or failed, or timeout seconds pass. Returns (exit code, lines):
-    0 done, 1 failed or unknown job, 124 timed out (the job keeps running on tulu)."""
+    0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact WAIT_LOST_LIMIT polls in a row,
+    124 timed out, 130 Ctrl-C. Exits 3, 124 and 130 leave the job running on tulu."""
     started = clock()
-    lines = []
+    again = f"Run: python tunnel.py wait {job_id}"
+    lost = 0
     try:
         while True:
-            res = _call_retrying("get_job", {"job_id": job_id}, url, token)
-            status = None if res.is_error else _job_status(res)
-            if res.is_error or status in ("done", "error", None):
-                lines = _render(res, "get_job", save)
-                return (0 if not res.is_error and status != "error" else 1), lines
             elapsed = clock() - started
-            print(f"[wait] job {job_id}: running, {round(elapsed)}s elapsed", flush=True)
             if elapsed >= timeout:
-                return 124, [f"timed out after {round(timeout)}s; job {job_id} is still running on tulu. "
-                             f"Run: python tunnel.py wait {job_id}"]
-            sleep(min(interval, max(0.0, timeout - elapsed)))
+                return 124, [f"timed out after {round(timeout)}s; job {job_id} is still running on tulu. {again}"]
+            try:
+                res = _call_retrying("get_job", {"job_id": job_id}, url, token)
+            except Exception as e:  # transport error that survived the retry: keep polling a little longer
+                lost += 1
+                if lost >= WAIT_LOST_LIMIT:
+                    leaf = _leaf(e)
+                    return LOST_EXIT, [f"lost contact with the tunnel {lost} polls in a row ({type(leaf).__name__}: {leaf}); "
+                               f"job {job_id} may still be running on tulu. {again}"]
+                print(f"[wait] job {job_id}: lost contact, retrying", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            lost = 0
+            status = None if res.is_error else _job_status(res)
+            if status == "running":
+                print(f"[wait] job {job_id}: running, {round(clock() - started)}s elapsed", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            return (0 if status == "done" else 1), _render(res, "get_job", save)
     except KeyboardInterrupt:
-        return 130, [f"stopped waiting; job {job_id} is still running on tulu. "
-                     f"Run: python tunnel.py wait {job_id}"]
+        return 130, [f"stopped waiting; job {job_id} is still running on tulu. {again}"]
+
+
+def _seconds(text: str, minimum: float, strict: bool) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text}")
+    if value < minimum or (strict and value == minimum):
+        raise argparse.ArgumentTypeError(f"must be {'more than' if strict else 'at least'} {minimum:g}: {text}")
+    return value
 
 
 def list_tools(url: str, token: str) -> list[tuple[str, str]]:
@@ -630,9 +653,9 @@ def main(argv: list[str]) -> int:
     sub.add_parser("lock", help="untick every project and character (on tulu); ticking is in the viewer app")
     w = sub.add_parser("wait", help="wait for a generate job (poll get_job until it is done)")
     w.add_argument("job", help="job_id from generate")
-    w.add_argument("--timeout", type=float, default=WAIT_TIMEOUT_S,
+    w.add_argument("--timeout", type=lambda t: _seconds(t, 0, True), default=WAIT_TIMEOUT_S,
                    help=f"seconds before giving up; the job keeps running (default {WAIT_TIMEOUT_S})")
-    w.add_argument("--interval", type=float, default=WAIT_INTERVAL_S,
+    w.add_argument("--interval", type=lambda t: _seconds(t, 0, False), default=WAIT_INTERVAL_S,
                    help=f"seconds to sleep between polls (default {WAIT_INTERVAL_S})")
     w.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
                    help="where preview images go (see call --save)")

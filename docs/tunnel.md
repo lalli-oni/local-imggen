@@ -36,8 +36,9 @@ python tunnel.py wait <job_id>   # long jobs: polls get_job until done (see belo
 `wait` polls `get_job` for you, so a thread doesn't have to call it by hand every 45 seconds. It prints one
 `[wait] job ID: running, Ns elapsed` line per poll and then the result, like `call`. Options: `--timeout S`
 (default 1200, i.e. 20 minutes), `--interval S` (seconds between polls, default 5), `--save PATH` (as for `call`).
-Exit codes: 0 done, 1 failed or unknown job, 124 timed out, 130 Ctrl-C. A timeout or Ctrl-C does not stop the job
-on tulu; run `python tunnel.py wait <job_id>` again to keep waiting.
+Exit codes: 0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact with the tunnel (three polls in a row
+failed even after the retry), 124 timed out (a poll already in flight can run up to 45s past it), 130 Ctrl-C.
+A timeout, lost contact or Ctrl-C does not stop the job on tulu; run `python tunnel.py wait <job_id>` again to keep waiting.
 
 The cloud environment must allow the tunnel's host. A quick tunnel gets a new random
 `<words>.trycloudflare.com` name every time, so either add `*.trycloudflare.com` under Allowed domains
