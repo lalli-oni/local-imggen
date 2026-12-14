@@ -30,7 +30,15 @@ python tunnel.py call doctor
 python tunnel.py call generate '{"prompt": "a fox", "preset": "draft"}'
 python tunnel.py call get_job '{"job_id": "ab12cd34"}'
 python tunnel.py call view_image '{"path": "/mnt/c/Users/lalli/Pictures/imagegen/..."}'   # saves a JPEG, prints its path
+python tunnel.py wait <job_id>   # long jobs: polls get_job until done (see below), saves preview images
 ```
+
+`wait` polls `get_job` for you, so a thread doesn't have to call it by hand every 45 seconds. It prints one
+`[wait] job ID: running, Ns elapsed` line per poll and then the result, like `call`. Options: `--timeout S`
+(default 1200, i.e. 20 minutes), `--interval S` (seconds between polls, default 5), `--save PATH` (as for `call`).
+Exit codes: 0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact with the tunnel (three polls in a row
+failed even after the retry), 124 timed out (a poll already in flight can run up to 45s past it), 130 Ctrl-C.
+A timeout, lost contact or Ctrl-C does not stop the job on tulu; run `python tunnel.py wait <job_id>` again to keep waiting.
 
 The cloud environment must allow the tunnel's host. A quick tunnel gets a new random
 `<words>.trycloudflare.com` name every time, so either add `*.trycloudflare.com` under Allowed domains

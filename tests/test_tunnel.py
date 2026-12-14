@@ -608,3 +608,155 @@ def test_stage_source_outside_output_dir_is_refused(server, out_dir, tmp_path):
     ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "polish", "text": "x",
                                                  "source": "/etc/passwd"}, url, TOKEN, tmp_path)
     assert not ok and "source" in " ".join(lines)
+
+
+# ---- gen tunnel wait (#164): poll get_job until done, progress lines, exit codes
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+def _tool_result(*texts, is_error=False):
+    return type("R", (), {"is_error": is_error,
+                          "content": [type("T", (), {"type": "text", "text": t})() for t in texts]})()
+
+
+def _job(status, **extra):
+    import json as _json
+    return _json.dumps({"job_id": "j1", "status": status, **extra})
+
+
+def _scripted_get_job(monkeypatch, results):
+    calls = []
+
+    def fake(tool, args, url, token):
+        calls.append((tool, args))
+        r = results.pop(0)
+        if isinstance(r, BaseException):
+            raise r
+        return r
+
+    monkeypatch.setattr(tunnel, "_call_once", fake)
+    monkeypatch.setattr(tunnel, "GET_JOB_RETRY_S", 0)
+    return calls
+
+
+def test_wait_polls_until_done_and_prints_progress(monkeypatch, tmp_path, capsys):
+    clock = _Clock()
+    calls = _scripted_get_job(monkeypatch, [
+        _tool_result(_job("running", elapsed_s=45)),
+        _tool_result(_job("running", elapsed_s=90)),
+        _tool_result(_job("done", timing="comfy 300s"), '{"base_seed": 7}'),
+    ])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, timeout=600, interval=5, clock=clock, sleep=clock.sleep)
+    assert code == 0
+    assert [c[0] for c in calls] == ["get_job"] * 3 and calls[0][1] == {"job_id": "j1"}
+    assert "done" in lines[0] and "base_seed" in lines[1]
+    out = capsys.readouterr().out
+    assert out.count("[wait] job j1: running") == 2
+    assert clock.t == 10  # two sleeps of the interval between the three polls
+
+
+def test_wait_exits_1_when_the_job_failed(monkeypatch, tmp_path):
+    _scripted_get_job(monkeypatch, [_tool_result(_job("error", error="RuntimeError: boom"))])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and "boom" in lines[0]
+
+
+def test_wait_exits_1_for_an_unknown_job(monkeypatch, tmp_path):
+    _scripted_get_job(monkeypatch, [_tool_result("unknown job 'x'", is_error=True)])
+    code, lines = tunnel.wait("x", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and "unknown job" in lines[0]
+
+
+def test_wait_times_out_and_says_the_job_still_runs(monkeypatch, tmp_path):
+    clock = _Clock()
+    _scripted_get_job(monkeypatch, [_tool_result(_job("running"))] * 10)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, timeout=12, interval=5, clock=clock, sleep=clock.sleep)
+    assert code == 124
+    assert "still running" in lines[0] and "tunnel.py wait j1" in lines[0]
+    assert clock.t == 12  # the last sleep is cut to the time left, so it never overshoots the timeout
+
+
+def test_wait_survives_one_transient_get_job_error(monkeypatch, tmp_path):
+    from mcp.shared.exceptions import MCPError
+    clock = _Clock()
+    calls = _scripted_get_job(monkeypatch, [MCPError(0, "transient"), _tool_result(_job("done"))])
+    code, _ = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == 0 and len(calls) == 2
+
+
+def test_wait_stops_cleanly_on_ctrl_c(monkeypatch, tmp_path):
+    def interrupted(*_a, **_k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(tunnel, "_call_once", interrupted)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 130 and "still running" in lines[0]
+
+
+def test_wait_saves_preview_images_of_the_finished_job(monkeypatch, tmp_path):
+    import base64
+    png = base64.b64encode(b"\x89PNG-fake").decode()
+    img = type("T", (), {"type": "image", "data": png, "mime_type": "image/png"})()
+    done = type("R", (), {"is_error": False, "content": [
+        type("T", (), {"type": "text", "text": _job("done")})(), img]})()
+    _scripted_get_job(monkeypatch, [done])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 0
+    saved = [l for l in lines if l.startswith("[image saved: ")]
+    assert len(saved) == 1 and tunnel.Path(saved[0][len("[image saved: "):-1]).read_bytes() == b"\x89PNG-fake"
+
+
+def test_cli_wait_needs_the_url_and_token(monkeypatch):
+    monkeypatch.delenv("IMAGEGEN_TUNNEL_URL", raising=False)
+    monkeypatch.delenv("IMAGEGEN_TUNNEL_TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="IMAGEGEN_TUNNEL_URL"):
+        tunnel.main(["wait", "j1"])
+
+
+def test_cli_wait_returns_the_exit_code(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_URL", "https://x/mcp")
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
+    _scripted_get_job(monkeypatch, [_tool_result(_job("error", error="nope"))])
+    assert tunnel.main(["wait", "j1", "--save", str(tmp_path)]) == 1
+    assert "nope" in capsys.readouterr().out
+
+
+def test_wait_survives_two_failed_polls_in_a_row(monkeypatch, tmp_path):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost, lost, lost, lost, _tool_result(_job("done"))])
+    code, _ = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == 0
+
+
+def test_wait_gives_up_as_lost_contact_and_says_the_job_runs(monkeypatch, tmp_path, capsys):  # #164 review
+    clock = _Clock()
+    lost = ConnectionResetError("tunnel dropped")
+    _scripted_get_job(monkeypatch, [lost] * 6)
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=clock, sleep=clock.sleep)
+    assert code == tunnel.LOST_EXIT == 3
+    assert "lost contact" in lines[0] and "may still be running" in lines[0] and "tunnel.py wait j1" in lines[0]
+    assert capsys.readouterr().out.count("lost contact, retrying") == 2
+
+
+def test_a_reply_without_a_status_is_a_failure_not_success(monkeypatch, tmp_path):  # #164 review
+    _scripted_get_job(monkeypatch, [_tool_result("just some text")])
+    code, lines = tunnel.wait("j1", "u", "t", tmp_path, clock=_Clock(), sleep=lambda s: None)
+    assert code == 1 and lines == ["just some text"]
+
+
+@pytest.mark.parametrize("args", [["--interval", "-1"], ["--timeout", "0"], ["--timeout", "soon"]])
+def test_cli_wait_refuses_bad_seconds(monkeypatch, args):  # #164 review
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_URL", "https://x/mcp")
+    monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
+    with pytest.raises(SystemExit):
+        tunnel.main(["wait", "j1", *args])
