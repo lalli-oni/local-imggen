@@ -53,8 +53,9 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # open_contact_sheet) or reads an arbitrary folder (project_import). Adding one is a deliberate edit
 # here, reviewed like any change. The ones in GATED change project or character state: they work only
 # while a human ticked that project's or character's box in the viewer app on tulu (#153). New projects/characters,
-# passes (project_generate) and votes/notes (project_rate/note) stay open, and project_new(cast=) may cast any
-# character, locked or not (it only reads the character; changing a character stays gated): a human can overrule them.
+# passes (project_generate, incl. stage passes: stage/source/text) and votes/notes (project_rate/note) stay open, and
+# project_new(cast=) may cast any character, locked or not (it only reads the character; changing a character stays
+# gated): a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
          "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
@@ -518,22 +519,123 @@ async def _with_client(url: str, token: str, fn):
         return await fn(c)
 
 
-def call(tool: str, args: dict, url: str, token: str, save_dir: Path) -> tuple[bool, list[str]]:
-    """Call one tool. Returns (ok, printable lines); images are saved under save_dir and listed by path."""
-    res = asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
-    lines = []
-    for i, item in enumerate(res.content):
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+GET_JOB_RETRY_S = 2  # one retry after a transient MCP error on get_job (a read, so safe to repeat)
+WAIT_TIMEOUT_S = 1200  # gen tunnel wait: give up after 20 min (jobs take 5-9 min), the job keeps running
+WAIT_INTERVAL_S = 5  # sleep between get_job polls (each poll already waits up to 45s on tulu)
+WAIT_LOST_LIMIT = 3  # gen tunnel wait: give up after this many polls in a row fail (exit 3, job keeps running)
+LOST_EXIT = 3
+
+
+def _image_target(save: Path, tool: str, i: int, n: int, ext: str) -> Path:
+    """Where image i of n goes: a file path (one image: that exact path; several: -1, -2 before the suffix;
+    the suffix follows the image's real type), or else a generated name inside save as a directory."""
+    if save.suffix.lower() in IMAGE_EXTS and not save.is_dir():
+        if save.suffix.lower().lstrip(".").replace("jpeg", "jpg") != ext:
+            save = save.with_suffix(f".{ext}")
+        return save if n == 1 else save.with_name(f"{save.stem}-{i + 1}{save.suffix}")
+    return save / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+
+
+def _call_once(tool: str, args: dict, url: str, token: str):
+    return asyncio.run(_with_client(url, token, lambda c: c.call_tool(tool, args)))
+
+
+def _call_retrying(tool: str, args: dict, url: str, token: str):
+    """One call; get_job (a read, so safe to repeat) gets one retry after a transient MCP or transport error."""
+    try:
+        return _call_once(tool, args, url, token)
+    except Exception:  # MCP or transport errors (connection drops, cloudflared 5xx, exception groups)
+        if tool != "get_job":
+            raise
+        time.sleep(GET_JOB_RETRY_S)
+        return _call_once(tool, args, url, token)
+
+
+def _render(res, tool: str, save: Path) -> list[str]:
+    """Printable lines for a tool result; images are written to save and listed by path."""
+    n_images = sum(item.type == "image" for item in res.content)
+    lines, k = [], 0
+    for item in res.content:
         if item.type == "text":
             lines.append(item.text)
         elif item.type == "image":
-            save_dir.mkdir(parents=True, exist_ok=True)
             ext = item.mime_type.split("/")[-1].replace("jpeg", "jpg")
-            p = save_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{tool}-{secrets.token_hex(3)}-{i}.{ext}"
+            p = _image_target(save, tool, k, n_images, ext)
+            k += 1
+            p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(base64.b64decode(item.data))
             lines.append(f"[image saved: {p}]")
         else:
             lines.append(f"[{item.type} content]")
-    return not res.is_error, lines
+    return lines
+
+
+def call(tool: str, args: dict, url: str, token: str, save: Path) -> tuple[bool, list[str]]:
+    """Call one tool. Returns (ok, printable lines); images are saved to save (a directory, or a file
+    path with an image extension, overwritten if it exists) and listed by path."""
+    res = _call_retrying(tool, args, url, token)
+    return not res.is_error, _render(res, tool, save)
+
+
+def _job_status(res) -> str | None:
+    """The status get_job reports in its text items ("running", "done" or "error"), or None."""
+    for item in res.content:
+        if item.type != "text":
+            continue
+        try:
+            data = json.loads(item.text)
+        except ValueError:
+            continue
+        for d in (data if isinstance(data, list) else [data]):
+            if isinstance(d, dict) and "status" in d:
+                return str(d["status"])
+    return None
+
+
+def wait(job_id: str, url: str, token: str, save: Path, timeout: float = WAIT_TIMEOUT_S,
+         interval: float = WAIT_INTERVAL_S, clock=time.monotonic, sleep=time.sleep) -> tuple[int, list[str]]:
+    """Poll get_job until the job is done or failed, or timeout seconds pass. Returns (exit code, lines):
+    0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact WAIT_LOST_LIMIT polls in a row,
+    124 timed out, 130 Ctrl-C. Exits 3, 124 and 130 leave the job running on tulu."""
+    started = clock()
+    again = f"Run: python tunnel.py wait {job_id}"
+    lost = 0
+    try:
+        while True:
+            elapsed = clock() - started
+            if elapsed >= timeout:
+                return 124, [f"timed out after {round(timeout)}s; job {job_id} is still running on tulu. {again}"]
+            try:
+                res = _call_retrying("get_job", {"job_id": job_id}, url, token)
+            except Exception as e:  # transport error that survived the retry: keep polling a little longer
+                lost += 1
+                if lost >= WAIT_LOST_LIMIT:
+                    leaf = _leaf(e)
+                    return LOST_EXIT, [f"lost contact with the tunnel {lost} polls in a row ({type(leaf).__name__}: {leaf}); "
+                               f"job {job_id} may still be running on tulu. {again}"]
+                print(f"[wait] job {job_id}: lost contact, retrying", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            lost = 0
+            status = None if res.is_error else _job_status(res)
+            if status == "running":
+                print(f"[wait] job {job_id}: running, {round(clock() - started)}s elapsed", flush=True)
+                sleep(min(interval, max(0.0, timeout - (clock() - started))))
+                continue
+            return (0 if status == "done" else 1), _render(res, "get_job", save)
+    except KeyboardInterrupt:
+        return 130, [f"stopped waiting; job {job_id} is still running on tulu. {again}"]
+
+
+def _seconds(text: str, minimum: float, strict: bool) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text}")
+    if value < minimum or (strict and value == minimum):
+        raise argparse.ArgumentTypeError(f"must be {'more than' if strict else 'at least'} {minimum:g}: {text}")
+    return value
 
 
 def list_tools(url: str, token: str) -> list[tuple[str, str]]:
@@ -551,18 +653,27 @@ def main(argv: list[str]) -> int:
     sub.add_parser("tools", help="list the tools behind the tunnel")
     sub.add_parser("locks", help="show which projects/characters threads may change (on tulu)")
     sub.add_parser("lock", help="untick every project and character (on tulu); ticking is in the viewer app")
+    w = sub.add_parser("wait", help="wait for a generate job (poll get_job until it is done)")
+    w.add_argument("job", help="job_id from generate")
+    w.add_argument("--timeout", type=lambda t: _seconds(t, 0, True), default=WAIT_TIMEOUT_S,
+                   help=f"seconds before giving up; the job keeps running (default {WAIT_TIMEOUT_S})")
+    w.add_argument("--interval", type=lambda t: _seconds(t, 0, False), default=WAIT_INTERVAL_S,
+                   help=f"seconds to sleep between polls (default {WAIT_INTERVAL_S})")
+    w.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
+                   help="where preview images go (see call --save)")
     c = sub.add_parser("call", help="call one tool")
     c.add_argument("tool")
     c.add_argument("args", nargs="?", default="{}", help="JSON object of arguments")
     c.add_argument("--save", default=str(Path(tempfile.gettempdir()) / "imagegen-tunnel"),
-                   help="where images from the result go")
+                   help="where images go: a folder, or a file path ending in .png/.jpg/.webp "
+                        "(several images: -1, -2...; an existing file is overwritten)")
     a = ap.parse_args(argv)
     try:
         return _run(a)
     except (SystemExit, KeyboardInterrupt):
         raise
     except BaseException as e:  # noqa: BLE001 - the client wraps HTTP errors in exception groups
-        if a.cmd not in ("tools", "call"):
+        if a.cmd not in ("tools", "call", "wait"):
             raise
         leaf = _leaf(e)
         raise SystemExit(f"tunnel call failed ({type(leaf).__name__}: {leaf}). Is the tunnel still open, and are "
@@ -581,6 +692,10 @@ def _run(a) -> int:
         for name, desc in list_tools(*_client_target()):
             print(f"{name:20} {desc}")
         return 0
+    if a.cmd == "wait":
+        code, lines = wait(a.job, *_client_target(), Path(a.save), a.timeout, a.interval)
+        print("\n".join(lines))
+        return code
     if a.cmd == "call":
         try:
             args = json.loads(a.args)

@@ -30,7 +30,15 @@ python tunnel.py call doctor
 python tunnel.py call generate '{"prompt": "a fox", "preset": "draft"}'
 python tunnel.py call get_job '{"job_id": "ab12cd34"}'
 python tunnel.py call view_image '{"path": "/mnt/c/Users/lalli/Pictures/imagegen/..."}'   # saves a JPEG, prints its path
+python tunnel.py wait <job_id>   # long jobs: polls get_job until done (see below), saves preview images
 ```
+
+`wait` polls `get_job` for you, so a thread doesn't have to call it by hand every 45 seconds. It prints one
+`[wait] job ID: running, Ns elapsed` line per poll and then the result, like `call`. Options: `--timeout S`
+(default 1200, i.e. 20 minutes), `--interval S` (seconds between polls, default 5), `--save PATH` (as for `call`).
+Exit codes: 0 done, 1 failed, unknown job or unrecognised reply, 3 lost contact with the tunnel (three polls in a row
+failed even after the retry), 124 timed out (a poll already in flight can run up to 45s past it), 130 Ctrl-C.
+A timeout, lost contact or Ctrl-C does not stop the job on tulu; run `python tunnel.py wait <job_id>` again to keep waiting.
 
 The cloud environment must allow the tunnel's host. A quick tunnel gets a new random
 `<words>.trycloudflare.com` name every time, so either add `*.trycloudflare.com` under Allowed domains
@@ -46,7 +54,7 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
 | Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
-| Open writes (#151) | project_new (also `cast`: existing characters, locked or not, since it only reads them and the new project stays locked, #158), character_new (creating), project_generate (passes, GPU like generate), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
+| Open writes (#151) | project_new (also `cast`: existing characters, locked or not, since it only reads them and the new project stays locked, #158), character_new (creating), project_generate (passes, GPU like generate; `stage=explore|converge|polish|current` with `source` (`P:N`, `CHARACTER:REF` or a path in output_dir) and `text` runs a character stage pass, docs/character-stages.md; picking the character's stage is `character_update`, which is locked), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
 | Gated, projects lock (#151) | project_update, project_promote, project_keep |
 | Gated, characters lock (#151) | character_update (stales assets in every project that casts it) |
 
