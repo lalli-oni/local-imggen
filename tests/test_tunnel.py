@@ -576,3 +576,35 @@ def test_image_suffix_follows_the_real_type(tmp_path):  # #160
     assert tunnel._image_target(tmp_path / "fox.png", "x", 0, 1, "jpg") == tmp_path / "fox.jpg"
     assert tunnel._image_target(tmp_path / "fox.jpeg", "x", 0, 1, "jpg") == tmp_path / "fox.jpeg"
     assert tunnel._image_target(tmp_path / "fox.png", "x", 1, 2, "webp") == tmp_path / "fox-2.webp"
+# ---------------------------------------------------------------- stage passes (#161)
+
+def test_stage_passes_through_the_tunnel(server, comfy, out_dir, make_image, tmp_path):
+    import characters
+    import projects
+    url, _ = server
+    characters.new("tulu", "lil tulu", description="chibi cthulhu", refs={"main": str(make_image("ref.png"))})
+    projects.new("tulu", "lil tulu", cast={"tulu": None})
+    # explicit stage + CHARACTER:REF source + text: open like any pass (no lock tick needed)
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "polish", "count": 1, "seed": 3,
+                                                 "source": "tulu:main", "text": "fix the eye"}, url, TOKEN, tmp_path)
+    assert ok, lines
+    out = json.loads(lines[0])
+    assert out["status"] == "done" and len(out["images"]) == 1
+    assert projects.load("tulu")["passes"][-1]["stage"] == "polish"
+    # a pass image "P:N" is accepted as the source too
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "converge", "count": 1, "seed": 4,
+                                                 "source": "1:1"}, url, TOKEN, tmp_path)
+    assert ok, lines
+    assert projects.load("tulu")["passes"][-1]["source"] == "1:1"
+    # the stage is the character's: changing it stays behind the lock
+    ok, lines = tunnel.call("character_update", {"name": "tulu", "note": "x", "stage": "polish"}, url, TOKEN, tmp_path)
+    assert not ok and "locked" in " ".join(lines)
+
+
+def test_stage_source_outside_output_dir_is_refused(server, out_dir, tmp_path):
+    import projects
+    url, _ = server
+    projects.new("tulu", "lil tulu")
+    ok, lines = tunnel.call("project_generate", {"slug": "tulu", "stage": "polish", "text": "x",
+                                                 "source": "/etc/passwd"}, url, TOKEN, tmp_path)
+    assert not ok and "source" in " ".join(lines)
