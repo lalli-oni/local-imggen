@@ -91,7 +91,7 @@ def load_config() -> dict:
 
 
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
-NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
+NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "edit_ref_workflow", "edit_ref_max", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
               "no_default_modes", "edit_multiple", "edit_megapixels"}
 
@@ -1418,8 +1418,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         src_path = to_linux_path(source_image)
         if not src_path.is_file():
             raise FileNotFoundError(src_path)
+    max_refs = MAX_REFS
     if edit:
         workflow = p["edit_workflow"]
+        if refs and p.get("edit_ref_workflow"):  # #169: a second image (a prop, rune, outfit) for the edit
+            workflow = p["edit_ref_workflow"]
+            max_refs = int(p.get("edit_ref_max", MAX_REFS))
         canvas = tuple(int(v) for v in p["ref_canvas"]) if p.get("ref_canvas") else None
         src_png, mask_png, src_size = prepare_source(src_path, size_fn=size_fn_for(p), canvas=canvas)
     elif src_path is not None:
@@ -1448,8 +1452,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             raise ValueError(f"preset '{preset}' draws a new scene: it takes refs, not a source image")
         if not refs:
             raise ValueError(f"preset '{preset}' puts characters into the scene: give it ref images (--ref)")
-        if len(refs) > MAX_REFS:
-            raise ValueError(f"at most {MAX_REFS} refs (got {len(refs)})")
+        if len(refs) > max_refs:
+            raise ValueError(f"preset '{preset}' takes at most {max_refs} ref{'s' * (max_refs != 1)} (got {len(refs)})")
         for r in refs:
             path = to_linux_path(r)
             if not path.is_file():
@@ -1457,8 +1461,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             ref_paths.append(path)
         template = expand_refs(template, len(ref_paths))
     elif refs or cast_prompt:
-        raise ValueError(f"preset '{preset}' takes no refs; cast presets: "
-                         + (", ".join(n for n, q in presets.items() if is_cast_preset(q)) or "none"))
+        ok = [n for n, q in presets.items() if is_cast_preset(q) or (edit and q.get("edit_ref_workflow"))]
+        raise ValueError(f"preset '{preset}' takes no refs; presets that do: {', '.join(ok) or 'none'}")
     unused = [k for k, v in (("steps", steps), ("cfg", cfg), ("guidance", guidance), ("negative", negative))
               if v is not None and "{{" + k + "}}" not in template_text]
     if unused:  # e.g. -g on klein, or a project's cfg after switching it to klein: say so, then go on
@@ -1719,6 +1723,9 @@ def edit(path: str, instruction: str, count: int = 1, preset: str = EDIT_PRESET,
 
     Each image is a fresh edit of the source with its own seed, not a chain of edits.
     refs (#52, -p wallpaper_cast): the source is image 1 (a scene), the refs images 2..: only the cast pass.
+    refs (#169, a preset with edit_ref_workflow: klein, klein3 one ref, qwen up to 15): the source is still
+    image 1 and the refs are images 2.. (a prop, rune, outfit or pose to copy); name them in the instruction
+    ("Replace the rune on the book in image 1 with the shape in image 2"; {images} = "image 2").
     """
     if not instruction.strip():
         raise ValueError("edit needs an instruction")
@@ -2080,8 +2087,8 @@ def main(argv: list[str]) -> int:
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
         _add_style_arg(ep)
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
-                        help="-p wallpaper_cast: put the character from this ref into the scene PATH (repeatable; "
-                             "PATH = image 1, refs = image 2, 3..). Re-runs only the cast pass of a daily")
+                        help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
+                             "klein/klein3 take one, qwen many; wallpaper_cast re-runs only the cast pass of a daily")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
         run = edit(a.path, a.instruction, a.count, a.preset, a.seed, a.steps, a.guidance, a.label,

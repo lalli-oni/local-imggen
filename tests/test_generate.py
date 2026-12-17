@@ -298,7 +298,7 @@ def test_cast_prompt_override_and_errors(comfy, make_image):
     assert "images.image_3" not in cast_enc
     with pytest.raises(ValueError, match="give it ref images"):
         imagegen.generate("a beach", "wallpaper_cast")
-    with pytest.raises(ValueError, match="takes no refs; cast presets: wallpaper_cast"):
+    with pytest.raises(ValueError, match="takes no refs; presets that do: wallpaper_cast"):
         imagegen.generate("a beach", "draft", refs=[ref])
     with pytest.raises(FileNotFoundError):
         imagegen.generate("a beach", "wallpaper_cast", refs=["/no/such.png"])
