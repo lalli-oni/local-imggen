@@ -20,7 +20,7 @@ import boards
 import imagegen
 import projects
 
-DEFAULT_TRIGGER = "tulutoy"
+DEFAULT_TRIGGER = "tulu_lora"
 CAPTIONS = ("prompt", "trigger")
 
 
