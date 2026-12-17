@@ -8,7 +8,7 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
 - `workflows/*.json`: ComfyUI **API-format** workflows; string values `"{{key}}"` are filled from preset/args
 - `imagegen.py`: core + `gen` CLI (`gen --help`, `gen presets`, `gen recent`, `gen set-wallpaper PATH`,
   `gen vary PATH [--mask M] [-s 0.4]` for img2img/inpaint, `gen edit PATH "instruction"` for instruction edits
-  (FLUX.2 klein by default since the #40 bake-off, `EDIT_PRESET`; `-p kontext` / `-p qwen`), `gen cutout PATH [--clean]` for background removal,
+  (FLUX.2 klein by default since the #40 bake-off, `EDIT_PRESET`; `-p kontext` / `-p qwen`), #169: `--ref IMG` (MCP `refs`) gives the edit a second image (a prop, rune, outfit, pose): the source is image 1, the refs images 2.., named in the instruction (`{images}` = "image 2"); a preset's `edit_ref_workflow` (klein, klein3: one ref, `edit_ref_max`; qwen: up to 15; others error) is used only when refs are given, `gen cutout PATH [--clean]` for background removal,
   `gen bakeoff PATH "instr"...` (bakeoff.py: same edits through several edit presets, time/VRAM/RAM, one sheet;
   `--steps klein=4/8/16,qwen=25` (#107, edit and `--t2i` alike: a column per step count, `klein@8`);
   `--t2i "fresh prompt"... [--ref IMG --ref-prompt "scene"...]` compares text-to-image models, #51: fresh prompts from text,
