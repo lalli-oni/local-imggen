@@ -159,7 +159,7 @@ main() {
 
 # How a comfy/ change gets applied at commit $1: "install" if comfy/install.sh is committed executable.
 comfy_step() {
-  if git ls-tree "$1" -- comfy/install.sh | grep -q '^100755 '; then echo install; else echo restart; fi
+  if [[ "$(git ls-tree "$1" -- comfy/install.sh)" == 100755\ * ]]; then echo install; else echo restart; fi
 }
 
 # Print what old..new brings in, with risk flags and the follow-up steps update.sh will take.
