@@ -20,7 +20,7 @@ on tulu is marked "can't train on tulu today" (retry on native Linux after the d
 ## Dataset
 ```
 gen project rate tulu pick 1:2 1:5 ...        # on the board, or click in `gen board serve tulu`
-gen project dataset tulu --trigger tulutoy    # <project>/lora-dataset/NN.png + NN.txt + dataset.json
+gen project dataset tulu --trigger tulu_lora    # <project>/lora-dataset/NN.png + NN.txt + dataset.json
 ```
 Captions are "trigger, what the pass asked for" (the stage's instruction wrapper is cut off), or the image's board note when it has one. Polish-pass images get only the trigger, because a polish prompt is an edit instruction, not a description; the command lists them so you can add a note (`gen project note tulu "seen from behind, standing" --image P:N`). For a character LoRA a caption should
 describe what changes between images (pose, angle, background), not the character, so edit the `.txt` files before
@@ -62,3 +62,14 @@ not read the exact config keys from here).
 
 ## Results
 Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.
+
+## Trigger word
+
+The default trigger is `tulu_lora` (`DEFAULT_TRIGGER` in `lora_dataset.py`, the one place to change it; #166).
+It was `tulutoy` before. A LoRA trained with the old word (`~/lora-runs/tulu_klein4b`) only answers to `tulutoy`:
+keep that word in its test prompts. To move an existing dataset to the new word, re-export it with
+`gen project dataset tulu --trigger tulu_lora --force` (overwrites hand-edited captions), or keep the edits with:
+
+```
+sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
+```

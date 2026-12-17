@@ -20,12 +20,12 @@ def test_export_picks_with_captions(proj):
     boards.rate(proj, ["1:1", "1:3"], "pick")
     boards.rate(proj, ["1:2"], "maybe")
     boards.note(proj, "waving, side view, beach", "1:3")
-    r = lora_dataset.export(proj, trigger="tulutoy")
+    r = lora_dataset.export(proj, trigger="tulu_lora")
     d = lora_dataset.dataset_dir(proj)
     assert r["count"] == 2 and r["dir"] == str(d)
     assert (d / "01.png").is_file() and (d / "02.png").is_file() and not (d / "03.png").exists()
-    assert (d / "01.txt").read_text().strip() == "tulutoy, a purple chibi cthulhu"
-    assert (d / "02.txt").read_text().strip() == "tulutoy, waving, side view, beach"  # board notes win
+    assert (d / "01.txt").read_text().strip() == "tulu_lora, a purple chibi cthulhu"
+    assert (d / "02.txt").read_text().strip() == "tulu_lora, waving, side view, beach"  # board notes win
     meta = json.loads((d / "dataset.json").read_text())
     assert meta["project_version"] == 1 and [i["rating"] for i in meta["images"]] == ["pick", "pick"]
     assert meta["images"][0]["source"].endswith(pass_image(proj, 1, 1).name)
@@ -36,7 +36,7 @@ def test_ratings_and_trigger_captions(proj):
     boards.rate(proj, ["1:2"], "maybe")
     r = lora_dataset.export(proj, ratings=("pick", "maybe"), captions="trigger")
     d = lora_dataset.dataset_dir(proj)
-    assert r["count"] == 2 and (d / "02.txt").read_text().strip() == "tulutoy"
+    assert r["count"] == 2 and (d / "02.txt").read_text().strip() == "tulu_lora"
 
 
 def test_refuses_overwrite_unless_forced_and_clears_old_files(proj):
@@ -86,8 +86,8 @@ def test_stage_captions_drop_the_instruction_wrapper(out_dir, comfy, make_image)
     r = lora_dataset.export("tulu")
     caps = [i["caption"] for i in r["images"]]
     ideas = stages.DEFAULTS["converge"]["ideas"]
-    assert caps[:3] == [f"tulutoy, {ideas[0]}", f"tulutoy, {ideas[1]}", "tulutoy, waving hello"]
-    assert caps[3] == "tulutoy, seen from behind, standing" and r["needs_note"] == []
+    assert caps[:3] == [f"tulu_lora, {ideas[0]}", f"tulu_lora, {ideas[1]}", "tulu_lora, waving hello"]
+    assert caps[3] == "tulu_lora, seen from behind, standing" and r["needs_note"] == []
     boards.rate("tulu", ["3:1"], "clear")
     boards.rate("tulu", ["3:1"], "pick")
     d = boards.load("tulu")
@@ -95,4 +95,4 @@ def test_stage_captions_drop_the_instruction_wrapper(out_dir, comfy, make_image)
         e["notes"] = []
     boards._save("tulu", d)
     r = lora_dataset.export("tulu", force=True)
-    assert r["needs_note"] == ["3:1"] and r["images"][3]["caption"] == "tulutoy"
+    assert r["needs_note"] == ["3:1"] and r["images"][3]["caption"] == "tulu_lora"

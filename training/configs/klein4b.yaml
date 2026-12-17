@@ -9,7 +9,7 @@ config:
     - type: "sd_trainer"
       training_folder: "/home/tulu/lora-runs"
       device: cuda:0
-      # no trigger_word: the dataset captions already start with "tulutoy" (gen project dataset),
+      # no trigger_word: the dataset captions already start with "tulu_lora" (gen project dataset),
       # and trigger words don't work with cached text embeddings.
       network:
         type: "lora"
@@ -54,9 +54,9 @@ config:
         width: 768
         height: 768
         prompts:
-          - "tulutoy standing on a beach at sunset"
-          - "tulutoy sitting at a desk in a neon-lit room"
-          - "tulutoy waving, white background"
+          - "tulu_lora standing on a beach at sunset"
+          - "tulu_lora sitting at a desk in a neon-lit room"
+          - "tulu_lora waving, white background"
         neg: ""
         seed: 42
         walk_seed: true
