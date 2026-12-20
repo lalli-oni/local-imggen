@@ -18,7 +18,7 @@ config:
       save:
         dtype: float16
         save_every: 250
-        max_step_saves_to_keep: 4
+        max_step_saves_to_keep: 8
       datasets:
         - folder_path: "/mnt/c/Users/lalli/Pictures/imagegen/projects/tulu/lora-dataset"
           caption_ext: "txt"
@@ -29,7 +29,7 @@ config:
       train:
         batch_size: 1
         cache_text_embeddings: true
-        steps: 2000   # 200 was too few: the step-200 LoRA samples were not tulu yet (2026-12-12)
+        steps: 4000   # run 2 at 2000 was still converging (features only appear at the end, then double tails): continue to 4000 (resumes from the last checkpoint if ai-toolkit finds it)
         gradient_accumulation: 1
         train_unet: true
         train_text_encoder: false
