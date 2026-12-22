@@ -62,11 +62,11 @@ config:
         width: 768
         height: 768
         prompts:
-          - "tulu_lora, scowling, standing on a beach at sunset, front view, tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
-          - "tulu_lora, happy smiling with eyes closed, sitting at a desk in a neon-lit room, tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
-          - "tulu_lora, calm face, standing in profile facing left, side view, white background, tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
+          - "tulu_lora, scowling, standing on a beach at sunset, front view, four tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
+          - "tulu_lora, happy smiling with eyes closed, sitting at a desk in a neon-lit room, four tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
+          - "tulu_lora, calm face, standing in profile facing left, side view, white background, four tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
           - "tulu_lora, standing with arms at its sides, seen from directly behind, back view, white background, bat wings on its upper back, chubby round body, tail curving to one side"
-          - "tulu_lora, surprised with wide eyes, waving, white background, tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
+          - "tulu_lora, surprised with wide eyes, waving, white background, four tentacles over the mouth, small bat wings at its sides, chubby round body like a stuffed toy"
         neg: ""
         seed: 42
         walk_seed: true
