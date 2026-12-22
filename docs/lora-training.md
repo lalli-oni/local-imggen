@@ -63,6 +63,28 @@ not read the exact config keys from here).
 ## Results
 Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.
 
+### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
+
+Rank 32, 27 images (+ back views repeated), trigger `tulu_lora`, ~1.5 s/step on the RX 9070 XT, ~1.5 h for 2000 steps.
+Configs: `training/configs/klein4b*.yaml` (v1 to v7). Recipe: **lr 1e-4, cosine, 2000 steps** (1500 to 2000 are stable).
+
+| run | change | result |
+|---|---|---|
+| 1 | 18 images, 200 steps | too short, generic |
+| 2 | 27 images, lr 1e-4 constant | unstable (double tails, extra tentacles); 4000 steps worse, so not "needs more steps" |
+| 3 | lr 5e-5 cosine | stable, but lost the tentacles off the front view |
+| 4 | lr 1e-4 cosine | first usable; back view lost tail/wings, side wings high, body shape varies |
+| 5 | caption "tentacles over the mouth", back captions name the tail | side view and tail better; back view skinny, wings missing |
+| 6 | second dataset folder `lora-dataset-back` (4 back views, `num_repeats: 2`), back captions name wings, round body, tail | back view good; wings missing in front/side |
+| 7 | caption ", small bat wings at its sides, chubby round body like a stuffed toy" on the 23 non-back images; "four tentacles over the mouth" | **best**: wings, tail and chubby body on every view at 1500 to 2000 |
+
+Lessons: a caption that names a feature binds it; a feature left out of the captions is optional and wanders.
+Under-represented views (4 of 27 were back views) need repeats. Lower LR or more steps did not help; constant LR was the instability.
+Remaining flaws at v7 @ 2000: the tentacles read as one clump (four are not countable), the beach image has thick arms.
+Expect run-to-run variation with 27 images: the finished images still want a detailer or edit pass (#56).
+Not yet judged: scenes at strength 0.75 vs 1.0, edits, stacking, and the comparison with the ref-only cast pass.
+Next: klein3 (`flux3`, gated), Qwen-Image 2.1 (`qwen_image_2`), Boogu (`boogu_image`), each with the same dataset and captions.
+
 ## Trigger word
 
 The default trigger is `tulu_lora` (`DEFAULT_TRIGGER` in `lora_dataset.py`, the one place to change it; #166).
