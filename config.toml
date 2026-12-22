@@ -530,6 +530,28 @@ upscale_model = "RealESRGAN_x4plus.pth"
 target_width = 3840
 target_height = 2160
 
+# Test: the klein 4B tulu LoRA (trained on the Base model, #134 v7 @ 2000) on the distilled klein. Copy the file into
+# ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA, so put `tulu_lora` in the prompt;
+# gen edit SCENE.png "..." -p wallpaper_klein_lora is the targeted pass: a finished scene (e.g. Qwen's) in, the character drawn into it.
+[presets.wallpaper_klein_lora]
+description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora); gen edit SCENE \"...\" -p wallpaper_klein_lora"
+styles = ["synthwave"]
+model = "FLUX.2 klein 4B + tulu LoRA"
+workflow = "flux2_klein_lora_upscale.json"
+edit_workflow = "flux2_klein_lora_edit.json"
+download = "flux2-klein.sh"
+unet = "flux-2-klein-4b-fp8.safetensors"
+text_encoder = "qwen_3_4b.safetensors"
+vae = "flux2-vae.safetensors"
+lora = "tulu_klein4b_v7.safetensors"
+lora_strength = 1.0
+width = 1536                    # exactly 16:9 (multiples of 16), so the 4K scale crops nothing
+height = 864
+steps = 8
+upscale_model = "RealESRGAN_x4plus.pth"
+target_width = 3840
+target_height = 2160
+
 # Qwen-Image-2.1 7B (~30 GB of bf16 files, Qwen Research licence): ~/imagegen/models/qwen-image-2.1.sh
 # weight_dtype loads the bf16 diffusion model as fp8 (half the VRAM). Not int8: int8 renders black here.
 # resolution = the edit's pixel budget (1024 = ~1 MP; the model goes up to 2048). cfg 1 ignores the negative.
