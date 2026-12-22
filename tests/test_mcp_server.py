@@ -1,5 +1,6 @@
 """mcp_server.py tools: called directly, plus through the MCP layer for listing and result conversion."""
 import asyncio
+import json
 import os
 import time
 from pathlib import Path
@@ -193,7 +194,8 @@ def test_stdio_server_end_to_end(comfy, tmp_path):
     assert names == EXPECTED_TOOLS
     assert not res.is_error, res.content
     kinds = [c.type for c in res.content]
-    assert kinds[0] == "text" and '"status": "done"' in res.content[0].text and "image" in kinds
+    # parse it: newer MCP SDKs write compact JSON ("status":"done", no space), so a substring test breaks
+    assert kinds[0] == "text" and json.loads(res.content[0].text)["status"] == "done" and "image" in kinds
 
 
 def test_board_tools(comfy):
