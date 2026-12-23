@@ -1,0 +1,90 @@
+# How a prompt is built
+
+Words to use in this repo, and the steps from a request to a picture. Agreed 2026-12-23. The parts marked
+**not in the code yet** are agreed, but the code still works as under "Today".
+
+Writing or changing prompt text for a model? Read its guide in [prompting/](prompting/README.md) as well.
+
+## Terms
+| Term | Meaning |
+|---|---|
+| **Prompt** | Any piece of instruction text. A typed sentence, a daily theme, a scene, a prop list, a suffix |
+| **Main prompt** | The prompt that says what happens: typed, or picked by `gen daily` |
+| **Final prompt** | What the model receives, after all pieces are joined. One per model pass |
+| **Preset** | `[presets.NAME]`: model, size, steps, passes, post steps, its `suffix` and its default styles |
+| **Style** | `[styles.NAME]`: a look, as a `suffix`, optionally with post steps |
+| **Character** | A shared character (`gen char`): description, ref images |
+| **Fixed wording** | Sentences around the other pieces, such as the daily's opening and rules |
+| **Request** | What is asked of `gen`, by you, by Claude (MCP) or by the schedule |
+
+"Theme", "scene" and "props" say where a main prompt (or part of one) came from.
+
+## One request, step by step
+```mermaid
+flowchart TD
+  R["1. Request<br/>main prompt, preset name, style names, characters"]:::main
+  P["2. Load the preset<br/>suffix, model, passes, default styles"]:::preset
+  S["3. Load styles and characters<br/>style suffix, description or ref image"]:::style
+  F["4. Final prompt<br/>the pieces in order, one per model pass"]
+  D["5. Draw<br/>raw image"]
+  E["6. Finish<br/>upscale, post steps, run.json, sidecars, contact sheet"]
+  R --> P --> S --> F --> D --> E
+  classDef main fill:#0b6a63,color:#fff,stroke:#0b6a63
+  classDef preset fill:#8a4b00,color:#fff,stroke:#8a4b00
+  classDef style fill:#5634b5,color:#fff,stroke:#5634b5
+```
+
+### Example: command line
+```
+gen "a lighthouse keeper's cat fishing from a neon pier" -p wallpaper
+```
+| Order | Piece | From |
+|---|---|---|
+| 1 | `a lighthouse keeper's cat fishing from a neon pier` | main prompt (typed) |
+| 2 | `wallpaper, wide landscape composition, highly detailed` | `[presets.wallpaper] suffix` |
+| 3 | `synthwave vaporwave magical realism, ...` | `[styles.synthwave] suffix`, the preset's default style |
+
+### Example: daily wallpaper
+The schedule runs `gen daily`. It picks the main prompt for the date (`scenes.toml`, else `[daily]` themes plus
+props) and uses `wallpaper_cast`, which draws twice.
+
+| Pass | Order of pieces |
+|---|---|
+| 1, the scene | fixed opening, stand-in creature, main prompt, fixed rules (`daily.py`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
+| 2, the swap | the cast wording only (`daily.py`), with pass 1's picture and tulu's ref image. No suffixes |
+
+`gen daily --show` prints both.
+
+## Rules
+1. Every piece of text has one owner: the **character** (who), the **main prompt** (what), the **preset** (format and
+   model wording) or the **style** (look). Fixed wording only holds them together.
+2. Usual order: character, main prompt, preset, style.
+3. Position probably matters, so the order is deliberate and the key stays `suffix`. Black Forest Labs advise
+   putting what matters most first ([maker guide](https://docs.bfl.ml/guides/prompting_guide_flux2), FLUX.2 pro
+   and max). We have not tested it on any of our models.
+4. An edit instruction gets nothing added unless the wording asks for it. **Not in the code yet.**
+5. Negative text belongs to the preset and the request only. **Not in the code yet.** Only the SDXL presets
+   use it: klein ignores it, and Qwen runs at cfg 1, where it has no effect.
+
+## Today: where the code differs
+| Area | Today |
+|---|---|
+| Name of the main prompt | `prompt`, `theme`/scene, `snippets` + `extra` (projects), `instruction` (edit, stages) |
+| Fixed wording | `daily.py`, `[stages.*]`, `bakeoff.py`, a preset's `cast_prompt` |
+| A character's words | the character, `wallpaper_klein_lora`'s `suffix` (tulu's tentacles and wings), `[daily] ref_prompt` |
+| Edits | `gen edit` appends the preset's suffix and default style to the instruction (except the cast edit with `--ref`) |
+| Negative text | `default_negative`, `--neg` or a project, preset `negative_extra`, style `negative_extra` |
+| Record | run.json and sidecars keep the prompts and style names, not each piece and its owner |
+
+The joining itself is `dress()` in `imagegen.py`.
+
+## Comparing prompts (A/B)
+| Term | Meaning |
+|---|---|
+| **Baseline (A)** | What we use now |
+| **Candidate (B)** | The baseline with one change. More candidates are C, D |
+| **Change** | The single piece of text or setting that differs |
+| **Seed set** | The same seeds for every column |
+| **Verdict** | Candidate wins, baseline stays, or can't tell |
+
+Say "version" or "column", not "arm" or "variant".

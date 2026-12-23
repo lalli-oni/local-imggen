@@ -3,6 +3,10 @@
 Local image generation: ComfyUI (systemd service `comfyui`, http://127.0.0.1:8188) on an AMD RX 9070 XT
 via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's HTTP API.
 
+## Terms
+Use the words in `docs/prompts.md` (prompt, main prompt, final prompt, preset, style, character; baseline and candidate
+for A/B). Read it before adding prompt text or a new name for it, and keep it true when prompt assembly changes.
+
 ## Layout
 - `config.toml`: ComfyUI URL, `output_dir` (Windows side, `/mnt/c/Users/lalli/Pictures/imagegen`), presets
 - `workflows/*.json`: ComfyUI **API-format** workflows; string values `"{{key}}"` are filled from preset/args

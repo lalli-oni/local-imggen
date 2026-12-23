@@ -21,6 +21,8 @@ Every line carries one, so nobody mistakes a guess for a rule.
 - **maker**: from the model makers' own docs, linked. Kept apart from what we saw on tulu.
 
 ## Adding a learning
+Terms (prompt, baseline, candidate, seed set, verdict) are in [../prompts.md](../prompts.md).
+
 1. Change **one** wording at a time, keep seeds, size, steps and style the same, and compare at least 2 seeds.
 2. Add one row to the guide's **A/B log**: date, change, seeds, result, where the images are.
 3. If it holds, add or fix a line in the guide above the log, with its label. If a later test contradicts a line, change the line and keep the log row.
