@@ -13,6 +13,7 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 - **Edit steps**: 4 is enough. More changed almost nothing, and 16 tinted the background (tested, #107). For ref-image wallpapers, `wallpaper_ref_klein` uses 16: "far fewer quirks on tulu than 8" (seen, config.toml comment).
 - **Composition shifts with step count and seed** (seen): cabin seed 1 jumped from distant to close-up at 16 steps.
 - Edit "night sky" gives a photoreal galaxy filling the frame (seen): ask for "a dark night sky with stars" and name what stays.
+- **Framing**: whether "wide shot, small in the frame" pushes a character off-model is **unconfirmed** (inconclusive test with the tulu LoRA, see [lora.md](lora.md)).
 
 ## What breaks
 - Garbled secondary text; drifting tentacles in a side view (tested, 2 seeds).
