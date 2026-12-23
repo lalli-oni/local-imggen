@@ -12,3 +12,9 @@ to the **distilled** fp8 klein here (the BFL recipe says that works); whether it
 `transformer.*` keys for Flux2) and how it looks is the open part, so it needs a run on tulu.
 
 Not wired into `gen daily` yet: that waits for the answer.
+
+## Findings (2026-12-23, one seed each)
+- The LoRA loads on the distilled klein and tulu is on-model. 4, 8 and 16 steps look almost the same.
+- The prompt must name "four tentacles over the mouth" (the preset suffix does now). "chubby round body like a stuffed toy" in the prompt gave an obese tulu.
+- The `synthwave` style asks for shag carpet, wood panelling and rattan, so every scene became the same rec room. `synthwave_open` keeps the neon, sunset and chrome without them; the preset uses it.
+- An edit pass that swaps a Qwen scene's hero for the LoRA character does not work (keeps the hero's body, moves tentacles to other creatures). A masked inpaint is the next thing to try.

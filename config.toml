@@ -122,6 +122,13 @@ description = "The house look: synthwave/vaporwave magical realism, realistic ye
 suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
+# A/B against synthwave: the same look without the 80s interior props (shag carpet, wood panelling, rattan), which every
+# wallpaper picked up (Þór, 2026-12-23). The setting is left to the scene text; the 80s comes from light, colour and objects.
+[styles.synthwave_open]
+description = "synthwave, no interior props: the setting comes from the scene text (indoors, outdoors, landscapes, streets, skies)"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and glowing grids, cinematic lighting, rich saturated colours"
+negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
+
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
 # where anything is possible. The screen look itself (scanlines, softness, colour bleed, warmth) is the crt post
 # step below, not the prompt: Qwen drew thin, crisp lines and random RGB glitch blocks when asked for them.
@@ -535,7 +542,9 @@ target_height = 2160
 # gen edit SCENE.png "..." -p wallpaper_klein_lora is the targeted pass: a finished scene (e.g. Qwen's) in, the character drawn into it.
 [presets.wallpaper_klein_lora]
 description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora); gen edit SCENE \"...\" -p wallpaper_klein_lora"
-styles = ["synthwave"]
+styles = ["synthwave_open"]
+# the v7 captions name these; a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
+suffix = ", four tentacles over the mouth, small bat wings at its sides, wide shot, the character small in the frame"
 model = "FLUX.2 klein 4B + tulu LoRA"
 workflow = "flux2_klein_lora_upscale.json"
 edit_workflow = "flux2_klein_lora_edit.json"
