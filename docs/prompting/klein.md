@@ -23,7 +23,7 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 `[styles.*]` and preset `suffix` in config.toml; edit instructions come from the caller.
 
 ## Maker advice
-Not collected yet (the ComfyUI klein page has settings only, no prompting advice; BFL's guide was not reachable from the cloud sandbox). Add it with a link when someone finds it.
+Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us.
 
 ## A/B log
 | Date | Change | Seeds | Result |
