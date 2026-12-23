@@ -86,7 +86,10 @@ def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
     raw = str(d["style"] or "").strip()
     names = imagegen.split_styles(raw) if raw else imagegen.check_styles(p.get("styles", []), conf)
     known = imagegen.list_styles(conf)
-    if names and all(n in known for n in names):
+    named = bool(names) and all(n in known for n in names)
+    # every --part name against the whole run first: a ref run only hands generate() the preset's ones
+    imagegen.prompt_texts(conf, d["preset"], names if named else [], parts)
+    if named:
         d["styles"] = names
         d["style"] = imagegen.prompt_texts(conf, None, names, {k: v for k, v in (parts or {}).items()
                                                                if not _preset_part(conf, d["preset"], k)})[1]
@@ -455,6 +458,8 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
         meta = json.loads(rf.read_text())
         meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "cast", "ref", "refs",
                                                           "styles")}
+        if p["parts"]:  # with a ref, generate() never sees the style's parts (they are in the prompt)
+            meta["daily"]["parts"] = p["parts"]
         rf.write_text(json.dumps(meta, indent=2))
         good = [im for im in run["images"] if not im.get("blank")]
         if not good:  # a black wallpaper is worse than yesterday's

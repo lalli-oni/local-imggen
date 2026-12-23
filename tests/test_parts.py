@@ -195,6 +195,45 @@ def test_sweep_plan_labels_rows_and_skips():
         sweep.plan("fox", ["draft"], conf, styles=[["synthwave"]], parts={"style": ["a", "b"], "sky": ["c"]})
 
 
+@pytest.mark.parametrize("style", ["soft light", "synthwave"])
+def test_daily_with_a_ref_rejects_unknown_names(daily_conf, make_image, style):  # noqa: F811
+    daily_conf(cast=[], ref=str(make_image("ref.png")), style=style)
+    with pytest.raises(ValueError, match="unknown part skyy"):
+        daily.plan(parts={"skyy": "x"})
+
+
+def test_daily_with_a_ref_reports_a_shared_name_and_records_parts(comfy, daily_conf, make_image,  # noqa: F811
+                                                                 add_config, monkeypatch):
+    ref = str(make_image("ref.png"))
+    daily_conf(cast=[], ref=ref, style="synthwave")
+    run = daily.run(set_wallpaper=False, parts={"sky": SKY})
+    assert json.loads((Path(run["run_dir"]) / "run.json").read_text())["daily"]["parts"] == {"sky": SKY}
+    real = imagegen.load_config
+
+    def load():
+        conf = real()
+        conf["presets"]["wallpaper_ref"].update(suffix=", {sky}", parts={"sky": "dusk"})
+        return conf
+    monkeypatch.setattr(imagegen, "load_config", load)
+    with pytest.raises(ValueError, match=r"say wallpaper_ref\.sky or synthwave\.sky"):
+        daily.plan(parts={"sky": "x"})
+
+
+def test_vary_on_another_preset_drops_the_preset_swap(comfy):
+    run = imagegen.generate("fox", "wallpaper_sdxl", parts={"preset": "a poster", "sky": SKY})
+    imagegen.vary(run["images"][0]["path"], count=1, preset="wallpaper_ultrawide_sdxl")
+    prompt = _prompt(comfy.workflows()[-1])
+    assert "a poster" not in prompt and SKY in prompt
+
+
+def test_sweep_cell_without_the_part_says_na_and_rows_preset_is_the_model():
+    conf = imagegen.load_config()
+    pl = sweep.plan("fox", ["draft"], conf, styles=[["synthwave"], []], parts={"sky": ["a", "b"]})
+    assert [c["label"] for c in pl["cells"] if not c["skip"] and not c["styles"]] == ["style none · sky: n/a"]
+    pl = sweep.plan("fox", ["draft", "dreamshaper"], conf, parts={"preset": ["default", "x"]}, rows="preset")
+    assert pl["row_axis"] == "preset"
+
+
 def test_sweep_cli(comfy):
     assert sweep.main(["fox", "-p", "draft", "--style", "synthwave", "--part", "sky=default",
                        "--part", f"sky={SKY}"]) == 0

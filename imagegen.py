@@ -1814,7 +1814,11 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
             preset = "draft"
     if saved:  # the image's swapped parts, where this run still has them (another preset may not)
         conf, parts = load_config(), {}
+        was = meta.get("preset")
         for name, text in saved.items():
+            if preset != was and (name == "preset" or name.startswith(f"{was}.")):
+                log(f"note: {name} was swapped on preset {was}, not carrying it to {preset}")
+                continue
             try:
                 prompt_texts(conf, preset, styles or [], {name: text})
                 parts[name] = text

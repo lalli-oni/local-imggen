@@ -46,6 +46,7 @@ NAMES = {"preset": "model", "style": "style", "steps": "steps", "cfg": "cfg", "g
 PARAM_AXES = ("steps", "cfg", "guidance")  # a workflow needs a {{key}} for these to do anything
 PART = "part:"  # the axis of a named prompt part (#175) is "part:NAME"; it comes after AXES
 KEEP = "default"  # a part's value that keeps the config's wording
+NA = object()  # a cell whose preset and styles have no such part
 
 
 def _axis_name(a: str) -> str:
@@ -156,7 +157,7 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
         raise ValueError("nothing to sweep: give an axis more than one value "
                          "(-p a,b / --steps 4,8 / --cfg 3,5 / --guidance / --style a,none / --seeds 3 / "
                          "--part sky=default --part sky=TEXT)")
-    if rows is not None and PART + rows in varying:
+    if rows is not None and rows not in varying and PART + rows in varying:
         rows = PART + rows
     if rows is not None and rows not in varying:
         raise ValueError(f"--rows {rows}: that axis doesn't vary (varying: {', '.join(varying)})")
@@ -179,6 +180,8 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
         if axis == "style":
             return _style_label(v)
         if axis.startswith(PART):
+            if v is NA:
+                return f"{_axis_name(axis)}: n/a"
             if v is None:
                 return f"{_axis_name(axis)}: {KEEP}"
             text = _short(v) if v else "(nothing)"
@@ -240,6 +243,8 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
                     if combo[a] != vals[a][0]:
                         skip = skip or (f"no part {n} with {p} and style {_style_label(look)}: "
                                         "same image as its first value")
+                    else:
+                        combo[a] = NA  # rendered without it, so the label mustn't claim the wording
                     continue
                 used.add(a)
                 if combo[a] is not None:
