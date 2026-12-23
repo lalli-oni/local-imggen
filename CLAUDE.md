@@ -28,6 +28,11 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   passes and gen bakeoff pass `styles=[]`. `[daily] style`: style names ("" = the preset's) or a phrase of literal
   text; with a ref it goes into ref_prompt's {scene} (and `styles=[]`, its styles' post steps via `post=`), text-only
   presets get it from generate(). A style's `post = [...]` steps run after the preset's (`style_post`).
+- Named parts (#175): `{name}` in a style's or preset's suffix, wording in `[styles.NAME.parts]` / `[presets.NAME.parts]`
+  (synthwave: `interior`, `sky`; synthwave_open: `grid`). `gen`/`gen daily --part name="text"`, MCP `generate(parts=)` swap it for one run; `style` /
+  `preset` swap the whole text; `gen sweep --part sky=default --part sky="..."` compares. A name two active pieces share
+  needs `synthwave.sky`; unknown names fail before queueing. Sidecars/run.json record `parts`, `gen vary` reuses them
+  with the image's styles. Read suffixes through `style_text`/`default_text`/`prompt_texts`, never `["suffix"]` raw.
 - `crt` post step: the CRT/VHS look on a finished image, Pillow only (soft scanlines, blur, colour bleed, glow, warmth,
   vignette, #74: lines that follow brightness (`beam`), VHS `wobble`, `roll` bands, `noise` grain, lines bowed (`curve`)
   and stronger at the edges (`edge`), soft corners (`edge_blur`); knobs in `[crt]`, `CRT_DEFAULTS`, sizes per 1080 lines). Writes `<stem>-crt.png` and keeps the clean PNG;

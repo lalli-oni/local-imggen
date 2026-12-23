@@ -56,7 +56,7 @@ MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 DEFAULT_WAIT = 600  # seconds for ComfyUI to come up: a scheduled run may have just started WSL
 
 
-def settings(conf: dict | None = None) -> dict:
+def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
@@ -86,8 +86,13 @@ def settings(conf: dict | None = None) -> dict:
     raw = str(d["style"] or "").strip()
     names = imagegen.split_styles(raw) if raw else imagegen.check_styles(p.get("styles", []), conf)
     known = imagegen.list_styles(conf)
-    if names and all(n in known for n in names):
-        d["styles"], d["style"] = names, imagegen.style_text(names, conf)
+    named = bool(names) and all(n in known for n in names)
+    # every --part name against the whole run first: a ref run only hands generate() the preset's ones
+    imagegen.prompt_texts(conf, d["preset"], names if named else [], parts)
+    if named:
+        d["styles"] = names
+        d["style"] = imagegen.prompt_texts(conf, None, names, {k: v for k, v in (parts or {}).items()
+                                                               if not _preset_part(conf, d["preset"], k)})[1]
     elif any(n in known for n in names) or (raw and " " not in raw):  # a typo, or names mixed with text
         raise ValueError(f"[daily] style '{raw}': use style names ({', '.join(known)}), or a phrase of plain text")
     else:  # literal text (the old way)
@@ -95,6 +100,13 @@ def settings(conf: dict | None = None) -> dict:
     # an edit-only preset always draws the cast from a ref image; one that does both does when ref is set
     d["uses_ref"] = not d["casting"] and ("workflow" not in p or bool(d["refs"]))
     return d
+
+
+def _preset_part(conf: dict, preset: str, name: str) -> bool:
+    """Whether a --part name is the preset's (the rest belong to the styles)."""
+    owner, dot, short = name.rpartition(".")
+    own = conf["presets"][preset].get("parts", {})
+    return name == "preset" or (owner == preset if dot else short in own)
 
 
 def find_ref(d: dict) -> Path:
@@ -367,10 +379,12 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     return out[0], out[1]
 
 
-def plan(day: date | None = None, conf: dict | None = None) -> dict:
+def plan(day: date | None = None, conf: dict | None = None, parts: dict | None = None) -> dict:
+    """parts (#175): named prompt parts swapped for this run, as generate(parts=) takes them."""
     day = day or date.today()
     conf = conf or imagegen.load_config()
-    d = settings(conf)
+    parts = dict(parts or {})
+    d = settings(conf, parts)
     recent = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1)
     directed = pick_scene(d, day, recent)
     if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
@@ -396,7 +410,11 @@ def plan(day: date | None = None, conf: dict | None = None) -> dict:
             prompt = ref_prompt(d, scene, used)
         else:
             prompt, used = compose(d, scene)
-    return {"date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
+    # with a ref the styles are already in the prompt (settings), so generate() only gets the preset's parts
+    gen_parts = {k: v for k, v in parts.items() if _preset_part(conf, d["preset"], k)} if ref else parts
+    suffix, look = imagegen.prompt_texts(conf, d["preset"], [] if ref else d["styles"], gen_parts)  # fails here
+    return {"parts": parts, "gen_parts": gen_parts, "suffix": suffix, "look": look,
+            "date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
             "preset": d["preset"], "count": max(1, int(d["count"])), "ref": ref,
@@ -422,23 +440,26 @@ def _log(line: str, conf: dict | None) -> None:
         imagegen.log(f"warning: could not write the daily log: {e}")
 
 
-def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool = True) -> dict:
+def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool = True,
+        parts: dict | None = None) -> dict:
     """Make today's wallpaper and set it. Raises (wallpaper untouched) on any failure; logs either way."""
     conf = None
     try:
         conf = imagegen.load_config()
-        p = plan(day, conf)
+        p = plan(day, conf, parts)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
         run = imagegen.generate(p["prompt"], p["preset"], p["count"], label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
                                 source_image=p["ref"], edit=p["ref"] is not None,
                                 styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
-                                cast_prompt=p["cast_prompt"])
+                                cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
         if not run["images"]:
             raise RuntimeError(f"the run made no images ({run['run_dir']})")
         rf = Path(run["run_dir"]) / "run.json"
         meta = json.loads(rf.read_text())
         meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "cast", "ref", "refs",
                                                           "styles")}
+        if p["parts"]:  # with a ref, generate() never sees the style's parts (they are in the prompt)
+            meta["daily"]["parts"] = p["parts"]
         rf.write_text(json.dumps(meta, indent=2))
         good = [im for im in run["images"] if not im.get("blank")]
         if not good:  # a black wallpaper is worse than yesterday's
@@ -467,9 +488,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--wait", type=float, default=DEFAULT_WAIT,
                     help=f"seconds to wait for ComfyUI to come up (default {DEFAULT_WAIT})")
     ap.add_argument("--open", action="store_true", help="open the contact sheet in the Windows browser")
+    imagegen._add_part_arg(ap)
     a = ap.parse_args(argv)
+    parts = imagegen.parse_parts(a.parts)
     if a.show:
-        p = plan(a.date)
+        p = plan(a.date, parts=parts)
         print(f"{p['date']}: {p['theme']}  (from {p['from']})")
         print(f"preset:  {p['preset']} x{p['count']}" + (f", style {', '.join(p['styles'])}" if p["styles"] else ""))
         if p["props"]:
@@ -485,9 +508,14 @@ def main(argv: list[str]) -> int:
             print(f"then:    {p['cast_prompt']}")
         else:
             print(f"prompt:  {p['prompt']}")
+        if p["parts"]:  # what generate() appends, so the swapped wording can be read
+            if p["suffix"]:
+                print(f"suffix:  {p['suffix'].lstrip(', ')}")
+            if p["look"]:
+                print(f"look:    {p['look']}")
         return 0
     try:
-        r = run(a.date, a.wait, not a.no_set)
+        r = run(a.date, a.wait, not a.no_set, parts)
     except Exception:
         return 1  # already logged with the reason
     imagegen._print_run(r, a.open)
