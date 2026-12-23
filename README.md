@@ -69,7 +69,8 @@ the prompt first, then a Qwen edit puts the characters from `--ref` images into 
 `gen daily` uses it), `icon` (SDXL, centered object, background removed). The wallpapers moved to Qwen after the #51 bake-off: about 3 minutes an image, so keep
 the resource limits on (`comfy/limits.sh on`; `gen doctor` warns otherwise). The fast SDXL/klein versions are still
 there: `wallpaper_sdxl`, `wallpaper_ultrawide_sdxl`, `wallpaper_ref_klein`. Also: `kontext` (edit only), `klein`,
-`qwen`, `qwen_lite` (text-to-image and `gen edit -p ...`; no `gen vary`).
+`qwen`, `qwen_lite` (text-to-image and `gen edit -p ...`; no `gen vary`). Experimental: `wallpaper_klein_lora` (klein with the tulu
+LoRA, which you copy in yourself: docs/lora-wallpapers.md).
 
 ### Characters in a scene (wallpaper_cast)
 
