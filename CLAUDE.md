@@ -120,6 +120,10 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
 - `.claude/agents/image-judge.md` + `docs/judging.md` (#113): a read-only Sonnet subagent that scores generated images
   (artifacts with severity 1-3, instruction following, character and style match) as JSON. Advisory only, nothing automatic
   uses it. Ask "judge these images" and give paths, prompt, style and ref; it has only `Read` and is told to judge only the paths given (private runs; scoping is by instruction).
+- `docs/prompting/` (#113): per-model prompt guides (klein, klein3, qwen, boogu, lora) with an evidence label per line
+  (tested/seen/unconfirmed/maker) and an A/B log. **Before writing or changing a prompt, style, suffix or edit instruction, read the guide
+  for the preset's model; before you finish, add what you learned** (one wording change at a time, same seeds, one log row; see its README).
+  `tests/test_prompt_guides.py` checks the guides name real presets.
 - `setup.sh`: idempotent setup (venv `~/venvs/imagegen`, `gen` wrapper, upscaler + rembg models)
 
 ## Rules

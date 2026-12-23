@@ -383,3 +383,9 @@ def test_gen_mask_cli(make_image, capsys):
     assert imagegen.main(["mask", str(img), "--box", "0.1,0.1,0.3,0.3"]) == 0
     assert (img.parent / (img.stem + "-mask.png")).is_file()
     assert imagegen.main(["mask", str(img), "--box", "5,5,900,9"]) == 1
+
+
+def test_doctor_says_where_a_missing_lora_comes_from(comfy):
+    comfy.models["loras"] = []
+    check = next(c for c in doctor.check_models(imagegen.load_config(), True) if "tulu_klein4b" in c["name"])
+    assert check["status"] == "warn" and "models/loras" in check["fix"] and "download" not in check["fix"]
