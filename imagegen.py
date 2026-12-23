@@ -93,7 +93,7 @@ def load_config() -> dict:
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
-              "no_default_modes", "edit_multiple", "edit_megapixels"}
+              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise"}
 
 # Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
 # `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
@@ -1043,6 +1043,28 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
     return src, m, size
 
 
+def box_mask(size: tuple[int, int], box: str, out: Path):
+    """Write a black PNG of `size` with a white rectangle: the hand-marked mask for `gen vary --mask` (#56).
+    box = "x,y,w,h": each number is pixels, or a fraction of the image when it is 1 or less (0.1,0.2,0.3,0.4)."""
+    from PIL import Image, ImageDraw
+    try:
+        x, y, w, h = (float(v) for v in box.split(","))
+    except ValueError:
+        raise ValueError(f"box must be x,y,w,h (pixels, or fractions of the image), got '{box}'") from None
+    W, H = size
+    x, w = (x * W, w * W) if max(x, w) <= 1 else (x, w)
+    y, h = (y * H, h * H) if max(y, h) <= 1 else (y, h)
+    if w <= 0 or h <= 0:
+        raise ValueError("box needs a width and height above 0")
+    if x < 0 or y < 0 or x + w > W + 0.5 or y + h > H + 0.5:
+        raise ValueError(f"box {box} leaves the {W}x{H} image")
+    im = Image.new("L", size, 0)
+    ImageDraw.Draw(im).rectangle([round(x), round(y), round(x + w) - 1, round(y + h) - 1], fill=255)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    im.save(out)
+    return out
+
+
 POST_SUFFIXES = ("-crt", "-transparent")  # what post steps add to an image's name, outermost first
 
 
@@ -1435,7 +1457,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             raise ValueError(f"preset '{preset}' has no {key.split('_')[0]} (gen vary)"
                              + (f"; for this model use gen edit IMAGE \"instruction\" -p {preset}"
                                 if "edit_workflow" in p else ""))
-        denoise = float(denoise if denoise is not None else (0.85 if mask_path else 0.4))
+        denoise = float(denoise if denoise is not None else (float(p.get("inpaint_denoise", 0.85)) if mask_path else 0.4))
         if not 0 < denoise <= 1:
             raise ValueError("strength/denoise must be in (0, 1]")
         src_png, mask_png, src_size = prepare_source(src_path, mask_path)
@@ -2048,7 +2070,7 @@ def main(argv: list[str]) -> int:
         vp.add_argument("path")
         vp.add_argument("-n", "--count", type=int, default=4)
         vp.add_argument("-s", "--strength", type=float,
-                        help="how much may change, 0-1 (default 0.4; 0.85 with --mask)")
+                        help="how much may change, 0-1 (default 0.4; 0.85 with --mask, or the preset's inpaint_denoise)")
         vp.add_argument("--prompt", help="default: the image's own prompt from its sidecar")
         vp.add_argument("--neg", dest="negative")
         vp.add_argument("-p", "--preset", help="default: the image's own preset, else draft")
@@ -2094,6 +2116,26 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "bakeoff":
         import bakeoff  # lazy: only gen bakeoff needs it
         return bakeoff.main(argv[1:])
+    if argv and argv[0] == "mask":
+        mp = argparse.ArgumentParser(prog="gen mask", description="Make a mask for gen vary --mask: black PNG with a "
+                                     "white box over the part to repaint (e.g. the stand-in in a scene)")
+        mp.add_argument("path", help="the image the mask is for")
+        mp.add_argument("--box", required=True, metavar="X,Y,W,H",
+                        help="pixels, or fractions of the image (0.1,0.2,0.3,0.4)")
+        mp.add_argument("-o", "--out", help="default: PATH-mask.png next to the image")
+        a = mp.parse_args(argv[1:])
+        src = to_linux_path(a.path)
+        if not src.is_file():
+            print(f"not a file: {src}", file=sys.stderr)
+            return 1
+        from PIL import Image, ImageOps
+        try:
+            print(box_mask(ImageOps.exif_transpose(Image.open(src)).size, a.box,
+                           Path(a.out) if a.out else src.with_name(src.stem + "-mask.png")))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if argv and argv[0] == "cutout":
         cp = argparse.ArgumentParser(prog="gen cutout",
                                      description="Remove the background -> PATH-transparent.png")
