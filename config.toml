@@ -119,14 +119,14 @@ post = ["remove_bg", "keep_largest", "trim"]
 # doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, {interior}, glowing pink, magenta and cyan neon accents from signs and lamps, {sky}, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 # A/B against synthwave: the same look without the 80s interior props (shag carpet, wood panelling, rattan), which every
 # wallpaper picked up (Þór, 2026-12-23). The setting is left to the scene text; the 80s comes from light, colour and objects.
 [styles.synthwave_open]
 description = "synthwave, no interior props: the setting comes from the scene text (indoors, outdoors, landscapes, streets, skies)"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and glowing grids, cinematic lighting, rich saturated colours"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and {grid}, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
@@ -159,6 +159,15 @@ edge_blur = 2.5    # the edges go soft, px of blur in the corners (none in the c
 [styles.storybook]
 description = "The old daily look: cosy, soft, whimsical"
 suffix = "cosy whimsical storybook scene, soft light"
+
+# Named parts (#175): {name} in a style's or preset's suffix, its wording here. gen --part sky="..." swaps one
+# for a run (gen sweep --part sky=default --part sky="..." compares); --part style= / preset= swap the whole text.
+[styles.synthwave.parts]
+interior = "a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them"
+sky = "retro 80s sunset colours"
+
+[styles.synthwave_open.parts]
+grid = "glowing grids"
 
 # gen daily (#3): one new wallpaper a day, set as the desktop background (old ones stay in output_dir).
 # Schedule it: windows/daily-task.sh on [--at 06:00]. Preview a day: gen daily --show [--date 2026-12-24].
