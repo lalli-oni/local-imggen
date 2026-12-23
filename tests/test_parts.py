@@ -50,6 +50,13 @@ def test_config_parts_are_sane_and_the_wording_is_unchanged():
     assert set(conf["styles"]["synthwave"]["parts"]) == {"interior", "sky"}
 
 
+def test_the_grid_can_be_moved():
+    conf = imagegen.load_config()
+    assert "chrome, glossy reflective surfaces and glowing grids, cinematic" in imagegen.style_text(["synthwave_open"])
+    look = imagegen.prompt_texts(conf, "draft", ["synthwave_open"], {"grid": "a neon grid across the sky"})[1]
+    assert "surfaces and a neon grid across the sky, cinematic" in look
+
+
 def test_swap_a_part_reaches_the_workflow_and_the_records(comfy):
     run = imagegen.generate("fox", "wallpaper_sdxl", parts={"sky": SKY})
     suffix = imagegen.list_presets()["wallpaper_sdxl"]["suffix"]
@@ -229,7 +236,7 @@ def test_vary_on_another_preset_drops_the_preset_swap(comfy):
 def test_sweep_cell_without_the_part_says_na_and_rows_preset_is_the_model():
     conf = imagegen.load_config()
     pl = sweep.plan("fox", ["draft"], conf, styles=[["synthwave"], []], parts={"sky": ["a", "b"]})
-    assert [c["label"] for c in pl["cells"] if not c["skip"] and not c["styles"]] == ["style none · sky: n/a"]
+    assert [c["label"] for c in pl["cells"] if not c["skip"] and not c["styles"]] == ["none · sky: n/a"]
     pl = sweep.plan("fox", ["draft", "dreamshaper"], conf, parts={"preset": ["default", "x"]}, rows="preset")
     assert pl["row_axis"] == "preset"
 
