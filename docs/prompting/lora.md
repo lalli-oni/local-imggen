@@ -12,7 +12,7 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 - **A look style must not name interiors.** The synthwave suffix (shag carpet, wood panelling) forced a rec room over a desert road and "beach"; `--style none` gave the real scene. The suffix was already softened in #153, so recheck before assuming it still does.
 - **Tulu is centred and front-on** by default (the training set is centred portraits).
 - **Steps**: 4, 8 and 16 look nearly identical (distilled model).
-- **Framing words** (seen, 2 seeds, wallpaper_klein_lora, 8 steps, 16:9): no framing words = tulu large and centred. "wide shot, the character small in the frame" gave the best scene with tulu still on-model, so it is **not** the cause of going off-model (the earlier suspicion is dropped). "medium shot, the character large in the frame" gave the largest tulu. Seed variance is large: an earlier sweep with the same wording drew a human-looking driver.
+- **Framing words** (seen, 2 seeds, wallpaper_klein_lora, 8 steps, 16:9): no framing words = tulu large and centred. "wide shot, the character small in the frame" gave the best scene with tulu still on-model, so it is probably not the cause of going off-model. Indicative only: 2 seeds per arm, 2 scenes, and the DeLorean no-framing arm is missing from the sheets. "medium shot, the character large in the frame" gave the largest tulu. Seed variance is large: an earlier sweep with the same wording drew a human-looking driver, which looks like seed variance, not framing.
 - **"glowing grids" in the look style** put neon grid lines on the beach sand in every image (seen): candidate wording to remove from `synthwave_open`. unconfirmed until an A/B without it.
 
 ## What fails
@@ -25,6 +25,6 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 | 2026-12-23 | with/without "four tentacles over the mouth" | few | without: baby dragon |
 | 2026-12-23 | with/without "chubby round body like a stuffed toy" | few | with: borderline obese |
 | 2026-12-23 | synthwave suffix vs `--style none` | few | suffix forced a rec room, none gave the real scene |
-| 2026-12-23 | framing: none / "wide shot, character small in the frame" / "medium shot, character large in the frame" | 100, 101 | wide: best scene, tulu on-model; medium: largest tulu; none: large, centred |
+| 2026-12-23 | framing: none / "wide shot, character small in the frame" / "medium shot, character large in the frame" | 100, 101 | wide: best scene, tulu on-model; medium: largest tulu; none: large, centred. Indicative, not conclusive (2 seeds, 2 scenes) |
 | 2026-12-23 | old synthwave style vs `synthwave_open` (DeLorean in desert) | 100, 101 | old: neon shop with shag rugs and panelling; open: real desert road |
 | 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image |
