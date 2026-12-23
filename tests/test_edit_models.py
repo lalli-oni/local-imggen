@@ -344,3 +344,9 @@ def test_klein_lora_wallpaper_routes_the_model_through_the_lora(comfy, make_imag
     t2i = comfy.workflows()[0]
     assert _node(t2i, "Flux2Scheduler") == {"steps": 8, "width": 1536, "height": 864}
     assert _node(t2i, "ImageScale")["width"] == 3840
+
+
+def test_doctor_says_where_a_missing_lora_comes_from(comfy):
+    comfy.models["loras"] = []
+    check = next(c for c in doctor.check_models(imagegen.load_config(), True) if "tulu_klein4b" in c["name"])
+    assert check["status"] == "warn" and "models/loras" in check["fix"] and "download" not in check["fix"]

@@ -539,9 +539,9 @@ target_height = 2160
 
 # Test: the klein 4B tulu LoRA (trained on the Base model, #134 v7 @ 2000) on the distilled klein. Copy the file into
 # ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA, so put `tulu_lora` in the prompt;
-# gen edit SCENE.png "..." -p wallpaper_klein_lora is the targeted pass: a finished scene (e.g. Qwen's) in, the character drawn into it.
+# Experimental. It also has an edit graph (use --style none; about 1 MP, no upscale); a hero swap with it did not work in one test.
 [presets.wallpaper_klein_lora]
-description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora); gen edit SCENE \"...\" -p wallpaper_klein_lora"
+description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora), experimental"
 styles = ["synthwave_open"]
 # the v7 captions name these; a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
 # Framing is left to the prompt ("wide shot, small in the frame" made tulu too small to recognise in the 2026-12-23 A/B).

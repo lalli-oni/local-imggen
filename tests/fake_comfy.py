@@ -67,6 +67,7 @@ class FakeComfy:
         self.models = {"checkpoints": ["sd_xl_base_1.0.safetensors", "DreamShaperXL_Lightning.safetensors",
                                        "hidream_o1_image_fp8_scaled.safetensors"],
                        "upscale_models": ["RealESRGAN_x4plus.pth"],
+                       "loras": ["tulu_klein4b_v7.safetensors"],
                        "diffusion_models": ["flux1-dev-kontext_fp8_scaled.safetensors",
                                             "flux-2-klein-4b-fp8.safetensors", "qwen_image_2.1_bf16.safetensors",
                                             "flux3-image-klein-bf16.safetensors",

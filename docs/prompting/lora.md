@@ -1,13 +1,13 @@
 ---
 model: character LoRAs (klein 4B `tulu_lora` so far)
-presets: those running a LoRA (PR #172, `wallpaper_klein_lora`, not on main yet)
+presets: those running a LoRA (`wallpaper_klein_lora`)
 ---
 # Prompting with a character LoRA
 
 A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not trained yet. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
 
 ## Where the wording lives
-`synthwave_open`, `wallpaper_klein_lora` and the LoRA workflows are on the branch of PR #172, not on main.
+`synthwave_open` and `[presets.wallpaper_klein_lora]` in config.toml; workflows `flux2_klein_lora_*.json`. Setup: [../lora-wallpapers.md](../lora-wallpapers.md).
 
 ## Rules to start from
 - **Start with the trigger** `tulu_lora`, then **name the features the captions name**: "four tentacles over the mouth", "small bat wings at its sides". Training captions that name a feature bind it; unnamed features are treated as optional (tested, runs 5-7 in #134). Without "four tentacles over the mouth" the result was a baby dragon.
@@ -20,7 +20,7 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 - **"glowing grids" in `synthwave_open`** draws neon grid lines, on beach sand too (seen). Keep it: the grids are integral to synthwave (Þór).
 
 ## What fails
-- An **edit pass with the LoRA on a Qwen scene** keeps the hero's human body or moves the tentacles onto another creature (seen). Masked inpaint is the next try (thread "Inpaint lil tulu into wallpapers").
+- An **edit pass with the LoRA on a Qwen scene** kept the hero's human body or moved the tentacles onto another creature (seen, 2 seeds, with the default style and suffix appended to the instruction, so not a clean test). Masked inpaint is the next try (thread "Inpaint lil tulu into wallpapers").
 - Tentacles read as one clump rather than four, and arms get thick at the beach (v7 @2000, #134).
 
 ## A/B log
