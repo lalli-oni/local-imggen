@@ -1,6 +1,6 @@
 ---
 model: FLUX.2 klein 4B (fp8, distilled)
-presets: klein, wallpaper_ref_klein
+presets: klein, wallpaper_ref_klein, wallpaper_klein_lora
 ---
 # Prompting FLUX.2 klein 4B
 
