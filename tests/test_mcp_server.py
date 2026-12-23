@@ -193,7 +193,9 @@ def test_stdio_server_end_to_end(comfy, tmp_path):
     assert names == EXPECTED_TOOLS
     assert not res.is_error, res.content
     kinds = [c.type for c in res.content]
-    assert kinds[0] == "text" and '"status": "done"' in res.content[0].text and "image" in kinds
+    # The MCP layer sends compact JSON, so compare the parsed summary, not the spacing.
+    import json
+    assert kinds[0] == "text" and json.loads(res.content[0].text)["status"] == "done" and "image" in kinds
 
 
 def test_board_tools(comfy):
