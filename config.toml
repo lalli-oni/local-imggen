@@ -130,9 +130,9 @@ suffix = "synthwave vaporwave magical realism, a detailed realistic digital pain
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
 
 # TEMPORARY A/B variants of synthwave_open (2026-12-23, one change each): delete the losers, fold the winner into synthwave_open.
-[styles.synthwave_open_nogrid]
-description = "A/B: synthwave_open without 'glowing grids' (they showed up as neon lines on a beach)"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome and glossy reflective surfaces, cinematic lighting, rich saturated colours"
+[styles.synthwave_open_skygrid]
+description = "A/B: synthwave_open with the glowing grids kept but placed in the sky and on distant geometry, not on the ground"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome and glossy reflective surfaces, with glowing neon wireframe grids in the sky and on the horizon and neon line-art mountains and skyline in the distance while the ground, water and floors look normal, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
 
 [styles.synthwave_open_sky]
