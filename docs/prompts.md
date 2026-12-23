@@ -14,6 +14,7 @@ Writing or changing prompt text for a model? Read its guide in [prompting/](prom
 | **Preset** | `[presets.NAME]`: model, size, steps, passes, post steps, its `suffix` and its default styles |
 | **Style** | `[styles.NAME]`: a look, as a `suffix`, optionally with post steps |
 | **Character** | A shared character (`gen char`): description, ref images |
+| **Part** | A named piece inside a preset's or style's `suffix`, replaceable for one run |
 | **Fixed wording** | Sentences around the other pieces, such as the daily's opening and rules |
 | **Request** | What is asked of `gen`, by you, by Claude (MCP) or by the schedule |
 
@@ -55,6 +56,17 @@ props) and uses `wallpaper_cast`, which draws twice.
 
 `gen daily --show` prints both.
 
+## Swapping a part for one run
+A `suffix` can name a piece of itself, `{sky}`, with its wording in `[styles.NAME.parts]` or `[presets.NAME.parts]`.
+```
+gen "a beach party" -p wallpaper --part sky="a pale morning sky"
+```
+`--part preset="..."` and `--part style="..."` replace the whole preset or style text, and `synthwave.sky` picks one
+style when two share a name. `gen daily` takes `--part` too, and `gen sweep` compares wordings.
+
+Only **preset and style suffixes** have parts today. The main prompt is what you type, and a character's words and
+the fixed wording can't be swapped this way (**not in the code yet**).
+
 ## Rules
 1. Every piece of text has one owner: the **character** (who), the **main prompt** (what), the **preset** (format and
    model wording) or the **style** (look). Fixed wording only holds them together.
@@ -74,9 +86,9 @@ props) and uses `wallpaper_cast`, which draws twice.
 | A character's words | the character, `wallpaper_klein_lora`'s `suffix` (tulu's tentacles and wings), `[daily] ref_prompt` |
 | Edits | `gen edit` appends the preset's suffix and default style to the instruction (except the cast edit with `--ref`) |
 | Negative text | `default_negative`, `--neg` or a project, preset `negative_extra`, style `negative_extra` |
-| Record | run.json and sidecars keep the prompts and style names, not each piece and its owner |
+| Record | run.json and sidecars keep the prompts, style names and any swapped `parts`, not each piece and its owner |
 
-The joining itself is `dress()` in `imagegen.py`.
+The joining itself is `dress()` in `imagegen.py`; `prompt_texts()` fills the parts.
 
 ## Comparing prompts (A/B)
 | Term | Meaning |
