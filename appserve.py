@@ -406,7 +406,7 @@ def prompts_overview(index: RunIndex) -> dict:
                    "months": {k: _theme_rows(_texts(v), used) for k, v in (d.get("months") or {}).items()},
                    "weekdays": {k: _theme_rows(_texts(v), used) for k, v in (d.get("weekdays") or {}).items()}},
         "props": {k: _texts(v) for k, v in (d.get("props") or {}).items()},
-        "styles": [{"name": n, "description": s.get("description", ""), "suffix": s.get("suffix", ""),
+        "styles": [{"name": n, "description": s.get("description", ""), "suffix": imagegen.default_text(s, f"style {n}"),
                     "negative_extra": s.get("negative_extra", ""), "post": s.get("post", []),
                     "presets": sorted(k for k, p in presets.items() if n in imagegen.split_styles(p.get("styles"))),
                     "daily": n in (imagegen.split_styles(style) if style
@@ -414,7 +414,7 @@ def prompts_overview(index: RunIndex) -> dict:
                    for n, s in styles.items()],
         "presets": [{"name": n, "description": p.get("description", ""), "model": p.get("model"),
                      "kind": "edit" if "edit_workflow" in p and "workflow" not in p else "image",
-                     "styles": imagegen.split_styles(p.get("styles")), "suffix": p.get("suffix", ""),
+                     "styles": imagegen.split_styles(p.get("styles")), "suffix": imagegen.default_text(p, f"preset {n}"),
                      "negative_extra": p.get("negative_extra", ""), "post": p.get("post", []),
                      "size": f"{p['width']}x{p['height']}" if "width" in p and "height" in p else None,
                      "daily": n == daily_preset}

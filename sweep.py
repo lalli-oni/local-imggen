@@ -1,10 +1,11 @@
 """gen sweep (#17): one prompt, many settings, laid out as a labelled grid on one contact sheet.
 
     gen sweep "prompt" [-p klein,qwen] [--steps 4,8,16 | --steps klein=4,8,16 --steps qwen=15,25,40] [--cfg 3,5]
-              [--guidance G,..] [--style a,none] [--seeds N] [--seed S] [--size 1344x768] [--rows AXIS] [-y]
+              [--guidance G,..] [--style a,none] [--part NAME=TEXT ...] [--seeds N] [--seed S] [--size 1344x768] [--rows AXIS] [-y]
 
 The axes are the model (a preset: its model and workflow, so this is also the model comparison for #64),
-style, steps, cfg, guidance and seed. Every axis you give more than one value is varied; the result is the
+style, steps, cfg, guidance and seed, plus one per named prompt part (#175: `--part sky=default --part
+sky="..."` compares wordings). Every axis you give more than one value is varied; the result is the
 Cartesian product, one image per cell, the same prompt and the same seeds in every cell. An axis you leave
 out keeps each preset's own value (style: the preset's own look; use `--style none` to give every model
 the same bare prompt). With `--seeds N` the seeds are base, base+1, ... and cells in a row share one.
@@ -43,6 +44,16 @@ AXES = ("preset", "style", "steps", "cfg", "guidance", "seed")  # default row/co
 NAMES = {"preset": "model", "style": "style", "steps": "steps", "cfg": "cfg", "guidance": "guidance",
          "seed": "seed"}
 PARAM_AXES = ("steps", "cfg", "guidance")  # a workflow needs a {{key}} for these to do anything
+PART = "part:"  # the axis of a named prompt part (#175) is "part:NAME"; it comes after AXES
+KEEP = "default"  # a part's value that keeps the config's wording
+
+
+def _axis_name(a: str) -> str:
+    return NAMES.get(a, a.removeprefix(PART))
+
+
+def _short(text: str, n: int = 48) -> str:
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
 def _num(v) -> str:
@@ -102,10 +113,12 @@ def _steps_map(steps, presets: list[str]) -> dict[str, list]:
 
 
 def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guidance=None, styles=None,
-         seeds: int = 1, seed: int | None = None, rows: str | None = None) -> dict:
+         seeds: int = 1, seed: int | None = None, rows: str | None = None, parts: dict | None = None) -> dict:
     """The grid without running anything: axes, rows, columns and one cell per combination.
     steps: a list (every model) or {"model": [..], "*": [..]} (per model, #94).
-    cells: [{name, r, c, preset, steps, cfg, guidance, styles, seed, label, skip}]; skip = why it isn't rendered."""
+    parts: {name: text or [texts]} (#175); "default" = the config's wording. Each list with several is an axis.
+    cells: [{name, r, c, preset, steps, cfg, guidance, styles, parts, seed, label, skip}];
+    skip = why it isn't rendered."""
     pconf = conf["presets"]
     if not prompt.strip():
         raise ValueError("sweep needs a prompt")
@@ -124,14 +137,27 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
             "guidance": _uniq(list(guidance), "guidance") if guidance else [None],
             "seed": [base_seed + i for i in range(seeds)]}
 
+    part_axes = []
+    for n, texts_ in (parts or {}).items():
+        texts_ = [texts_] if isinstance(texts_, str) else list(texts_)
+        if not texts_:
+            continue
+        a = PART + n
+        vals[a] = _uniq([None if t.strip() == KEEP else t.strip() for t in texts_], f"part {n}")
+        part_axes.append(a)
+    axes = AXES + tuple(part_axes)
+
     def own(a: str, p: str) -> list:  # the values of axis a that preset p is run with
         return per_steps[p] if a == "steps" else vals[a]
     if bad := [v for v in vals["cfg"] + vals["guidance"] if v is not None and not 0 < v <= 100]:
         raise ValueError(f"cfg and guidance must be above 0 (got {bad[0]})")
-    varying = [a for a in AXES if len(vals[a]) > 1]
+    varying = [a for a in axes if len(vals[a]) > 1]
     if not varying:
         raise ValueError("nothing to sweep: give an axis more than one value "
-                         "(-p a,b / --steps 4,8 / --cfg 3,5 / --guidance / --style a,none / --seeds 3)")
+                         "(-p a,b / --steps 4,8 / --cfg 3,5 / --guidance / --style a,none / --seeds 3 / "
+                         "--part sky=default --part sky=TEXT)")
+    if rows is not None and PART + rows in varying:
+        rows = PART + rows
     if rows is not None and rows not in varying:
         raise ValueError(f"--rows {rows}: that axis doesn't vary (varying: {', '.join(varying)})")
     # models with their own step lists: their steps are columns, not shared rows
@@ -152,6 +178,13 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
             return f"{model} ({v})" if sum(pconf[p].get("model", p) == model for p in presets) > 1 else model
         if axis == "style":
             return _style_label(v)
+        if axis.startswith(PART):
+            if v is None:
+                return f"{_axis_name(axis)}: {KEEP}"
+            text = _short(v) if v else "(nothing)"
+            if sum(x is not None and _short(x) == _short(v) for x in vals[axis]) > 1:  # cut to the same label
+                text = f"#{vals[axis].index(v) + 1} {text}"
+            return f"{_axis_name(axis)}: {text}"
         if v is None:  # steps None = the model's own default (a preset without steps input is rare)
             return "steps preset default" if axis == "steps" else f"{axis} n/a"
         return f"{axis} {_num(v)}"
@@ -174,10 +207,12 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
         if len(vals[k]) > 1 and not any(texts[p][k] for p in presets):
             raise ValueError(f"no chosen preset has a {k} input, so {k} can't vary "
                              f"(presets with one: {', '.join(n for n, q in pconf.items() if q.get('workflow') and '{{' + k + '}}' in (imagegen.ROOT / 'workflows' / q['workflow']).read_text()) or 'none'})")
+    used: set[str] = set()  # part axes some cell has
+    lacking: dict[str, Exception] = {}
     cells = []
     for r, rk in enumerate(row_keys):
         for c, ck in enumerate(col_keys):
-            combo = {a: vals[a][0] for a in AXES} | rk | ck
+            combo = {a: vals[a][0] for a in axes} | rk | ck
             p = combo["preset"]
             if "steps" not in rk and "steps" not in ck:
                 combo["steps"] = per_steps[p][0]  # the model's own first steps
@@ -193,10 +228,29 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
                                         f"same image as {k} {_sv(own(k, p)[0])}")
                     else:
                         combo[k] = None  # shown as "n/a"
+            look = combo["style"] if combo["style"] is not None else \
+                imagegen.check_styles(pconf[p].get("styles", []), conf)
+            swap = {}
+            for a in part_axes:
+                n = _axis_name(a)
+                try:  # one at a time: a part this cell's preset and styles lack makes it the same image
+                    imagegen.prompt_texts(conf, p, look, {n: "x"})
+                except imagegen.UnknownPart as e:
+                    lacking[a] = e
+                    if combo[a] != vals[a][0]:
+                        skip = skip or (f"no part {n} with {p} and style {_style_label(look)}: "
+                                        "same image as its first value")
+                    continue
+                used.add(a)
+                if combo[a] is not None:
+                    swap[n] = combo[a]
+            imagegen.prompt_texts(conf, p, look, swap)  # swaps that contradict each other fail before any image
             cells.append({"name": f"c{len(cells) + 1:02d}", "r": r, "c": c, "preset": p,
                           "steps": eff["steps"], "cfg": eff["cfg"], "guidance": eff["guidance"],
-                          "styles": eff["style"], "seed": eff["seed"], "skip": skip,
+                          "styles": eff["style"], "parts": swap, "seed": eff["seed"], "skip": skip,
                           "label": lab(([row_axis] if row_axis else []) + col_axes, combo)})
+    if unknown := [a for a in part_axes if a not in used]:  # a typo, or a part no cell has
+        raise lacking[unknown[0]]
     counts = {a: len(vals[a]) for a in varying}
     if ragged and "steps" in counts:  # the title can't count steps values: the cells are per model
         counts["steps"] = "per-model"
@@ -210,12 +264,12 @@ def sweep(prompt: str, presets: list[str] | tuple[str, ...] = ("draft",), steps=
           cfg: list[float] | None = None, guidance: list[float] | None = None, styles: list[str] | None = None,
           seeds: int = 1, seed: int | None = None, size: tuple[int, int] | None = None, rows: str | None = None,
           confirm: bool = False, free: bool = True, label: str | None = None, interval: float = 1.0,
-          max_cells: int = MAX_CELLS) -> dict:
+          max_cells: int = MAX_CELLS, parts: dict | None = None) -> dict:
     """Run the sweep; returns the run dict (bakeoff.json's numbers are in run["bakeoff"], the grid in run["sweep"]).
-    steps: a list for every model, or {"model": [..]} per model (see plan)."""
+    steps: a list for every model, or {"model": [..]} per model; parts: {name: [texts]} (see plan)."""
     conf = imagegen.load_config()
     pl = plan(prompt.strip(), list(presets), conf, steps, cfg, guidance, _style_sets(styles, conf), seeds, seed,
-              rows)
+              rows, parts)
     todo = [c for c in pl["cells"] if not c["skip"]]
     if len(todo) > max_cells and not confirm:
         raise ValueError(f"{len(todo)} images is more than {max_cells}: that is a long run. "
@@ -236,6 +290,7 @@ def sweep(prompt: str, presets: list[str] | tuple[str, ...] = ("draft",), steps=
         def run(n, text):
             return imagegen.generate(text, c["preset"], 1, c["seed"], width=w, height=h, steps=c["steps"],
                                      cfg=c["cfg"], guidance=c["guidance"], styles=c["styles"],
+                                     parts=c["parts"],
                                      label=f"sweep-{c['name']}-{imagegen.slug(text, 20)}")
         return run
     missing = {p: bakeoff._missing_nodes(comfy, pconf[p]["workflow"]) for p in dict.fromkeys(c["preset"] for c in todo)}
@@ -249,7 +304,7 @@ def sweep(prompt: str, presets: list[str] | tuple[str, ...] = ("draft",), steps=
         columns.append((p, cols))
 
     def build(results, images, done=True):
-        return {"preset": "sweep: " + " × ".join(f"{n} {NAMES[a]}" for a, n in pl["counts"].items())
+        return {"preset": "sweep: " + " × ".join(f"{n} {_axis_name(a)}" for a, n in pl["counts"].items())
                 + ("" if done else bakeoff.STOPPED),
                 "prompt": pl["prompt"], "base_seed": pl["base_seed"], "count": len(images), "run_dir": str(out),
                 "images": images, "transparent": False, "source_image": None, "mask": None, "denoise": None,
@@ -306,7 +361,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--seeds", type=int, default=1, help="seeds per cell: base, base+1, ... (default 1)")
     ap.add_argument("--seed", type=int, help="base seed (default random)")
     ap.add_argument("--size", type=bakeoff._parse_size, help="WxH for every cell (default each preset's own)")
-    ap.add_argument("--rows", choices=AXES, help="the axis down the side (default seed, else the first varying)")
+    imagegen._add_part_arg(ap, "a named part of the style or preset text; give the same name again to compare "
+                           "texts (\"default\" = the config's wording)")
+    ap.add_argument("--rows", metavar="AXIS", help=f"the axis down the side: {', '.join(AXES)} or a part's name "
+                    "(default seed, else the first varying)")
     ap.add_argument("-y", "--yes", action="store_true", help=f"allow more than {MAX_CELLS} images")
     ap.add_argument("--no-free", action="store_true", help="don't unload models between presets")
     ap.add_argument("--label", help="folder name instead of the prompt's")
@@ -316,6 +374,7 @@ def main(argv: list[str]) -> int:
     styles = [s.strip() for s in a.style.split(",") if s.strip()] if a.style else None
     try:
         steps = _steps_arg(a.steps) if a.steps else None
+        parts = imagegen.parse_parts(a.parts, many=True)
     except (ValueError, argparse.ArgumentTypeError) as e:
         ap.error(str(e))
     confirm = a.yes
@@ -323,13 +382,13 @@ def main(argv: list[str]) -> int:
         try:  # show the size of the grid before refusing, so the answer can be a yes
             conf = imagegen.load_config()
             n = sum(not c["skip"] for c in plan(a.prompt.strip(), presets, conf, steps, a.cfg, a.guidance,
-                                                _style_sets(styles, conf), a.seeds, a.seed, a.rows)["cells"])
+                                                _style_sets(styles, conf), a.seeds, a.seed, a.rows, parts)["cells"])
             if n > MAX_CELLS and sys.stdin.isatty():
                 confirm = input(f"{n} images is a long run. Go on? [y/N] ").strip().lower() in ("y", "yes")
         except ValueError:
             pass  # sweep() raises the same error with its message
     run = sweep(a.prompt, presets, steps, a.cfg, a.guidance, styles, a.seeds, a.seed, a.size, a.rows, confirm,
-                not a.no_free, a.label)
+                not a.no_free, a.label, parts=parts)
     print(bakeoff.table(run))
     print(f"\ncontact sheet: {run['contact_sheet_windows'] or run['contact_sheet']}")
     print(f"numbers: {Path(run['run_dir']) / 'bakeoff.json'}")
