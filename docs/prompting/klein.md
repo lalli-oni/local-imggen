@@ -4,13 +4,13 @@ presets: klein, wallpaper_ref_klein
 ---
 # Prompting FLUX.2 klein 4B
 
-Runs 4 steps, cfg 1: the negative prompt does nothing (config.toml: "cfg 1 ignores the negative"). Say what you want, not what to avoid.
+Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2i.json` zeroes the negative conditioning). Say what you want, not what to avoid.
 
 ## What works
 - **Literal reading** (tested, 3 scenes x 4 seeds, `docs/model-comparison.md`): it draws the 80s words you give it (waterbed, wood panelling, a legible "GAME ON"). If a style names an interior, expect that interior.
 - **One main sign text, exactly quoted**: legible. Further signs often come out garbled (tested, same grids).
 - **Edits name the body part** (seen, #40/#108): "wave with one tentacle" was ambiguous. Say which arm, which hand. A prop in a specific hand is unreliable (wrong hand once, a rattle once: tested, 2 seeds).
-- **Edit steps**: 4 is enough. More changed almost nothing, and 16 tinted the background (tested, #107). For t2i wallpaper_ref_klein uses 16: "far fewer quirks on tulu than 8" (seen, config.toml comment).
+- **Edit steps**: 4 is enough. More changed almost nothing, and 16 tinted the background (tested, #107). For ref-image wallpapers, `wallpaper_ref_klein` uses 16: "far fewer quirks on tulu than 8" (seen, config.toml comment).
 - **Composition shifts with step count and seed** (seen): cabin seed 1 jumped from distant to close-up at 16 steps.
 - Edit "night sky" gives a photoreal galaxy filling the frame (seen): ask for "a dark night sky with stars" and name what stays.
 

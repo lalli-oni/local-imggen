@@ -9,6 +9,7 @@ presets: klein3
 ## What we saw
 - **Photographic, cooler, quieter** than klein; believable cabins (tested, 3 scenes x 4 seeds). Market prompts give wide, top-down compositions with many gulls.
 - **Very stable across steps** (tested): don't tune steps to fix wording problems.
+- **Text-to-image steps**: the comparison grids used 24, the preset runs 16. If a fault shows at 16, try `--steps 24` before rewording (see `docs/model-comparison.md`).
 - **Text**: signs mostly cleaner ("GAME ON") but cabinet text garbled (tested).
 - **Stray extras**: cabin seed 1 grew a second door at 16 and 32 steps; one edit grew a stray tentacle from the head (seen). Say how many of a thing there should be.
 - **Edits**: weak on "surprised" (reads worried); prop in a hand right in both seeds but once low and closed; cleanest pixel art; side view stays three-quarter (tested, 2 seeds, #108).

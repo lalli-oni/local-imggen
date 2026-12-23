@@ -6,6 +6,9 @@ presets: those running a LoRA (PR #172, `wallpaper_klein_lora`, not on main yet)
 
 A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not trained yet. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
 
+## Where the wording lives
+`synthwave_open`, `wallpaper_klein_lora` and the LoRA workflows are on the branch of PR #172, not on main.
+
 ## Rules to start from
 - **Start with the trigger** `tulu_lora`, then **name the features the captions name**: "four tentacles over the mouth", "small bat wings at its sides". Training captions that name a feature bind it; unnamed features are treated as optional (tested, runs 5-7 in #134). Without "four tentacles over the mouth" the result was a baby dragon.
 - **Don't write "chubby round body like a stuffed toy"**: it came out borderline obese (Þór). The v7 captions contain that phrase, so the LoRA already leans chubby; leave body shape to it (Þór's wish: cute chubby like a stuffed animal, not obese, skinny or muscular).

@@ -1,6 +1,6 @@
 ---
 model: Qwen-Image 2.1 (fp8 at load; bf16 or fp8 text encoder)
-presets: qwen, qwen_lite, wallpaper_cast
+presets: qwen, qwen_lite, wallpaper, wallpaper_ultrawide, wallpaper_ref, wallpaper_cast
 ---
 # Prompting Qwen-Image 2.1
 
@@ -23,7 +23,7 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 - Their sample uses a single space as the negative, and shows an English quality suffix (", Ultra HD, 4K, cinematic composition"). We have not A/B tested that suffix.
 
 ## Where the wording lives
-`scene_prompt`, `cast_prompt`, `ref_prompt`, `[daily] stand_in` in config.toml; `scenes.toml` for directed scenes.
+`gen daily`: `SCENE_PROMPT`, `CAST_PROMPT` and `HERO_STAND_IN` in `daily.py` (`[daily] scene_prompt` / `cast_prompt` in config.toml override them only when not empty), `[daily] stand_in` / `hero`, `ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes. `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
 
 ## A/B log
 | Date | Change | Seeds | Result |

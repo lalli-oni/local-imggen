@@ -6,8 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GUIDES = ROOT / "docs" / "prompting"
 # Presets with no guide on purpose (legacy SDXL, comparison-only, or not a model of their own).
-UNGUIDED = {"draft", "wallpaper", "wallpaper_ultrawide", "wallpaper_sdxl", "wallpaper_ultrawide_sdxl", "icon",
-            "dreamshaper", "sdxl_ref", "dreamshaper_ref", "kontext", "hidream", "wallpaper_ref"}
+UNGUIDED = {"draft", "wallpaper_sdxl", "wallpaper_ultrawide_sdxl", "icon",
+            "dreamshaper", "sdxl_ref", "dreamshaper_ref", "kontext", "hidream"}
 
 
 def _presets():
