@@ -1,0 +1,32 @@
+---
+model: Qwen-Image 2.1 (fp8 at load; bf16 or fp8 text encoder)
+presets: qwen, qwen_lite, wallpaper_cast
+---
+# Prompting Qwen-Image 2.1
+
+Runs at cfg 1, so the negative is ignored. Slowest model here (150-300 s per image); a wasted prompt is expensive, so think before sending.
+
+## Tested on tulu
+- **Signs need their exact text in quotes**, and the prompt should allow no other text. Without the text Qwen writes gibberish (seen across the dailies; `ref_prompt` in config.toml asks for "no other text").
+- **Don't describe tulu in a scene prompt** (seen, #52): a tulu look-alike stand-in came out a creepy realistic Cthulhu that the edit left alone. Use a generic stand-in for the character.
+- **Edits only swap what the prompt names as it really is in the scene** (tested, A/B in #52): "the creature" changed nothing; "the man in the mascot head playing the guitar" swapped. Look at the scene, then name what is in it.
+- **A busy scene makes "the main character" ambiguous** (seen): crowd themes swapped the wrong creature. Give the scene one distinct hero ("a small round cartoon hero with big eyes") and name that in the edit (seen, 2 seeds, #150).
+- **The scene sometimes omits the stand-in** (seen, #52).
+- **Mood**: moodiest, darkest neon, densest crowds; "cozy cabin" varies the most between seeds (tested, 4 seeds).
+- **Edits**: most faithful on pose and view (the only true side profile), eyes can go googly on "surprised", hands small, pixel art coarsest (tested, 2 seeds, #108).
+- **Steps**: 25 to 40 is not much better; edits 15 is as good as 25 (tested).
+- The edit keeps what you say to keep: "keep clothes" kept the hero's legs and jeans (seen).
+
+## Maker advice
+Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, not tested on tulu).
+- Their example is a long, detailed scene description, with text to render written in quotes.
+- Their sample uses a single space as the negative, and shows an English quality suffix (", Ultra HD, 4K, cinematic composition"). We have not A/B tested that suffix.
+
+## Where the wording lives
+`scene_prompt`, `cast_prompt`, `ref_prompt`, `[daily] stand_in` in config.toml; `scenes.toml` for directed scenes.
+
+## A/B log
+| Date | Change | Seeds | Result |
+|---|---|---|---|
+| 2026-11-18 | edit target "the creature" vs a described one | 1 scene | generic: no change; described: swapped (#52) |
+| 2026-12-12 | generic stand-in vs "small round cartoon hero" named in edit | 2 | generic 1/3 right; hero named: one tulu each in casino and sloth scenes (#150) |
