@@ -544,7 +544,8 @@ target_height = 2160
 description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora); gen edit SCENE \"...\" -p wallpaper_klein_lora"
 styles = ["synthwave_open"]
 # the v7 captions name these; a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
-suffix = ", four tentacles over the mouth, small bat wings at its sides, wide shot, the character small in the frame"
+# Framing is left to the prompt ("wide shot, small in the frame" made tulu too small to recognise in the 2026-12-23 A/B).
+suffix = ", four tentacles over the mouth, small bat wings at its sides"
 model = "FLUX.2 klein 4B + tulu LoRA"
 workflow = "flux2_klein_lora_upscale.json"
 edit_workflow = "flux2_klein_lora_edit.json"
