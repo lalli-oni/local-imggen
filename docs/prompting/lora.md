@@ -1,0 +1,34 @@
+---
+model: character LoRAs (klein 4B `tulu_lora` so far)
+presets: those running a LoRA (PR #172, `wallpaper_klein_lora`, not on main yet)
+---
+# Prompting with a character LoRA
+
+A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not trained yet. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
+
+## Where the wording lives
+`synthwave_open`, `wallpaper_klein_lora` and the LoRA workflows are on the branch of PR #172, not on main.
+
+## Rules to start from
+- **Start with the trigger** `tulu_lora`, then **name the features the captions name**: "four tentacles over the mouth", "small bat wings at its sides". Training captions that name a feature bind it; unnamed features are treated as optional (tested, runs 5-7 in #134). Without "four tentacles over the mouth" the result was a baby dragon.
+- **Don't write "chubby round body like a stuffed toy"**: it came out borderline obese (Þór). The v7 captions contain that phrase, so the LoRA already leans chubby; leave body shape to it (Þór's wish: cute chubby like a stuffed animal, not obese, skinny or muscular).
+- **A look style must not name interiors.** The synthwave suffix (shag carpet, wood panelling) forced a rec room over a desert road and "beach"; `--style none` gave the real scene. The suffix was already softened in #153, so recheck before assuming it still does.
+- **Tulu is centred and front-on** by default (the training set is centred portraits).
+- **Steps**: 4, 8 and 16 look nearly identical (distilled model).
+- **Framing words** (wallpaper_klein_lora, 8 steps, 16:9, seeds 100-101, 2 scenes): no framing words = tulu large and centred; "wide shot, the character small in the frame" kept tulu on-model here; "medium shot, the character large in the frame" gave the largest tulu. The DeLorean no-framing column is missing from the sheets.
+- **Does "wide shot, small in the frame" push tulu off-model? unconfirmed.** The test above is inconclusive: it used different seeds from the earlier sweep where tulu failed, and placed the words differently, so it neither blames nor clears the wording.
+- **"glowing grids" in `synthwave_open`** draws neon grid lines, on beach sand too (seen). Keep it: the grids are integral to synthwave (Þór).
+
+## What fails
+- An **edit pass with the LoRA on a Qwen scene** keeps the hero's human body or moves the tentacles onto another creature (seen). Masked inpaint is the next try (thread "Inpaint lil tulu into wallpapers").
+- Tentacles read as one clump rather than four, and arms get thick at the beach (v7 @2000, #134).
+
+## A/B log
+| Date | Change | Seeds | Result |
+|---|---|---|---|
+| 2026-12-23 | with/without "four tentacles over the mouth" | few | without: baby dragon |
+| 2026-12-23 | with/without "chubby round body like a stuffed toy" | few | with: borderline obese |
+| 2026-12-23 | synthwave suffix vs `--style none` | few | suffix forced a rec room, none gave the real scene |
+| 2026-12-23 | framing: none / "wide shot, character small in the frame" / "medium shot, character large in the frame" | 100, 101 | wide: tulu on-model; medium: largest tulu; none: large, centred. Inconclusive for going off-model (different seeds and word placement from the failing sweep) |
+| 2026-12-23 | old synthwave style vs `synthwave_open` (DeLorean in desert) | 100, 101 | old: neon shop with shag rugs and panelling; open: real desert road |
+| 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image; intended, keep |
