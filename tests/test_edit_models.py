@@ -373,7 +373,7 @@ def test_box_mask(tmp_path):
     im = Image.open(m)
     assert im.size == (100, 50) and im.getpixel((75, 25)) == 255 and im.getpixel((25, 25)) == 0
     assert Image.open(imagegen.box_mask((100, 50), "10,10,20,20", tmp_path / "b.png")).getpixel((15, 15)) == 255
-    for bad in ("1,2,3", "90,0,20,10", "0,0,0,5", "a,b,c,d"):
+    for bad in ("1,2,3", "90,0,20,10", "0,0,0,5", "a,b,c,d", "0.5,0.3,30,20", "0.5,0.5,0.001,0.001", "nan,0,5,5"):
         with pytest.raises(ValueError):
             imagegen.box_mask((100, 50), bad, tmp_path / "c.png")
 
@@ -382,7 +382,8 @@ def test_gen_mask_cli(make_image, capsys):
     img = make_image(size=(320, 180))
     assert imagegen.main(["mask", str(img), "--box", "0.1,0.1,0.3,0.3"]) == 0
     assert (img.parent / (img.stem + "-mask.png")).is_file()
-    assert imagegen.main(["mask", str(img), "--box", "5,5,900,9"]) == 1
+    assert imagegen.main(["mask", str(img), "--box", "0.2,0.2,0.3,0.3"]) == 1  # keeps the existing mask
+    assert imagegen.main(["mask", str(img), "--box", "5,5,900,9", "-o", str(img.parent / "x.png")]) == 1
 
 
 def test_doctor_says_where_a_missing_lora_comes_from(comfy):
@@ -396,6 +397,6 @@ def test_vary_box_inpaints_without_a_mask_file(comfy, make_image):
     assert imagegen.main(["vary", str(scene), "--box", "0.4,0.3,0.2,0.4", "-p", "wallpaper_klein_lora",
                           "--style", "none", "--prompt", "tulu_lora", "-n", "1"]) == 0
     assert _node(comfy.workflows()[0], "SetLatentNoiseMask")
-    assert (scene.parent / (scene.stem + "-boxmask.png")).is_file()
+    assert list(scene.parent.glob(scene.stem + "-boxmask-*.png"))
     with pytest.raises(ValueError, match="not both"):
         imagegen.vary(str(scene), prompt="x", mask=str(scene), box="0,0,1,1")

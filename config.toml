@@ -551,7 +551,7 @@ suffix = ", four tentacles over the mouth, small bat wings at its sides"
 model = "FLUX.2 klein 4B + tulu LoRA"
 workflow = "flux2_klein_lora_upscale.json"
 edit_workflow = "flux2_klein_lora_edit.json"
-# #56: gen vary SCENE --mask MASK -p wallpaper_klein_lora "tulu_lora, ..." repaints only the white part (gen mask makes a box)
+# #56: gen vary SCENE --box X,Y,W,H -p wallpaper_klein_lora --prompt "tulu_lora, ..." repaints only the box (or --mask PNG)
 inpaint_workflow = "flux2_klein_lora_inpaint.json"
 inpaint_denoise = 1.0
 download = "flux2-klein.sh"

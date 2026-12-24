@@ -1045,17 +1045,19 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
 
 def box_mask(size: tuple[int, int], box: str, out: Path):
     """Write a black PNG of `size` with a white rectangle: the hand-marked mask for `gen vary --mask` (#56).
-    box = "x,y,w,h": each number is pixels, or a fraction of the image when it is 1 or less (0.1,0.2,0.3,0.4)."""
+    box = "x,y,w,h": all four in pixels, or all four 1 or less = fractions of the image (0.1,0.2,0.3,0.4)."""
     from PIL import Image, ImageDraw
     try:
         x, y, w, h = (float(v) for v in box.split(","))
     except ValueError:
         raise ValueError(f"box must be x,y,w,h (pixels, or fractions of the image), got '{box}'") from None
     W, H = size
-    x, w = (x * W, w * W) if max(x, w) <= 1 else (x, w)
-    y, h = (y * H, h * H) if max(y, h) <= 1 else (y, h)
-    if w <= 0 or h <= 0:
-        raise ValueError("box needs a width and height above 0")
+    if max(x, y, w, h) <= 1:
+        x, y, w, h = x * W, y * H, w * W, h * H
+    elif any(0 < v < 1 for v in (x, y, w, h)):
+        raise ValueError(f"box {box} mixes pixels and fractions: use one for all four numbers")
+    if not (round(x + w) > round(x) and round(y + h) > round(y)):  # also catches nan
+        raise ValueError("box needs a width and height of at least one pixel")
     if x < 0 or y < 0 or x + w > W + 0.5 or y + h > H + 0.5:
         raise ValueError(f"box {box} leaves the {W}x{H} image")
     im = Image.new("L", size, 0)
@@ -1710,8 +1712,9 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
             raise ValueError("give a mask or a box, not both")
         from PIL import Image, ImageOps
         size = ImageOps.exif_transpose(Image.open(src)).size
-        # not NAME-mask.png: that may be a hand-painted one
-        mask = str(box_mask(size, box, src.with_name(src.stem + "-boxmask.png")))
+        # not NAME-mask.png (that may be hand-painted); one file per box, so an earlier run's mask stays what it was
+        tag = hashlib.sha1(box.encode()).hexdigest()[:8]
+        mask = str(box_mask(size, box, src.with_name(f"{src.stem}-boxmask-{tag}.png")))
     meta = find_sidecar(src) or {}
     if meta.get("edit"):  # an edit's prompt is an instruction and its preset is edit-only: not reusable here
         if prompt is None:
@@ -2002,7 +2005,8 @@ COMMANDS = """\
   recent [N]              recent runs
   sheet [PATH|DATE]       rebuild contact sheets (default: latest run)
   set-wallpaper PATH      set a Windows wallpaper
-  vary PATH [--mask M]    img2img variations, or inpaint with a mask
+  vary PATH [--mask M]    img2img variations, or inpaint with a mask (--box X,Y,W,H)
+  mask PATH --box X,Y,W,H write a box mask for vary
   edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen)
   cutout PATH [--clean]   remove the background (transparent PNG)
   crt PATH...             the CRT/VHS look on finished images
@@ -2131,13 +2135,16 @@ def main(argv: list[str]) -> int:
         mp.add_argument("path", help="the image the mask is for")
         mp.add_argument("--box", required=True, metavar="X,Y,W,H",
                         help="pixels, or fractions of the image (0.1,0.2,0.3,0.4)")
-        mp.add_argument("-o", "--out", help="default: PATH-mask.png next to the image")
+        mp.add_argument("-o", "--out", help="default: PATH-mask.png next to the image (never overwrites one)")
         a = mp.parse_args(argv[1:])
         src = to_linux_path(a.path)
         if not src.is_file():
             print(f"not a file: {src}", file=sys.stderr)
             return 1
         from PIL import Image, ImageOps
+        if not a.out and (default := src.with_name(src.stem + "-mask.png")).exists():
+            print(f"{default} exists (hand-painted?): give -o OUT", file=sys.stderr)
+            return 1
         try:
             print(box_mask(ImageOps.exif_transpose(Image.open(src)).size, a.box,
                            Path(a.out) if a.out else src.with_name(src.stem + "-mask.png")))
