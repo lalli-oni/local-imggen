@@ -27,6 +27,8 @@ def routed(monkeypatch):
     (["--t2i", "--ref", "r.png", "--ref-prompt", "s"], "bakeoff", ["--t2i", "--ref", "r.png", "--ref-prompt", "s"]),
     (["--edit", "a.png", "wave", "--preset", "klein"], "bakeoff", ["a.png", "wave", "--preset", "klein"]),
     (["--rebuild", "folder"], "bakeoff", None),
+    (["wave", "--edit", "a.png"], "bakeoff", ["a.png", "wave"]),
+    (["--edit=a.png", "wave"], "bakeoff", ["a.png", "wave"]),
 ])
 def test_compare_routes(routed, argv, to, passed):
     assert imagegen.main(["compare", *argv]) == 0

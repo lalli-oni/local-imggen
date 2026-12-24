@@ -2273,8 +2273,11 @@ def compare(argv: list[str]) -> int:
     if argv in ([], ["-h"], ["--help"]):
         print(COMPARE_USAGE)
         return 0 if argv else 2
-    if "--edit" in argv:
-        return bakeoff.main([a for a in argv if a != "--edit"], prog="gen compare --edit")
+    for i, arg in enumerate(argv):
+        if arg == "--edit" or arg.startswith("--edit="):  # its value is the source image: bakeoff's first argument
+            image = [arg.partition("=")[2]] if "=" in arg else argv[i + 1:i + 2]
+            rest = argv[:i] + argv[i + (1 if "=" in arg else 2):]
+            return bakeoff.main([*image, *rest], prog="gen compare --edit")
     probe = argparse.ArgumentParser(add_help=False)
     valued = (("-p", "--presets", "--preset"), ("--steps",), ("--cfg",), ("--guidance",), ("--lora-strength",),
               ("--style",), ("--seeds",), ("--seed",), ("--size",), ("--part",), ("--rows",), ("--label",),
@@ -2313,7 +2316,9 @@ def wallpaper(argv: list[str]) -> int:
 COMPARE_USAGE = """usage: gen compare "prompt" --preset A,B [--steps 4,8] [--style a,none] [--seeds N]   a grid
        gen compare "prompt one" "prompt two" [--preset A,B]     the same prompts through several presets
        gen compare --edit IMAGE "instruction"... [--preset A,B]   the same edits through several presets
-  all take --seed, --open, --label. More options: gen sweep -h (grid), gen bakeoff -h (the others)"""
+  all take --seed, --open, --label. More options: gen sweep -h (grid), gen bakeoff -h (the others)
+  defaults differ: a grid uses each preset's own size and style, 1 image per cell; several prompts or --edit
+  make 2 images each, with no style, at one size. Per-preset steps: klein=4,8 (grid), klein=4/8 (the others)"""
 
 WALLPAPER_USAGE = """usage: gen wallpaper COMMAND
   today [--no-set] [--open] ...         make today's wallpaper and set it
@@ -2410,12 +2415,12 @@ def main(argv: list[str]) -> int:
         ep.add_argument("path")
         ep.add_argument("instruction")
         ep.add_argument("-n", "--count", type=int, default=1, help="edits to make, one seed each (default 1)")
-        ep.add_argument("-p", "--preset", help=f"default {EDIT_PRESET}; with --box / --mask: the image's own")
+        ep.add_argument("-p", "--preset", help=f"default {EDIT_PRESET}; with --box / --mask: the image's own, else draft")
         ep.add_argument("--seed", type=int)
         ep.add_argument("--steps", type=int, help="default from the preset (kontext 20, klein 4, qwen 25)")
         ep.add_argument("-g", "--guidance", type=float, help="kontext only: how strongly to follow the text (2.5)")
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
-        _add_style_arg(ep, "a [styles.NAME] look to add to the instruction (default: nothing is added)")
+        _add_style_arg(ep, "a [styles.NAME] look to add (default: none; with --box / --mask, the image's own)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
                         help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
                              "klein/klein3 take one, qwen many; small symbols/lettering are only roughly copied; wallpaper_cast re-runs only the cast pass of a daily")
@@ -2425,12 +2430,14 @@ def main(argv: list[str]) -> int:
         ep.add_argument("-s", "--strength", type=float, help="with --box / --mask: how much may change, 0-1")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
-        if a.box or a.mask:
+        if a.box is not None or a.mask is not None:
             if a.refs or a.guidance is not None:
                 ep.error("--ref and --guidance don't go with --box / --mask")
             run = vary(a.path, a.count, a.strength, a.instruction, None, a.preset, a.mask,
                        a.seed, a.steps, None, a.label, _style_arg(a.styles), box=a.box)
             _print_run(run, a.open)
+            if not a.preset and run.get("preset"):  # an edited image has no preset of its own: say what drew
+                print(f"repainted with preset {run['preset']} (-p picks another)")
             return 0
         if a.strength is not None:
             ep.error("--strength needs --box or --mask")
