@@ -6,6 +6,8 @@
 #   hero = optional: what the main character is drawn as before the swap (default [daily] hero, "small round
 #          cartoon hero"). The scene is asked for it and the swap replaces exactly it (tested: one swap, rest untouched).
 #   cast = optional ["name", ...] to cast other characters than [daily] cast (they need a ref image).
+#   needs = optional (#175): the text names no place, so a [settings] one from config.toml is added. List the tags
+#          the setting must have ("indoor", "outdoor"), or [] for anywhere. Leave needs out when the place is the joke.
 # `gen daily --show` previews a day. A Claude thread writes more of these in batches; keep the old ones.
 
 [[scene]]
@@ -13,21 +15,26 @@ text = "caught mid-leap over a velvet rope into a neon casino vault, a smug flam
 
 [[scene]]
 text = "losing a tug of war over a glowing arcade cabinet with an enormous grumpy walrus in a tiny bellhop uniform, both gripping the joystick cable, sparks and quarters flying, a line of queueing penguins in the background holding their own tokens and tutting, a neon sign reads 'ONE MORE GAME'"
+needs = []
 
 [[scene]]
-text = "wobbling on a hoverboard while delivering a towering stack of pizza boxes to a startled sea-monster family sitting down to dinner on their porch, the tallest box tipping towards the dad's lap, a toddler kraken clapping, a delivery sign over the door reads 'HOT IN 30 TENTACLES OR LESS'"
+text = "wobbling on a hoverboard while delivering a towering stack of pizza boxes to a startled sea-monster family sitting down to dinner, the tallest box tipping towards the dad's lap, a toddler kraken clapping, a delivery sign reads 'HOT IN 30 TENTACLES OR LESS'"
+needs = ["outdoor"]
 
 [[scene]]
-text = "being dramatically proposed to with a glowing pearl ring by a nervous lobster in a rented tuxedo on a rooftop above a rainy neon city, a pigeon string quartet playing, a neighbour's cat leaning out of a window with popcorn, a billboard reads 'SHE SAID MAYBE'"
+text = "being dramatically proposed to with a glowing pearl ring by a nervous lobster in a rented tuxedo, a pigeon string quartet playing, a neighbour's cat watching with popcorn, a billboard reads 'SHE SAID MAYBE'"
+needs = ["outdoor"]
 
 [[scene]]
 text = "sneaking past a sleeping giant sloth night watchman snoring in a hammock slung across a museum hall, carrying a stolen golden trophy under one arm, tiptoeing over a laser grid while the sloth's slipper dangles one inch from a floor alarm, a plaque reads 'PLEASE DO NOT TOUCH THE EXHIBITS'"
 
 [[scene]]
 text = "serving as the referee in a furious arm-wrestling final between an octopus champion in a leather jacket and a raccoon in a sleeveless denim vest, eight arms against two on a chrome table, the crowd of foam-finger-waving fish gasping, a banner reads 'EIGHT ARMS, NO MERCY'"
+needs = []
 
 [[scene]]
-text = "teaching a karaoke duet to a very embarrassed yeti in a sparkly jacket, both gripping one chrome microphone on a submarine stage, a disco ball spinning, a row of retired sea monsters in the front rows swaying with lighters, one holding up a score card, a neon sign reads 'CALAMARI KARAOKE'"
+text = "teaching a karaoke duet to a very embarrassed yeti in a sparkly jacket, both gripping one chrome microphone on a little stage, a disco ball spinning, a row of retired sea monsters in the front rows swaying with lighters, one holding up a score card, a neon sign reads 'CALAMARI KARAOKE'"
+needs = ["indoor"]
 
 [[scene]]
 text = "refereeing a roller-disco chase on a mall's polished floor: a rubber-duck-masked burglar on skates fleeing with a bag of pennies from a fountain, three furious mall-cop badgers in hot pursuit toppling a pretzel stand, bystanders diving out of the way, a sign reads 'NO REFUNDS, ONLY CRABS'"

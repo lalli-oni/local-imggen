@@ -628,7 +628,7 @@ def test_daily_test_tool(comfy, daily_conf, on_c_drive, stub_calls, tulu, monkey
 
     import mcp_server
     monkeypatch.setattr(mcp_server, "JOBS", {})
-    assert set(inspect.signature(mcp_server.daily_test).parameters) == {"date", "parts", "seed", "preview"}
+    assert set(inspect.signature(mcp_server.daily_test).parameters) == {"date", "parts", "seed", "preview", "setting"}
     daily_conf(preset="wallpaper", cast=["tulu"])
     summary = mcp_server.daily_test(date="2026-11-05", preview=False)[0]
     assert summary["status"] == "done", summary
@@ -636,3 +636,86 @@ def test_daily_test_tool(comfy, daily_conf, on_c_drive, stub_calls, tulu, monkey
     assert not _wallpaper_calls(stub_calls)
     bad = mcp_server.daily_test(date="yesterday", preview=False)[0]
     assert bad["status"] == "error" and "yesterday" in bad["error"]
+
+
+# ---------------------------------------------------------------- settings (#175)
+
+PLACES = {"beach": {"text": "on a beach", "tags": ["outdoor"]}, "mall": {"text": "in a mall", "tags": ["indoor"]},
+          "street": {"text": "on a street", "tags": ["outdoor"]}}
+
+
+@pytest.fixture
+def places(daily_conf, monkeypatch, tmp_path):
+    """One open scene (needs outdoor), the settings above and no absurd pairings unless asked."""
+    f = tmp_path / "s.toml"
+
+    def set_(needs='needs = ["outdoor"]', **kw):
+        f.write_text(f'[[scene]]\ntext = "dueling a crab."\n{needs}\n')
+        daily_conf(**{"scenes_file": str(f), "absurd": 0, "no_repeat_days": 1, **kw})
+        load = imagegen.load_config
+        monkeypatch.setattr(imagegen, "load_config", lambda: {**load(), "settings": PLACES})
+    return set_
+
+
+def _picks(days=30):
+    return [daily.plan(date(2026, 11, d))["setting"] for d in range(1, days + 1)]
+
+
+def test_open_scene_gets_a_setting_that_fits(tulu, places):
+    places()
+    assert set(_picks()) == {"beach", "street"}
+    p = daily.plan(date(2026, 11, 3))
+    assert f"dueling a crab. It all happens {PLACES[p['setting']]['text']}" in p["prompt"]
+    assert p["theme"] == "dueling a crab."  # the no-repeat history is the scene, not the pairing
+    assert p["setting"] == daily.plan(date(2026, 11, 3))["setting"]  # the date decides
+    assert any(x["from"] == "setting" and x["text"] == PLACES[p["setting"]]["text"] for x in p["prompt"].pieces)
+
+
+def test_absurd_pairings_ignore_needs(tulu, places):
+    places(absurd=1)
+    assert set(_picks()) == set(PLACES)
+
+
+def test_scene_with_its_own_place_gets_no_setting(tulu, places):
+    places(needs="")
+    p = daily.plan(date(2026, 11, 3))
+    assert p["setting"] is None and "It all happens" not in p["prompt"]
+    assert "It all happens in a mall" in daily.plan(date(2026, 11, 3), setting="mall")["prompt"]
+
+
+def test_setting_override(tulu, places):
+    places()
+    assert daily.plan(date(2026, 11, 3), setting="none")["setting"] is None
+    assert daily.plan(date(2026, 11, 3), setting="mall")["setting"] == "mall"
+    with pytest.raises(ValueError, match="unknown setting 'moon'.*beach"):
+        daily.plan(date(2026, 11, 3), setting="moon")
+
+
+def test_recent_setting_is_not_repeated(tulu, places, make_run):
+    places(no_repeat_days=7)
+    day = date(2026, 11, 10)
+    first = daily.plan(day)["setting"]
+    make_run(date=str(day - timedelta(days=1)), prompt="daily-x", daily={"setting": first})
+    assert daily.plan(day)["setting"] != first
+
+
+def test_unknown_need_is_an_error(tulu, places):
+    places(needs='needs = ["underground"]')
+    with pytest.raises(ValueError, match="underground"):
+        daily.plan(date(2026, 11, 3))
+
+
+def test_show_and_run_record_the_setting(tulu, places, comfy, stub_calls, capsys):
+    places(preset="wallpaper", cast=["tulu"])
+    assert daily.main(["--show", "--date", "2026-11-03", "--setting", "mall"]) == 0
+    assert "setting: mall" in capsys.readouterr().out
+    r = daily.run(date(2026, 11, 3), set_wallpaper=False, setting="mall")
+    assert json.loads((Path(r["run_dir"]) / "run.json").read_text())["daily"]["setting"] == "mall"
+
+
+def test_shipped_settings_fit_the_shipped_scenes():
+    d = daily.settings()
+    assert 6 <= len(d["settings"]) <= 8
+    open_scenes = [s for s in d["scenes"] if s["needs"] is not None]
+    assert open_scenes and all(daily.pick_setting({**d, "absurd": 0}, date(2026, 11, 1), s["needs"])
+                               for s in open_scenes)

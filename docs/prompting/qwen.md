@@ -8,6 +8,7 @@ Runs at cfg 1, so the negative is ignored. Slowest model here (150-300 s per ima
 
 ## Tested on tulu
 - **Signs need their exact text in quotes**, and the prompt should allow no other text. Without the text Qwen writes gibberish (seen across the dailies; `ref_prompt` in config.toml asks for "no other text").
+- **A setting appended after the scene** ("It all happens on a sunny beach...", #175) is untested: does it take, and does the stand-in survive? (unconfirmed)
 - **Don't describe tulu in a scene prompt** (seen, #52): a tulu look-alike stand-in came out a creepy realistic Cthulhu that the edit left alone. Use a generic stand-in for the character.
 - **Edits only swap what the prompt names as it really is in the scene** (tested, A/B in #52): "the creature" changed nothing; "the man in the mascot head playing the guitar" swapped. Look at the scene, then name what is in it.
 - **A busy scene makes "the main character" ambiguous** (seen): crowd themes swapped the wrong creature. Give the scene one distinct hero ("a small round cartoon hero with big eyes") and name that in the edit (seen, 2 seeds, #150).
@@ -27,7 +28,7 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 - **The only model that drew the ref symbol correctly, but not reliably** (seen, 1 of 2 seeds): the other seed drew a wynn and overwrote the wrist screen. About 5 min per image with two images.
 
 ## Where the wording lives
-`gen daily`: `[daily] scene_prompt` / `cast_prompt` / `stand_in`, the sentences in `[daily.wording]` (hero stand-in, replace), `[daily] ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes (`hero`). `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
+`gen daily`: `[daily] scene_prompt` / `cast_prompt` / `stand_in`, the sentences in `[daily.wording]` (hero stand-in, replace), `[daily] ref_prompt` (wallpaper_ref), `scenes.toml` for directed scenes (`hero`, `needs`), and `[settings.*]` for where an open scene happens. `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
 
 ## A/B log
 | Date | Change | Seeds | Result |

@@ -53,7 +53,7 @@ Only these tools (`TOOLS` in tunnel.py), each with mcp_server.py's own code and 
 |---|---|
 | Read | doctor, list_presets, list_styles, recent_runs, run_info (a run's run.json, #103), view_image, get_job, project_list, project_get, character_list, character_get |
 | Render | generate, vary, edit, cutout (new files inside the output folder) |
-| Render | daily_test (#182): the daily wallpaper for a date. It cannot set the wallpaper (the tool has no such option), doesn't use up its theme, and adds a `test:` line to daily.log |
+| Render | daily_test (#182): the daily wallpaper for a date, optionally with another `setting` (#175). It cannot set the wallpaper (the tool has no such option), doesn't use up its theme, and adds a `test:` line to daily.log |
 | Read | project_doc (a project's .md/.txt docs), tunnel_status (which locks are on) |
 | Open writes (#151) | project_new (also `cast`: existing characters, locked or not, since it only reads them and the new project stays locked, #158), character_new (creating), project_generate (passes, GPU like generate; `stage=explore|converge|polish|current` with `source` (`P:N`, `CHARACTER:REF` or a path in output_dir) and `text` runs a character stage pass, docs/character-stages.md; picking the character's stage is `character_update`, which is locked), project_rate, project_note (votes and notes: you can overrule them on the board before a character changes) |
 | Gated, projects lock (#151) | project_update, project_promote, project_keep |
