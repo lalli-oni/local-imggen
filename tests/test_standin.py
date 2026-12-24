@@ -14,6 +14,7 @@ import standin
 from test_daily import _wallpaper_calls, daily_conf, on_c_drive, tulu  # noqa: F401 - fixtures
 
 BOX = [20, 10, 40, 30]
+ON = {"preset": "wallpaper_klein_lora"}  # off in config.toml
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ sys.exit({code})
 
 @pytest.fixture
 def plain(daily_conf):
-    daily_conf(themes=["on a beach"], months={}, weekdays={})
+    daily_conf(themes=["on a beach"], months={}, weekdays={}, repaint=ON)
 
 
 def _classes(wf):
@@ -126,7 +127,12 @@ def test_no_claude_skips_the_scene_job(tulu, plain, comfy, on_c_drive, monkeypat
                                     {"ref": "tulu.png"}])
 def test_days_without_a_repaint(tulu, claude, daily_conf, change, make_image, out_dir):
     make_image(out_dir / "tulu.png")
-    daily_conf(themes=["on a beach"], months={}, weekdays={}, **change)
+    daily_conf(**{"themes": ["on a beach"], "months": {}, "weekdays": {}, "repaint": ON, **change})
+    assert daily.plan()["repaint"] is None
+
+
+def test_off_in_the_shipped_config(tulu, claude, daily_conf):
+    daily_conf(themes=["on a beach"], months={}, weekdays={})
     assert daily.plan()["repaint"] is None
 
 

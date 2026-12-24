@@ -43,7 +43,7 @@ and tulu came out on-model in all four. A box tight around the stand-in gives a 
 (wings, arms): leave a generous margin.
 
 ## In `gen daily`
-`[daily.repaint]` in config.toml. The scene pass of `wallpaper_cast` runs alone, `claude -p` (the Windows install,
+`[daily.repaint]` in config.toml, **off by default** (`preset = "wallpaper_klein_lora"` turns it on). The scene pass of `wallpaper_cast` runs alone, `claude -p` (the Windows install,
 see `standin.py`) returns the stand-in's box and what it is doing, the box grows by `margin` on every side, and this
 preset repaints it. The day's post steps (CRT) go on the finished image. Any failure falls back to the Qwen swap with
 the same seed. `run.json` `daily.repaint` has the box, or `fell_back` with the reason. It only runs for one image whose
@@ -53,3 +53,7 @@ Check that WSL can run it:
 ```
 claude.exe --version
 ```
+
+First real daily (2026-12-24, one scene, same seed for all): noise 1.0 with the 20% margin drew tulu on a pale backdrop
+in a hard rectangle. No margin blended far better but the box edge still showed at the head. 0.85 kept the rectangle;
+0.7 blended but tulu took on the stand-in's yellow. Not good enough, so it is off.
