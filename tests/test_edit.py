@@ -294,3 +294,35 @@ def test_edit_ref_errors(comfy, make_image):
 def test_cli_edit_ref(comfy, make_image, capsys):
     assert imagegen.main(["edit", str(make_image()), "x", "--ref", str(make_image("r.png"))]) == 0
     assert [n["class_type"] for n in comfy.workflows()[0].values()].count("LoadImage") == 2
+
+
+def test_edit_ref_is_padded_not_stretched(comfy, make_image):
+    sword = make_image("sword.png", (100, 800), color=(255, 255, 255))
+    im = Image.open(sword)
+    im.paste((0, 0, 0), (10, 10, 90, 790))
+    im.save(sword)
+    imagegen.edit(str(make_image()), "x", refs=[str(sword)], seed=1)
+    ref = Image.open(io.BytesIO(comfy.uploads[comfy.workflows()[0]["20"]["inputs"]["image"]])).convert("L")
+    dark = ref.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert abs((dark[2] - dark[0]) / (dark[3] - dark[1]) - 80 / 780) < 0.01  # the 80x780 bar keeps its shape
+
+
+def test_light_cutout_ref_goes_on_black(tmp_path):
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    im.paste((255, 255, 255, 255), (50, 50, 150, 150))
+    im.save(tmp_path / "white.png")
+    out = Image.open(io.BytesIO(imagegen.prepare_ref(tmp_path / "white.png"))).convert("L")
+    assert out.getextrema() == (0, 255)
+
+
+def test_empty_ref_is_no_ref_and_prop_edit_is_no_cast_pass(comfy, make_image):
+    imagegen.edit(str(make_image()), "x", refs=[""], seed=1)
+    assert [n["class_type"] for n in comfy.workflows()[0].values()].count("LoadImage") == 1
+    run = imagegen.edit(str(make_image()), "x", refs=[str(make_image("r.png"))], seed=1)
+    assert json.loads((Path(run["run_dir"]) / "run.json").read_text())["cast_prompt"] is None
+
+
+def test_single_ref_graph_refuses_extra_refs():
+    template = json.loads((imagegen.ROOT / "workflows" / "flux2_klein_edit_ref.json").read_text())
+    with pytest.raises(ValueError, match="takes one ref"):
+        imagegen.expand_refs(template, 2)

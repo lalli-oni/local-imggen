@@ -1127,10 +1127,11 @@ def _on_canvas(im, canvas: tuple[int, int]):
 
 
 def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
-                   canvas: tuple[int, int] | None = None) -> tuple[bytes, bytes | None, tuple[int, int]]:
+                   canvas: tuple[int, int] | None = None,
+                   background: tuple[int, int, int] = (255, 255, 255)) -> tuple[bytes, bytes | None, tuple[int, int]]:
     """Load the source (and optional mask) as PNG bytes at an SDXL-friendly size.
 
-    Transparency is flattened onto white, so icons and cut-outs work as sources.
+    Transparency is flattened onto `background` (white), so icons and cut-outs work as sources.
     Mask: white = repaint, black = keep. It is resized to the source's size and its edge is
     feathered by MASK_FEATHER px, so pixels just outside the white area blend a little.
     Output is at this ~1 MP size, not the source's resolution. size_fn(w, h) picks another size
@@ -1148,7 +1149,7 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
     im = ImageOps.exif_transpose(Image.open(path))  # phone photos: apply the EXIF rotation
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
-        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg = Image.new("RGB", im.size, background)
         bg.paste(im, mask=im.getchannel("A"))
         im = bg
     if canvas is not None:
@@ -1163,6 +1164,21 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
         m = png(mk.convert("L").resize(size, Image.LANCZOS)
                 .filter(ImageFilter.GaussianBlur(MASK_FEATHER)).convert("RGB"))
     return src, m, size
+
+
+def prepare_ref(path: Path) -> bytes:
+    """A second image for an edit (#169) as PNG bytes. Its shape is the point, so it is padded onto the
+    closest edit size, never stretched; a light cut-out (a white logo on transparency) goes on black, not white."""
+    from PIL import Image, ImageOps, ImageStat
+    im = ImageOps.exif_transpose(Image.open(path))
+    background = (255, 255, 255)
+    if im.mode in ("RGBA", "LA", "P"):
+        rgba = im.convert("RGBA")
+        opaque = rgba.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+        clear = rgba.getchannel("A").getextrema()[0] < 128
+        if clear and opaque.getbbox() and ImageStat.Stat(rgba.convert("L"), opaque).mean[0] > 200:
+            background = (0, 0, 0)
+    return prepare_source(path, canvas=kontext_size(*im.size), background=background)[0]
 
 
 def box_mask(size: tuple[int, int], box: str, out: Path):
@@ -1435,6 +1451,9 @@ def expand_refs(template: dict, n: int) -> dict:
                     if k and slot in inputs:
                         raise ValueError(f"cast workflow: {slot} is taken, the refs need image_{first}..")
                     inputs[slot] = [cid, v[1]]
+    linked = {v[0] for node in wf.values() for v in node.get("inputs", {}).values() if isinstance(v, list)}
+    if unused := [cid for cid in ids[1:] if cid not in linked]:
+        raise ValueError(f"this workflow takes one ref image, got {n} ({len(unused)} would be ignored)")
     return wf
 
 
@@ -1571,6 +1590,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         if not src_path.is_file():
             raise FileNotFoundError(src_path)
     max_refs = MAX_REFS
+    refs = [r for r in (refs or []) if r]  # an empty --ref "$UNSET" is no ref
     if edit:
         workflow = p["edit_workflow"]
         if refs and p.get("edit_ref_workflow"):  # #169: a second image (a prop, rune, outfit) for the edit
@@ -1597,7 +1617,6 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         src_png, mask_png, src_size = prepare_source(src_path, mask_path)
     template_text = (ROOT / "workflows" / workflow).read_text()
     template = json.loads(template_text)
-    refs = [r for r in (refs or []) if r]
     ref_paths: list[Path] = []
     if takes_refs(template_text):
         if src_path is not None and not edit:
@@ -1649,7 +1668,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             raise ValueError(f"preset '{preset}' has no cast_prompt: pass one")
         tmpl = pieces.replace(tmpl, "{images}", image_list(len(ref_paths)))
         params["cast_prompt"], cast_pieces = str(tmpl), tmpl.pieces
-        ref_pngs = [prepare_source(r, size_fn=kontext_size)[0] for r in ref_paths]
+        ref_pngs = [prepare_ref(r) if edit and not is_cast_preset(p) else prepare_source(r, size_fn=kontext_size)[0]
+                    for r in ref_paths]
 
     now = datetime.now()
     run_dir = Path(conf["output_dir"]).expanduser() / now.strftime("%Y-%m-%d") / \
@@ -1686,8 +1706,9 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             except OSError as e:
                 log(f"warning: could not save {SHEET_SOURCE}: {e}")
         if ref_paths:
-            source = {**(source or {}), "refs": [],
-                      "cast_prompt": full_prompt if cast_edit else params["cast_prompt"]}
+            source = {**(source or {}), "refs": [],  # a ref edit that is no cast pass has no cast_prompt (#169)
+                      "cast_prompt": (full_prompt if is_cast_preset(p) else None) if cast_edit
+                      else params["cast_prompt"]}
             for k, (path, data) in enumerate(zip(ref_paths, ref_pngs), 1):
                 params[f"ref_{k}"] = comfy.upload(data, f"imagegen-ref-{hashlib.sha1(data).hexdigest()[:16]}.png")
                 ref = {"path": str(path), "file": f"ref-{k}.png"}
@@ -2279,7 +2300,7 @@ def main(argv: list[str]) -> int:
         _add_style_arg(ep, "a [styles.NAME] look to add to the instruction (default: nothing is added)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
                         help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
-                             "klein/klein3 take one, qwen many; wallpaper_cast re-runs only the cast pass of a daily")
+                             "klein/klein3 take one, qwen many; small symbols/lettering are only roughly copied; wallpaper_cast re-runs only the cast pass of a daily")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
         run = edit(a.path, a.instruction, a.count, a.preset, a.seed, a.steps, a.guidance, a.label,

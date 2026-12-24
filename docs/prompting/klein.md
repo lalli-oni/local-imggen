@@ -62,6 +62,6 @@ Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting
 | 2026-12-24 | tulu's features first vs after the scene (`wallpaper_klein_lora`, 8 steps, `synthwave_open`) | 100-102, 3 scenes | first wins: feast much better, tug better, taco no gain (`round1-word-order.jpg`) |
 | 2026-12-24 | 8 vs 16 steps, features first | 100-102, 3 scenes | baseline (8) stays: no clear gain (`round2-steps.jpg`) |
 | 2026-12-24 | `synthwave_open` vs `synthwave`, features first, 8 steps | 100-102, 3 scenes | baseline (`synthwave_open`) stays: `synthwave` adds panelling and carpet in nearly every image (`round3-style.jpg`) |
-| 2026-12-24 | `--ref` thorn: add "the upright line sticks out above and below the triangle. Keep ... the wrist screen" | 1, 2 | no better: rune still wrong 2/2, screen still overwritten 2/2 (runs 155003 baseline, 161021) |
+| 2026-12-24 | `--ref` thorn (two changes at once, so not a clean A/B): add "the upright line sticks out above and below the triangle. Keep ... the wrist screen" | 1, 2 | no better: rune still wrong 2/2, screen still overwritten 2/2 (runs 155003 baseline, 161021) |
 
 Sheets with every image: `/mnt/project-files/lora-eval/klein-wallpaper-tuning/`.
