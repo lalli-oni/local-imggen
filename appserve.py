@@ -315,7 +315,8 @@ def character_detail(name: str, paths: Paths) -> dict:
 
     st = ch["state"]
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
-            "description": st.get("description", ""), "palette": st.get("palette") or [], "refs": refs(st),
+            "description": st.get("description", ""), "features": st.get("features", ""), "keep": st.get("keep", ""),
+            "palette": st.get("palette") or [], "refs": refs(st),
             "used_by": characters.used_by(name), "tunnel_unlocked": tunlocks.is_unlocked("character", name),
             "versions": [{"version": v["version"], "at": v["at"], "author": v["author"], "note": v["note"],
                           "changed": v["changed"], "stage": v["state"].get("stage", "explore"),
@@ -420,6 +421,7 @@ def prompts_overview(index: RunIndex) -> dict:
                      "kind": "edit" if "edit_workflow" in p and "workflow" not in p else "image",
                      "styles": imagegen.split_styles(p.get("styles")), "suffix": imagegen.default_text(p, f"preset {n}"),
                      "negative_extra": p.get("negative_extra", ""), "post": p.get("post", []),
+                     "character": p.get("character"), "trigger": p.get("trigger"),
                      "size": f"{p['width']}x{p['height']}" if "width" in p and "height" in p else None,
                      "daily": n == daily_preset}
                     for n, p in presets.items()],
@@ -441,6 +443,7 @@ def prompts_overview(index: RunIndex) -> dict:
             ch = characters.load(name)
             out["characters"].append({"name": name, "title": ch["title"], "stage": stages.character_stage(ch),
                                       "description": ch["state"].get("description", ""),
+                                      "features": ch["state"].get("features", ""), "keep": ch["state"].get("keep", ""),
                                       "projects": sorted(characters.used_by(name))})
         except (OSError, ValueError, KeyError) as e:
             errors.append(f"character {name}: {e}")

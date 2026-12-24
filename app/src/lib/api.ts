@@ -180,6 +180,8 @@ export interface Character {
 	version: number;
 	stage: StageName;
 	description: string;
+	features: string;
+	keep: string;
 	palette: string[];
 	refs: Ref[];
 	used_by: Record<string, { pin: number | null; assets: string[] }>;
@@ -252,6 +254,8 @@ export interface Prompts {
 		styles: string[];
 		suffix: string;
 		negative_extra: string;
+		character: string | null;
+		trigger: string | null;
 		post: string[];
 		size: string | null;
 		daily: boolean;
@@ -272,7 +276,7 @@ export interface Prompts {
 		ideas: string[];
 		needs_text: boolean;
 	}[];
-	characters: { name: string; title: string; stage: StageName; description: string; projects: string[] }[];
+	characters: { name: string; title: string; stage: StageName; description: string; features: string; keep: string; projects: string[] }[];
 	projects: {
 		slug: string;
 		title: string;

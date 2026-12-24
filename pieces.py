@@ -38,12 +38,14 @@ def replace(text: str, old: str, new: str) -> Prompt:
 
 
 def trim_start(text: str, n: int) -> Prompt:
-    """text without its first n characters; the pieces lose them too, in order."""
-    out, left = [], n
+    """text without its first n characters; the pieces lose them too. The separators between pieces belong
+    to nobody, so each piece is found in the text first."""
+    out, end = [], 0
     for p in found(text):
-        cut = min(left, len(p["text"]))
-        left -= cut
-        out.append({**p, "text": p["text"][cut:]})
+        at = text.find(p["text"].strip(" ,"), end)
+        start = end if at < 0 else at - (len(p["text"]) - len(p["text"].lstrip(" ,")))
+        end = start + len(p["text"])
+        out.append({**p, "text": p["text"][max(0, n - start):]})
     return Prompt(text[n:], out)
 
 

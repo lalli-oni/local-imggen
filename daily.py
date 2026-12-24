@@ -331,6 +331,9 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
     wording = str(d["wording"].get("keep") or "")
     keep = pieces.fill(wording, "[daily.wording] keep", keep=pieces.of(words, "character", first)) if words else ""
     tmpl = (d["ref_prompt"] or "").strip()
+    if first and not words and "{keep}" in tmpl:
+        imagegen.log(f"note: {first} has no `keep` words, so ref_prompt asks to keep nothing extra: "
+                     f"gen char set {first} --keep \"...\"")
     if not tmpl:
         return scene
     if "{scene}" not in tmpl:

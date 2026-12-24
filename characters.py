@@ -97,8 +97,9 @@ def _apply(ch: dict, description: str | None = None, palette: list[str] | None =
     if description is not None:
         st["description"] = description.strip()
     for key, words in (("features", features), ("keep", keep)):
-        if words is not None:
-            st[key] = words.strip().strip(",").strip()
+        words = None if words is None else words.strip().strip(",").strip()
+        if words is not None and words != st.get(key, ""):
+            st[key] = words
     if palette is not None:
         bad = [c for c in palette if not _HEX.match(c)]
         if bad:

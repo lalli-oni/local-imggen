@@ -299,7 +299,7 @@ def character_lead(p: dict, preset: str):
     def lead(q: str):
         head = []
         if trigger:
-            rest = re.sub(rf"^\s*{re.escape(trigger)}(?!\w)[\s,]*", "", q)
+            rest = re.sub(rf"^\s*{re.escape(trigger)}\s*(?:,[\s,]*|$)", "", q)
             if not re.search(rf"(?<!\w){re.escape(trigger)}(?!\w)", rest):
                 head.append(pieces.of(trigger, "preset", preset))
                 q = pieces.trim_start(q, len(q) - len(rest))
@@ -1913,7 +1913,8 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         if prompt is None:
             raise ValueError(f"no sidecar JSON next to {src.name}; pass a prompt")
         # the sidecar's record of who owns what, without the preset/style text this run adds again
-        if kept := [x for x in meta.get("pieces") or [] if x["text"].strip(" ,\n") in prompt]:
+        if kept := [x for x in meta.get("pieces") or []
+                    if x["owner"] not in ("preset", "style") and x["text"].strip(" ,\n") in prompt]:
             prompt = pieces.Prompt(prompt, kept)
     if negative is None:
         negative = meta.get("user_negative")

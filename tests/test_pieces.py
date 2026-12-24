@@ -94,6 +94,7 @@ def _node(wf, class_type):
     ("tulu_lora, lil tulu fishing", f"tulu_lora, {FEATURES}, lil tulu fishing"),
     (f"tulu_lora, {FEATURES}, lil tulu fishing", f"tulu_lora, {FEATURES}, lil tulu fishing"),
     ("a photo of tulu_lora", f"{FEATURES}, a photo of tulu_lora"),
+    ("tulu_lora waves", f"{FEATURES}, tulu_lora waves"),
 ])
 def test_lora_preset_leads_with_the_trigger_and_the_characters_features(tulu, comfy, typed, sent):
     characters.set_state("tulu", features=FEATURES)
@@ -132,3 +133,13 @@ def test_character_words_stale_nothing(tulu):
     st = characters.load("tulu")["state"]
     assert (st["features"], st["keep"]) == (FEATURES, "short rounded tail")
     assert not characters.stale_reasons("tulu", 1)
+
+
+def test_vary_keeps_the_recorded_pieces_whole(tulu, comfy, tmp_path):
+    """The stored pieces don't include the separators, so moving a leading trigger must not eat the next piece."""
+    characters.set_state("tulu", features=FEATURES)
+    run = imagegen.generate("tulu_lora, lil tulu fishing", "wallpaper_klein_lora", seed=1, styles=[])
+    mask = imagegen.box_mask((1536, 864), "0.4,0.3,0.2,0.4", tmp_path / "m.png")
+    again = imagegen.vary(run["images"][0]["path"], count=1, preset="wallpaper_klein_lora", styles=[], mask=str(mask))
+    texts = [p["text"].strip(" ,") for p in _read(Path(again["run_dir"]) / "run.json")["pieces"]]
+    assert texts == ["tulu_lora", FEATURES, "lil tulu fishing"]

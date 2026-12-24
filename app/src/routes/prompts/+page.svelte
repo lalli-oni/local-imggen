@@ -23,9 +23,9 @@
 	);
 	const styles = $derived(data.styles.filter((s) => has(s.name, s.description, s.suffix)));
 	const presets = $derived(
-		data.presets.filter((p) => has(p.name, p.description, p.model, p.suffix, p.negative_extra))
+		data.presets.filter((p) => has(p.name, p.description, p.model, p.suffix, p.negative_extra, p.trigger, p.character))
 	);
-	const characters = $derived(data.characters.filter((c) => has(c.name, c.title, c.description)));
+	const characters = $derived(data.characters.filter((c) => has(c.name, c.title, c.description, c.features, c.keep)));
 	const projects = $derived(
 		data.projects.filter((p) =>
 			has(p.slug, p.title, p.prompt, ...Object.entries(p.snippets).flat())
@@ -158,6 +158,7 @@
 					</div>
 					<span class="small muted">{p.description}</span>
 					{#if p.styles.length}<span class="small">styles: {p.styles.join(', ')}</span>{/if}
+					{#if p.character}<span class="small">starts with: <code>{p.trigger ? `${p.trigger}, ` : ''}{p.character}'s features</code></span>{/if}
 					{#if p.suffix}<span class="small">adds: <code>{p.suffix}</code></span>{/if}
 					{#if p.negative_extra}<span class="small muted">avoid: <code>{p.negative_extra}</code></span>{/if}
 				</li>
@@ -212,6 +213,8 @@
 						<StageBadge stage={c.stage} />
 					</div>
 					<p class="prompt">{c.description || '(no description yet)'}</p>
+					{#if c.features}<p class="small"><strong>features</strong>: <span class="muted">{c.features}</span></p>{/if}
+					{#if c.keep}<p class="small"><strong>keep</strong>: <span class="muted">{c.keep}</span></p>{/if}
 					{#if c.projects.length}<p class="small muted">in {c.projects.join(', ')}</p>{/if}
 				</div>
 			{/each}
