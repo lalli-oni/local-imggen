@@ -1,5 +1,5 @@
 ---
-model: character LoRAs (klein 4B `tulu_lora` so far)
+model: character LoRAs (`tulu_lora` on klein 4B and klein3)
 presets: those running a LoRA (`wallpaper_klein_lora`, `wallpaper_klein3_lora`)
 ---
 # Prompting with a character LoRA
@@ -7,7 +7,7 @@ presets: those running a LoRA (`wallpaper_klein_lora`, `wallpaper_klein3_lora`)
 A LoRA works for one model family only; the klein3 one (`wallpaper_klein3_lora`) has not been tried in ComfyUI yet, and Qwen and Boogu LoRAs are not trained. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
 
 ## Where the wording lives
-`synthwave_open` and `[presets.wallpaper_klein_lora]` in config.toml; workflows `flux2_klein_lora_*.json`. Setup: [../lora-wallpapers.md](../lora-wallpapers.md).
+`synthwave_open`, `[presets.wallpaper_klein_lora]` and `[presets.wallpaper_klein3_lora]` in config.toml; workflows `flux2_klein_lora_*.json` and `flux3_klein_lora_*.json`. Setup: [../lora-wallpapers.md](../lora-wallpapers.md).
 
 ## Rules to start from
 - **Features go right after the trigger, before the scene** (tested, 3 scenes x 3 seeds): details and the exact prompts are in [klein.md](klein.md).

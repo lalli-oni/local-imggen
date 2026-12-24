@@ -22,7 +22,7 @@ Not tried yet. The prompt rules are in [lora.md](lora.md).
 - **Keeps the rest of the picture** (tested, 4 runs), but a thorn rune (ᚦ) came out small and wrong every time (tested, 2 wordings x 2 seeds).
 
 ## Where the wording lives
-Same `[styles.*]` as the other presets.
+Same `[styles.*]` as the other presets. `[presets.wallpaper_klein3_lora]` adds `trigger` and the character's features.
 
 ## Maker advice
 Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us.

@@ -52,7 +52,7 @@ and tulu came out on-model in all four. A box tight around the stand-in gives a 
 (wings, arms): leave a generous margin.
 
 ## klein3 (`wallpaper_klein3_lora`)
-The same preset on FLUX 3 klein 5.6B (16 steps) with the klein3 tulu LoRA (`training/configs/klein3-v2.yaml`). It needs
+The same preset on FLUX 3 klein 5.6B (16 steps) with the klein3 tulu LoRA (`training/configs/klein3-v2.yaml`, PR #171). It needs
 the `klein3` model files (`models/flux3-klein.sh`) and the same character words. **Untested:** the LoRA was trained on
 klein3 Base with ai-toolkit, and whether ComfyUI loads it on the distilled klein3 has not been checked. ComfyUI does not
 fail on a LoRA whose keys it can't match; it logs `lora key not loaded` and draws without it.
