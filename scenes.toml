@@ -6,8 +6,8 @@
 #   hero = optional: what the main character is drawn as before the swap (default [daily] hero, "small round
 #          cartoon hero"). The scene is asked for it and the swap replaces exactly it (tested: one swap, rest untouched).
 #   cast = optional ["name", ...] to cast other characters than [daily] cast (they need a ref image).
-#   needs = optional (#175): the text names no place, so a [settings] one from config.toml is added. List the tags
-#          the setting must have ("indoor", "outdoor"), or [] for anywhere. Leave needs out when the place is the joke.
+#   needs = optional (#175): the text names no place, so a [places] one from config.toml is added. List the tags
+#          the place must have ("indoor", "outdoor"), or [] for anywhere. Leave needs out when the place is the joke.
 # `gen daily --show` previews a day. A Claude thread writes more of these in batches; keep the old ones.
 
 [[scene]]

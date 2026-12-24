@@ -20,15 +20,15 @@ Settings live in config.toml under [daily]:
            (ignored when stand_in = "")
   scenes_file  (#150) a TOML file of `[[scene]]` tables, text = a whole directed tableau (who does what to whom,
            props worked in) and an optional cast = ["name", ...]. Written ahead in batches by a Claude thread.
-           A scene with needs = [...] names no place of its own and gets a setting (below); without needs it keeps its place.
+           A scene with needs = [...] names no place of its own and gets a place (below); without needs it keeps its place.
            Wins over months/weekdays/themes (not over `dates`), no repeat within no_repeat_days
   props, props_per_day  [daily.props] category = [items]: each day props_per_day items, from as many different
            categories, picked by the date, are added to the theme ("..., with a boombox and a DeLorean")
   themes   the scene for the day, picked at random (by the date: a re-run that day gets the same theme,
            with a new seed) from the ones the past daily runs haven't used in the last no_repeat_days
   no_repeat_days  at least this many days between two uses of a theme (default 7)
-  [settings.NAME]  (#175) where a scene happens: text ("in a shopping mall") and tags. An open scene (one with
-           needs) gets a setting whose tags cover its needs, not one used in the last no_repeat_days
+  [places.NAME]  (#175) where a scene happens: text ("in a shopping mall") and tags. An open scene (one with
+           needs) gets a place whose tags cover its needs, not one used in the last no_repeat_days
   absurd   chance (0-1) that the pick ignores the needs, for an absurd pairing
   [daily.dates]    "MM-DD" (every year) or "YYYY-MM-DD" (one year: movable feasts) = a theme or a list
   [daily.months]   jan..dec = the same for a month
@@ -36,7 +36,7 @@ Settings live in config.toml under [daily]:
                    The most specific entry for a day replaces `themes`: YYYY-MM-DD, MM-DD, month, weekday.
 
 Runs land in the normal output folder (<date>/<time>-<preset>-daily-<theme>/), so `gen recent` lists them;
-run.json gets a "daily" entry (date, theme, setting, character versions). Every attempt adds one line to
+run.json gets a "daily" entry (date, theme, place, character versions). Every attempt adds one line to
 <output_dir>/daily.log. On any failure (ComfyUI down, a cast character missing, ...) the wallpaper is left
 alone, the reason goes to the log and stderr, and the exit code is 1.
 
@@ -72,11 +72,11 @@ def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
          "stand_in": "", "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
          "wording": {}, "absurd": 0.1, **conf.get("daily", {})}
     d["scenes"] = load_scenes(d["scenes_file"])
-    d["settings"] = load_settings(conf)
+    d["places"] = load_places(conf)
     for sc in d["scenes"]:
         needs = set(sc["needs"] or [])
-        if d["settings"] and not any(needs <= set(s["tags"]) for s in d["settings"].values()):
-            raise ValueError(f"{d['scenes_file']}: no [settings] has all the tags {', '.join(sorted(needs))}")
+        if d["places"] and not any(needs <= set(s["tags"]) for s in d["places"].values()):
+            raise ValueError(f"{d['scenes_file']}: no [places] has all the tags {', '.join(sorted(needs))}")
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
     for key, names in (("months", MONTHS), ("weekdays", DAYS)):
@@ -188,24 +188,24 @@ def _pool(value) -> list[str]:
 DAILY_LABEL = "daily-"  # run() labels a daily run's folder with this prefix and the theme's slug
 
 
-def load_settings(conf: dict) -> dict[str, dict]:
-    """[settings.NAME] (#175): {name: {text, tags}}."""
+def load_places(conf: dict) -> dict[str, dict]:
+    """[places.NAME] (#175): {name: {text, tags}}."""
     out = {}
-    for name, s in conf.get("settings", {}).items():
+    for name, s in conf.get("places", {}).items():
         text = s.get("text") if isinstance(s, dict) else None
         tags = s.get("tags", []) if isinstance(s, dict) else None
         if not isinstance(text, str) or not text.strip() or not isinstance(tags, list):
-            raise ValueError(f"[settings.{name}] needs text = \"...\" (and tags = [\"...\"] if given)")
+            raise ValueError(f"[places.{name}] needs text = \"...\" (and tags = [\"...\"] if given)")
         out[name] = {"text": text.strip(), "tags": [str(t) for t in tags]}
     return out
 
 
-def pick_setting(d: dict, day: date, needs: list[str], recent: dict[str, date] | None = None) -> str | None:
-    """A setting's name for a scene: one whose tags cover `needs`, or (the `absurd` chance) any of them. Skips
+def pick_place(d: dict, day: date, needs: list[str], recent: dict[str, date] | None = None) -> str | None:
+    """A place's name for a scene: one whose tags cover `needs`, or (the `absurd` chance) any of them. Skips
     those used within no_repeat_days (all used: the one(s) longest ago). The date decides, like pick_theme."""
-    rng = random.Random(f"settings:{day.isoformat()}")
+    rng = random.Random(f"places:{day.isoformat()}")
     absurd = rng.random() < float(d["absurd"])
-    pool = sorted(n for n, s in d["settings"].items() if absurd or set(needs) <= set(s["tags"]))
+    pool = sorted(n for n, s in d["places"].items() if absurd or set(needs) <= set(s["tags"]))
     if not pool:
         return None
     recent = recent or {}
@@ -218,7 +218,7 @@ def pick_setting(d: dict, day: date, needs: list[str], recent: dict[str, date] |
 
 
 def recent_themes(conf: dict, day: date, days: int, key: str = "theme") -> dict[str, date]:
-    """{theme (or another `daily` key, such as "setting"): the last day it was used} over the `days` days before `day`, from past daily runs' run.json.
+    """{theme (or another `daily` key, such as "place"): the last day it was used} over the `days` days before `day`, from past daily runs' run.json.
 
     A run's day is its `daily.date` (`gen daily --date D` saves into today's folder but is for D); runs made
     before that was recorded fall back to the folder's date."""
@@ -310,7 +310,7 @@ def _literal_style(d: dict) -> pieces.Prompt:
 def load_scenes(path: str) -> list[dict]:
     """The directed scenes (#150) of [daily] scenes_file (relative = under the repo): `[[scene]]` tables with
     `text` (a whole tableau, props and other creatures included), an optional `cast` list of characters and
-    optional `needs` (#175): a list, possibly empty, means the text names no place and a setting is added."""
+    optional `needs` (#175): a list, possibly empty, means the text names no place and one is added."""
     if not str(path or "").strip():
         return []
     f = Path(path)
@@ -387,7 +387,7 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
         raise ValueError(f"[daily] ref_prompt: only {{scene}}, {{name}} and {{keep}} can be filled in ({e})") from None
 
 
-PLACES = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
+SPOTS = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
 
 
 def _name(name: str | None) -> str:
@@ -405,7 +405,7 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     if not isinstance(own, dict):
         raise ValueError("[daily.stand_ins]: use CHARACTER = \"a look-alike to draw in the scene\"")
     n = len(names)
-    places = [""] if n == 1 else [f" {PLACES[k]}" if k < len(PLACES) else f" number {k + 1}" for k in range(n)]
+    spots = [""] if n == 1 else [f" {SPOTS[k]}" if k < len(SPOTS) else f" number {k + 1}" for k in range(n)]
     # per character: its own look-alike ([daily.stand_ins], #52: the edit then only fixes the details), else stand_in
     looks = [str(own.get(nm) or stand_in).strip() if nm else stand_in for nm in names]
     hero = str(d.get("hero") or "").strip() if n == 1 and stand_in else ""  # one character only
@@ -413,17 +413,17 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
         stand_ins = _fill(d, "hero_stand_in", hero=hero)
         replace = _fill(d, "hero_replace", hero=hero)
     elif stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
-        def placed(look: str, place: str) -> pieces.Prompt:
-            return pieces.of(f"{look}{place}", "fixed wording", "[daily] stand_in")
+        def spotted(look: str, spot: str) -> pieces.Prompt:
+            return pieces.of(f"{look}{spot}", "fixed wording", "[daily] stand_in")
         if all(lk == looks[0] for lk in looks):
-            stand_ins = pieces.join([placed(looks[0], places[0]),
-                                     *(_fill(d, "another", place=pl) for pl in places[1:])])
+            stand_ins = pieces.join([spotted(looks[0], spots[0]),
+                                     *(_fill(d, "another", spot=pl) for pl in spots[1:])])
         else:
-            stand_ins = pieces.join([placed(lk, pl) for lk, pl in zip(looks, places)])
+            stand_ins = pieces.join([spotted(lk, pl) for lk, pl in zip(looks, spots)])
         if n == 1:
             replace = _fill(d, "replace")
         else:
-            replace = pieces.join([_fill(d, "replace_each", place=places[k], image=k + 2) for k in range(n)], " ")
+            replace = pieces.join([_fill(d, "replace_each", spot=spots[k], image=k + 2) for k in range(n)], " ")
     else:
         stand_ins = _fill(d, "empty")
         replace = pieces.join([_fill(d, "add", name=pieces.of(_name(nm), "character", nm), image=k + 2)
@@ -433,33 +433,33 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
 
 
 def plan(day: date | None = None, conf: dict | None = None, parts: dict | None = None,
-         setting: str | None = None) -> dict:
+         place: str | None = None) -> dict:
     """parts (#175): named prompt parts swapped for this run, as generate(parts=) takes them.
-    setting: a [settings] name to use whatever the scene, or "none"; None = the day's pick for an open scene."""
+    place: a [places] name to use whatever the scene, or "none"; None = the day's pick for an open scene."""
     day = day or date.today()
     conf = conf or imagegen.load_config()
     parts = dict(parts or {})
     d = settings(conf, parts)
-    if setting not in (None, "none") and setting not in d["settings"]:
-        raise ValueError(f"unknown setting '{setting}' (use none, {', '.join(d['settings'])})")
+    if place not in (None, "none") and place not in d["places"]:
+        raise ValueError(f"unknown place '{place}' (use none, {', '.join(d['places'])})")
     recent = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1)
     directed = pick_scene(d, day, recent)
     if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
         theme, where, props = directed["text"], "scenes", []
         d = {**d, "cast": directed["cast"] or d["cast"], "hero": directed["hero"] or d["hero"]}
         scene = pieces.of(theme, source="scene")
-        if setting is None and directed["needs"] is not None:
-            used_settings = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1, "setting")
-            setting = pick_setting(d, day, directed["needs"], used_settings)
+        if place is None and directed["needs"] is not None:
+            used_places = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1, "place")
+            place = pick_place(d, day, directed["needs"], used_places)
     else:
         theme, where = pick_theme(d, day, recent)
         d = {**d, "hero": ""}  # the generic stand-in works for the plain themes
         props = pick_props(d, day)
         scene = with_props(d, theme, props)
-    setting = None if setting == "none" else setting  # plain themes name their own place: only an explicit one
-    if setting:
-        scene = _fill(d, "setting", scene=pieces.of(scene.rstrip(" ,."), source="scene") if directed else scene,
-                      setting=pieces.of(d["settings"][setting]["text"], source="setting"))
+    place = None if place == "none" else place  # plain themes name their own place: only an explicit one
+    if place:
+        scene = _fill(d, "place", scene=pieces.of(scene.rstrip(" ,."), source="scene") if directed else scene,
+                      place=pieces.of(d["places"][place]["text"], source="place"))
     ref, refs, cast_prompt = None, [], None
     import characters
     if d["casting"]:  # the refs are the cast: no descriptions needed, and only the characters with a ref show
@@ -481,7 +481,7 @@ def plan(day: date | None = None, conf: dict | None = None, parts: dict | None =
     lead = imagegen.character_lead(preset, d["preset"])  # fails here
     return {"parts": parts, "gen_parts": gen_parts, "suffix": suffix, "look": look,
             "lead": str(lead("")),
-            "date": day.isoformat(), "theme": theme, "from": where, "setting": setting, "props": props, "prompt": prompt, "cast": used,
+            "date": day.isoformat(), "theme": theme, "from": where, "place": place, "props": props, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
             "preset": d["preset"], "count": max(1, int(d["count"])), "ref": ref,
@@ -508,7 +508,7 @@ def _log(line: str, conf: dict | None) -> None:
 
 
 def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool = True,
-        parts: dict | None = None, seed: int | None = None, test: bool = False, setting: str | None = None) -> dict:
+        parts: dict | None = None, seed: int | None = None, test: bool = False, place: str | None = None) -> dict:
     """Make today's wallpaper and set it. Raises (wallpaper untouched) on any failure; logs either way.
     test: see test_run; it overrides set_wallpaper."""
     conf = None
@@ -516,7 +516,7 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
     tag = "test: " if test else ""
     try:
         conf = imagegen.load_config()
-        p = plan(day, conf, parts, setting)
+        p = plan(day, conf, parts, place)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
         run = imagegen.generate(p["prompt"], p["preset"], p["count"], seed, label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
                                 source_image=p["ref"], edit=p["ref"] is not None, draws_scene=p["ref"] is not None,
@@ -526,7 +526,7 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
             raise RuntimeError(f"the run made no images ({run['run_dir']})")
         rf = Path(run["run_dir"]) / "run.json"
         meta = json.loads(rf.read_text())
-        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "setting", "props", "cast", "ref",
+        meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "place", "props", "cast", "ref",
                                                           "refs", "styles")}
         if p["parts"]:  # with a ref, generate() never sees the style's parts (they are in the prompt)
             meta["daily"]["parts"] = p["parts"]
@@ -549,9 +549,9 @@ TEST_WAIT = 30  # seconds: a caller is waiting, and ComfyUI is normally already 
 
 
 def test_run(day: str | None = None, parts: dict | None = None, seed: int | None = None,
-             setting: str | None = None) -> dict:
+             place: str | None = None) -> dict:
     """A daily run to try a change (MCP `daily_test`, #182): never sets the wallpaper, doesn't use up its theme."""
-    return run(date.fromisoformat(day) if day else None, TEST_WAIT, False, parts, seed, test=True, setting=setting)
+    return run(date.fromisoformat(day) if day else None, TEST_WAIT, False, parts, seed, test=True, place=place)
 
 
 USAGE_EPILOG = """Settings: [daily] in config.toml. Log: <output_dir>/daily.log.
@@ -569,16 +569,16 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--wait", type=float, default=DEFAULT_WAIT,
                     help=f"seconds to wait for ComfyUI to come up (default {DEFAULT_WAIT})")
     ap.add_argument("--open", action="store_true", help="open the contact sheet in the Windows browser")
-    ap.add_argument("--setting", metavar="NAME", help="use this [settings] place (or none) instead of the day's pick")
+    ap.add_argument("--place", metavar="NAME", help="use this [places] entry (or none) instead of the day's pick")
     imagegen._add_part_arg(ap)
     a = ap.parse_args(argv)
     parts = imagegen.parse_parts(a.parts)
     if a.show:
-        p = plan(a.date, parts=parts, setting=a.setting)
+        p = plan(a.date, parts=parts, place=a.place)
         print(f"{p['date']}: {p['theme']}  (from {p['from']})")
         print(f"preset:  {p['preset']} x{p['count']}" + (f", style {', '.join(p['styles'])}" if p["styles"] else ""))
-        if p["setting"]:
-            print(f"setting: {p['setting']}")
+        if p["place"]:
+            print(f"place:   {p['place']}")
         if p["props"]:
             print("props:   " + "; ".join(p["props"]))
         if p["ref"]:
@@ -601,7 +601,7 @@ def main(argv: list[str]) -> int:
                 print(f"look:    {p['look']}")
         return 0
     try:
-        r = run(a.date, a.wait, not a.no_set, parts, setting=a.setting)
+        r = run(a.date, a.wait, not a.no_set, parts, place=a.place)
     except Exception:
         return 1  # already logged with the reason
     imagegen._print_run(r, a.open)
