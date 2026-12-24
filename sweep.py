@@ -1,10 +1,10 @@
 """gen sweep (#17): one prompt, many settings, laid out as a labelled grid on one contact sheet.
 
     gen sweep "prompt" [-p klein,qwen] [--steps 4,8,16 | --steps klein=4,8,16 --steps qwen=15,25,40] [--cfg 3,5]
-              [--guidance G,..] [--style a,none] [--part NAME=TEXT ...] [--seeds N] [--seed S] [--size 1344x768] [--rows AXIS] [-y]
+              [--guidance G,..] [--lora-strength S,..] [--style a,none] [--part NAME=TEXT ...] [--seeds N] [--seed S] [--size 1344x768] [--rows AXIS] [-y]
 
 The axes are the model (a preset: its model and workflow, so this is also the model comparison for #64),
-style, steps, cfg, guidance and seed, plus one per named prompt part (#175: `--part sky=default --part
+style, steps, cfg, guidance, LoRA strength and seed, plus one per named prompt part (#175: `--part sky=default --part
 sky="..."` compares wordings). Every axis you give more than one value is varied; the result is the
 Cartesian product, one image per cell, the same prompt and the same seeds in every cell. An axis you leave
 out keeps each preset's own value (style: the preset's own look; use `--style none` to give every model
@@ -40,10 +40,10 @@ import bakeoff
 import imagegen
 
 MAX_CELLS = 16
-AXES = ("preset", "style", "steps", "cfg", "guidance", "seed")  # default row/column order
+AXES = ("preset", "style", "steps", "cfg", "guidance", "lora_strength", "seed")  # default row/column order
 NAMES = {"preset": "model", "style": "style", "steps": "steps", "cfg": "cfg", "guidance": "guidance",
-         "seed": "seed"}
-PARAM_AXES = ("steps", "cfg", "guidance")  # a workflow needs a {{key}} for these to do anything
+         "lora_strength": "lora strength", "seed": "seed"}
+PARAM_AXES = ("steps", "cfg", "guidance", "lora_strength")  # a workflow needs a {{key}} for these to do anything
 PART = "part:"  # the axis of a named prompt part (#175) is "part:NAME"; it comes after AXES
 KEEP = "default"  # a part's value that keeps the config's wording
 NA = object()  # a cell whose preset and styles have no such part
@@ -114,11 +114,12 @@ def _steps_map(steps, presets: list[str]) -> dict[str, list]:
 
 
 def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guidance=None, styles=None,
-         seeds: int = 1, seed: int | None = None, rows: str | None = None, parts: dict | None = None) -> dict:
+         seeds: int = 1, seed: int | None = None, rows: str | None = None, parts: dict | None = None,
+         lora_strength: list[float] | None = None) -> dict:
     """The grid without running anything: axes, rows, columns and one cell per combination.
     steps: a list (every model) or {"model": [..], "*": [..]} (per model, #94).
     parts: {name: text or [texts]} (#175); "default" = the config's wording. Each list with several is an axis.
-    cells: [{name, r, c, preset, steps, cfg, guidance, styles, parts, seed, label, skip}];
+    cells: [{name, r, c, preset, steps, cfg, guidance, lora_strength, styles, parts, seed, label, skip}];
     skip = why it isn't rendered."""
     pconf = conf["presets"]
     if not prompt.strip():
@@ -136,7 +137,14 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
             "steps": _union(per_steps.values()),
             "cfg": _uniq(list(cfg), "cfg") if cfg else [None],
             "guidance": _uniq(list(guidance), "guidance") if guidance else [None],
+            "lora_strength": _uniq(list(lora_strength), "LoRA strength") if lora_strength else [None],
             "seed": [base_seed + i for i in range(seeds)]}
+    for v in vals["lora_strength"]:
+        if v is not None:
+            imagegen.check_lora_strength(v)
+    if lora_strength and not set(presets) & set(imagegen.lora_presets(pconf)):  # even one value: no silent no-op
+        raise ValueError(f"no chosen preset has a LoRA; presets with one: "
+                         f"{', '.join(imagegen.lora_presets(pconf)) or 'none'}")
 
     part_axes = []
     for n, texts_ in (parts or {}).items():
@@ -155,7 +163,7 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
     varying = [a for a in axes if len(vals[a]) > 1]
     if not varying:
         raise ValueError("nothing to sweep: give an axis more than one value "
-                         "(-p a,b / --steps 4,8 / --cfg 3,5 / --guidance / --style a,none / --seeds 3 / "
+                         "(-p a,b / --steps 4,8 / --cfg 3,5 / --guidance / --lora-strength 0.6,1 / --style a,none / --seeds 3 / "
                          "--part sky=default --part sky=TEXT)")
     if rows is not None and rows not in varying and PART + rows in varying:
         rows = PART + rows
@@ -190,7 +198,7 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
             return f"{_axis_name(axis)}: {text}"
         if v is None:  # steps None = the model's own default (a preset without steps input is rare)
             return "steps preset default" if axis == "steps" else f"{axis} n/a"
-        return f"{axis} {_num(v)}"
+        return f"{_axis_name(axis)} {_num(v)}"
 
     def lab(axes, combo):
         return " · ".join(show(a, combo[a]) for a in axes)
@@ -252,6 +260,7 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
             imagegen.prompt_texts(conf, p, look, swap)  # swaps that contradict each other fail before any image
             cells.append({"name": f"c{len(cells) + 1:02d}", "r": r, "c": c, "preset": p,
                           "steps": eff["steps"], "cfg": eff["cfg"], "guidance": eff["guidance"],
+                          "lora_strength": eff["lora_strength"],
                           "styles": eff["style"], "parts": swap, "seed": eff["seed"], "skip": skip,
                           "label": lab(([row_axis] if row_axis else []) + col_axes, combo)})
     if unknown := [a for a in part_axes if a not in used]:  # a typo, or a part no cell has
@@ -269,12 +278,13 @@ def sweep(prompt: str, presets: list[str] | tuple[str, ...] = ("draft",), steps=
           cfg: list[float] | None = None, guidance: list[float] | None = None, styles: list[str] | None = None,
           seeds: int = 1, seed: int | None = None, size: tuple[int, int] | None = None, rows: str | None = None,
           confirm: bool = False, free: bool = True, label: str | None = None, interval: float = 1.0,
-          max_cells: int = MAX_CELLS, parts: dict | None = None) -> dict:
+          max_cells: int = MAX_CELLS, parts: dict | None = None,
+          lora_strength: list[float] | None = None) -> dict:
     """Run the sweep; returns the run dict (bakeoff.json's numbers are in run["bakeoff"], the grid in run["sweep"]).
     steps: a list for every model, or {"model": [..]} per model; parts: {name: [texts]} (see plan)."""
     conf = imagegen.load_config()
     pl = plan(prompt.strip(), list(presets), conf, steps, cfg, guidance, _style_sets(styles, conf), seeds, seed,
-              rows, parts)
+              rows, parts, lora_strength)
     todo = [c for c in pl["cells"] if not c["skip"]]
     if len(todo) > max_cells and not confirm:
         raise ValueError(f"{len(todo)} images is more than {max_cells}: that is a long run. "
@@ -295,7 +305,7 @@ def sweep(prompt: str, presets: list[str] | tuple[str, ...] = ("draft",), steps=
         def run(n, text):
             return imagegen.generate(text, c["preset"], 1, c["seed"], width=w, height=h, steps=c["steps"],
                                      cfg=c["cfg"], guidance=c["guidance"], styles=c["styles"],
-                                     parts=c["parts"],
+                                     parts=c["parts"], lora_strength=c["lora_strength"],
                                      label=f"sweep-{c['name']}-{imagegen.slug(text, 20)}")
         return run
     missing = {p: bakeoff._missing_nodes(comfy, pconf[p]["workflow"]) for p in dict.fromkeys(c["preset"] for c in todo)}
@@ -362,6 +372,7 @@ def main(argv: list[str]) -> int:
                     "--steps klein=4,8,16 --steps qwen=15,25,40 (a bare list covers the models not named)")
     ap.add_argument("--cfg", type=_list(float), metavar="A,B", help="CFG (SDXL, Qwen)")
     ap.add_argument("--guidance", type=_list(float), metavar="A,B", help="guidance (FLUX)")
+    ap.add_argument("--lora-strength", type=_list(float), metavar="A,B", help="LoRA strength, 0-2 (LoRA presets)")
     ap.add_argument("--style", help="comma-separated looks, e.g. synthwave,none (a+b = both; default: each preset's own)")
     ap.add_argument("--seeds", type=int, default=1, help="seeds per cell: base, base+1, ... (default 1)")
     ap.add_argument("--seed", type=int, help="base seed (default random)")
@@ -387,13 +398,14 @@ def main(argv: list[str]) -> int:
         try:  # show the size of the grid before refusing, so the answer can be a yes
             conf = imagegen.load_config()
             n = sum(not c["skip"] for c in plan(a.prompt.strip(), presets, conf, steps, a.cfg, a.guidance,
-                                                _style_sets(styles, conf), a.seeds, a.seed, a.rows, parts)["cells"])
+                                                _style_sets(styles, conf), a.seeds, a.seed, a.rows, parts,
+                                           a.lora_strength)["cells"])
             if n > MAX_CELLS and sys.stdin.isatty():
                 confirm = input(f"{n} images is a long run. Go on? [y/N] ").strip().lower() in ("y", "yes")
         except ValueError:
             pass  # sweep() raises the same error with its message
     run = sweep(a.prompt, presets, steps, a.cfg, a.guidance, styles, a.seeds, a.seed, a.size, a.rows, confirm,
-                not a.no_free, a.label, parts=parts)
+                not a.no_free, a.label, parts=parts, lora_strength=a.lora_strength)
     print(bakeoff.table(run))
     print(f"\ncontact sheet: {run['contact_sheet_windows'] or run['contact_sheet']}")
     print(f"numbers: {Path(run['run_dir']) / 'bakeoff.json'}")

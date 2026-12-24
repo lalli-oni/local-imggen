@@ -31,7 +31,7 @@ gen "tulu_lora, four tentacles over the mouth, small bat wings at its sides, lil
 - Traits leak to other characters: the walrus keeps tulu's wings and blush, other faces in the taco truck turn into tulu. Untested idea: describe the other character's own look, and avoid tentacled co-stars.
 - Long sign texts are mostly garbled at 8 and 16 steps.
 - Tulu comes out large and centred when alone in the action (feast).
-- LoRA strength is untested (1.0 everywhere).
+- LoRA strength is untested (1.0 everywhere). Try others with `gen sweep --lora-strength 0.6,0.8,1`.
 
 **For klein3**: likely to carry over are the feature-first order, the scene texts, the food wording and `synthwave_open`. Test again: steps, LoRA strength, and whether traits leak as much.
 

@@ -68,7 +68,7 @@ PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir
 RUN_PATH_ARGS = {"run_dir"}  # must be a run folder (or its run.json) inside output_dir (#103)
 LIMITS = {  # argument name -> (min, max); anything outside is refused before the tool runs
     "count": (1, 8), "width": (256, 2048), "height": (256, 2048), "steps": (1, 100), "seed": (0, 2**63 - 1),
-    "strength": (0.0, 1.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
+    "strength": (0.0, 1.0), "lora_strength": (0.0, 2.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
     "history": (0, 20), "offset": (0, 10000)}
 MAX_TEXT = 4000  # characters in any one string argument
 MAX_DICT = 20000  # characters of JSON in one dict argument (params, snippets, refs, docs, cast)

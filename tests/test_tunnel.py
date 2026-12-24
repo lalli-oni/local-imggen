@@ -760,3 +760,9 @@ def test_cli_wait_refuses_bad_seconds(monkeypatch, args):  # #164 review
     monkeypatch.setenv("IMAGEGEN_TUNNEL_TOKEN", "t" * 32)
     with pytest.raises(SystemExit):
         tunnel.main(["wait", "j1", *args])
+
+
+def test_lora_strength_is_range_checked():
+    assert tunnel.check_args({"lora_strength": 0.8}) == {"lora_strength": 0.8}
+    with pytest.raises(ValueError, match="lora_strength"):
+        tunnel.check_args({"lora_strength": 5})
