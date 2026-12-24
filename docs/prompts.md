@@ -73,7 +73,8 @@ the fixed wording can't be swapped this way (**not in the code yet**).
 2. Usual order: character, main prompt, preset, style.
 3. Position probably matters, so the order is deliberate and the key stays `suffix`. Black Forest Labs advise
    putting what matters most first ([maker guide](https://docs.bfl.ml/guides/prompting_guide_flux2), FLUX.2 pro
-   and max). We have not tested it on any of our models.
+   and max). On klein with the tulu LoRA, the character's
+   features first beat features last ([klein guide](prompting/klein.md)); other models are untested.
 4. An edit instruction gets nothing added unless asked for: `gen edit` adds no preset suffix and no default
    style, only a `--style` you pass.
 5. Negative text belongs to the preset and the request only. Only the SDXL presets use it: klein ignores it,
