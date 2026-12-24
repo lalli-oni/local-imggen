@@ -21,6 +21,11 @@ gen "tulu_lora, scowling, standing on a beach at sunset, wide shot" -p wallpaper
 Settings are in config.toml (`lora`, `lora_strength` = 1.0, `steps` = 8). The LoRA was trained on klein **Base** and runs on the
 **distilled** fp8 klein here.
 
+Try another strength (0-2) without editing the config: `--lora-strength` for one run, or a grid of them on one sheet:
+```
+gen sweep "tulu_lora, standing on a beach at sunset" -p wallpaper_klein_lora --lora-strength 0.6,0.8,1 --seeds 3 --seed 100
+```
+
 The preset also has an edit graph (`gen edit SCENE.png "..." -p wallpaper_klein_lora --style none`, about 1 MP, no upscale).
 Swapping a Qwen scene's hero with it did not work in the one test; it is there to experiment with.
 

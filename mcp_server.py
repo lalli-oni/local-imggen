@@ -59,7 +59,8 @@ def list_presets() -> dict:
         target = _target_size(p)
         out[name] = {"description": p.get("description", ""), "size": f"{p['width']}x{p['height']}",
                      **({"output_size": target} if target else {}),
-                     **({"styles": p["styles"]} if p.get("styles") else {})}
+                     **({"styles": p["styles"]} if p.get("styles") else {}),
+                     **({k: p[k] for k in ("lora", "lora_strength")} if "lora" in p else {})}
     return out
 
 
@@ -116,13 +117,15 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, preview: bool = True, styles: list[str] | None = None,
              refs: list[str] | None = None, cast_prompt: str | None = None,
-             parts: dict[str, str] | None = None) -> list:
+             parts: dict[str, str] | None = None, lora_strength: float | None = None) -> list:
     """Generate images with a preset. count 1-8 uses consecutive seeds (seed, seed+1, ...).
 
     styles: looks from list_styles() added to the prompt (default: the preset's own, its "styles" in
     list_presets, e.g. synthwave on the wallpaper presets; [] = none).
     parts: {name: new text} swaps a named part of a style or preset for this run (names in list_styles;
     "style" / "preset" swap the whole text). Positive wording: most models ignore "no X".
+    lora_strength: 0-2, this run only, for a preset with a LoRA (list_presets shows "lora"); default the
+    preset's own. Other presets: an error.
     refs / cast_prompt: for wallpaper_cast (scene first, then cast): the prompt describes the scene, refs are
     character ref images (Linux or Windows paths) and cast_prompt the edit that puts them in ("image 1" = the
     scene, "image 2".. = the refs; default the preset's). ~6 min an image; the scene is kept as *-scene.png.
@@ -134,7 +137,7 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
     """
     kwargs = dict(prompt=prompt, preset=preset, count=min(max(1, count), MAX_COUNT), seed=seed,
                   negative=negative, width=width, height=height, steps=steps, styles=styles,
-                  refs=refs, cast_prompt=cast_prompt, parts=parts)
+                  refs=refs, cast_prompt=cast_prompt, parts=parts, lora_strength=lora_strength)
     return _start(imagegen.generate, kwargs, preview)
 
 
@@ -220,12 +223,12 @@ def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict
           cfg: list[float] | None = None, guidance: list[float] | None = None, styles: list[str] | None = None,
           seeds: int = 1, seed: int | None = None, width: int | None = None, height: int | None = None,
           rows: str | None = None, confirm: bool = False, preview: bool = False,
-          parts: dict[str, list[str]] | None = None) -> list:
+          parts: dict[str, list[str]] | None = None, lora_strength: list[float] | None = None) -> list:
     """Compare settings or models: one prompt over a grid, as a labelled contact sheet (#17).
 
     Every argument that gets more than one value is an axis; the images are the product (same prompt and the same
     seeds in every cell). presets = models to compare (e.g. ["klein", "qwen"], default ["draft"]), steps (a list for every model, or {"klein": [4, 8], "qwen": [15, 25]} per model, #94), cfg
-    (SDXL/Qwen), guidance (no text-to-image preset takes it yet), styles (list_styles names, "none", "a+b"; default each preset's own look, give
+    (SDXL/Qwen), guidance (no text-to-image preset takes it yet), lora_strength (LoRA presets only, 0-2), styles (list_styles names, "none", "a+b"; default each preset's own look, give
     ["none"] plus one more to compare, or one value "none" to give every model the bare prompt), seeds = how many seeds
     (base, base+1, ...; rows share one). parts = {name: [texts]} compares wordings of a named prompt part
     ("default" = the config's). A setting a model has no input for (klein: cfg) is rendered once and the other
@@ -240,7 +243,7 @@ def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict
     import sweep as sweep_mod
     kwargs = dict(prompt=prompt, presets=presets or ["draft"], steps=steps, cfg=cfg, guidance=guidance,
                   styles=styles, seeds=seeds, seed=seed, size=(width, height) if width else None, rows=rows,
-                  confirm=confirm, parts=parts)
+                  confirm=confirm, parts=parts, lora_strength=lora_strength)
     return _start(sweep_mod.sweep, kwargs, preview)
 
 
