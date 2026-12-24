@@ -28,7 +28,7 @@ Converge and polish edit the **selected image** on the board (click it), else th
    `gen board serve tulu --open`
 2. Pick the stage in the board's **stage** menu, or `gen char set tulu --stage explore`.
 3. Press the stage's button (the current stage's button is highlighted). The text field:
-   - explore: not used (for extra prompt text, use `gen project gen tulu --stage explore --text "..."`)
+   - explore: not used (for extra prompt text, use `gen project draw tulu --stage explore --text "..."`)
    - converge: one idea for all images (optional; empty = the next ideas from the list)
    - polish: the fix (required)
 4. Rate with 1 / 2 / 3, note with n. Notes on parts ("keep these wings") steer the next prompt.
@@ -38,7 +38,7 @@ Converge and polish edit the **selected image** on the board (click it), else th
    - converge -> polish when a pick is on-model and you'd only fix small things. Make it the ref the same way.
    - in polish, each pass fixes one thing. Promote a fix that worked to the ref; drop the rest.
 
-Without the board: `gen project gen tulu --stage` (the current stage), `--stage converge --from 3:2`,
+Without the board: `gen project draw tulu --stage` (the current stage), `--stage converge --from 3:2`,
 `--stage polish --text "remove the bump on the right elbow"`.
 
 ## For Claude

@@ -8,7 +8,7 @@ A project lives in <output_dir>/projects/<slug>/:
 - state: prompt, negative, preset, params (width/height/steps/cfg/strength), snippets
   (named prompt fragments appended in order), palette (hex) and refs.
 - Every change (`set`, `promote`) creates a new project version that snapshots the state.
-- A pass is a `gen` run made from the project state (`gen project gen`); its sidecars and run.json
+- A pass is a `gen` run made from the project state (`gen project draw`); its sidecars and run.json
   record the project and version, so a promoted image knows which version it came from.
 - Assets are named entries (`tulu`, `icon/folder`) with a history. An asset is stale when a later
   project version changed the look (prompt, negative, snippets, palette or refs) and nobody has
@@ -781,7 +781,7 @@ def _print_status(s: dict) -> None:
     print(f"  preset:   {st['preset']}  {' '.join(f'{k}={v}' for k, v in st['params'].items())}")
     if s.get("stage"):
         print(f"  stage:    {s['stage']['stage']} (character {s['stage']['character']}; "
-              f"gen project gen {s['slug']} --stage ... runs it, docs/character-stages.md)")
+              f"gen project draw {s['slug']} --stage ... runs it, docs/character-stages.md)")
     print(f"  prompt:   {st['full_prompt'] or '(none yet)'}")
     if st["negative"]:
         print(f"  negative: {st['negative']}")
@@ -850,17 +850,17 @@ USAGE = """usage: gen project COMMAND ...
   list                                                list projects
   status SLUG                                         state, assets (stale flags), history
   set SLUG [state options] [--note N]                 change the state -> new version
-  gen SLUG [-n 4] [--extra TEXT] [--char C ... | --no-chars] [--ref NAME|CHAR:REF -s 0.4] [--seed S] [--open]
+  draw SLUG [-n 4] [--extra TEXT] [--char C ... | --no-chars] [--ref NAME|CHAR:REF -s 0.4] [--seed S] [--open]
                                                       a pass: generate from the project state
                                                       (cast characters' descriptions go first)
-  gen SLUG --stage [explore|converge|polish] [--from IMAGE] [--text T] [-n N]
+  draw SLUG --stage [explore|converge|polish] [--from IMAGE] [--text T] [-n N]
                                                       a pass the way the stage generates (#68): explore =
                                                       text, converge = edits of IMAGE (P:N, path, CHAR:REF;
                                                       default the character's ref), polish = --text fix
-  promote SLUG IMAGE --asset NAME [--as-ref REF] [--shows C,C] [--note N]
+  asset add SLUG IMAGE --as NAME [--as-ref REF] [--shows C,C] [--note N]
                                                       image -> next asset version -> new project version
-  keep SLUG ASSET [--note N]                          mark a stale asset as fine as-is
-  import SLUG FOLDER [--shows C,C] [--title T] [--yes]
+  asset keep SLUG ASSET [--note N]                    mark a stale asset as fine as-is
+  asset import SLUG FOLDER [--shows C,C] [--title T] [--yes]
                                                       images -> assets, .md/.txt -> docs (dry run without --yes)
   doc SLUG NAME                                       print a project doc
   rate SLUG pick|maybe|reject|clear IMAGE... [--note N]
@@ -880,7 +880,15 @@ def main(argv: list[str]) -> int:
         print(USAGE)
         return 0 if argv else 2
     cmd, rest = argv[0], argv[1:]
-    ap = argparse.ArgumentParser(prog=f"gen project {cmd}")
+    prog = f"gen project {cmd}"
+    if cmd == "asset":  # asset add|keep|import; promote / keep / import still work on their own
+        sub = {"add": "promote", "keep": "keep", "import": "import"}.get(rest[0] if rest else "")
+        if not sub:
+            print(USAGE, file=sys.stderr)
+            return 2
+        prog, cmd, rest = f"gen project asset {rest[0]}", sub, rest[1:]
+    cmd = "gen" if cmd == "draw" else cmd
+    ap = argparse.ArgumentParser(prog=prog)
     if cmd == "list":
         for slug in list_projects():
             p = load(slug)
@@ -956,7 +964,7 @@ def main(argv: list[str]) -> int:
     if cmd == "promote":
         ap.add_argument("slug")
         ap.add_argument("image")
-        ap.add_argument("--asset", required=True, help="asset name, e.g. tulu or icon/folder")
+        ap.add_argument("--as", "--asset", dest="asset", required=True, help="asset name, e.g. tulu or icon/folder")
         ap.add_argument("--as-ref", help="also use the image as this project ref")
         ap.add_argument("--shows", action="append",
                         help="characters in the image, comma-separated (default: the ones its pass drew)")
@@ -986,7 +994,7 @@ def main(argv: list[str]) -> int:
         plan = import_folder(a.slug, a.folder, a.yes, _csv(a.shows), a.title, a.author)
         _print_plan(plan)
         if not a.yes:
-            print(f"dry run, nothing written. Import with: gen project import {a.slug} {shlex.quote(a.folder)} --yes")
+            print(f"dry run, nothing written. Import with: gen project asset import {a.slug} {shlex.quote(a.folder)} --yes")
         return 0
     if cmd == "doc":
         ap.add_argument("slug")
