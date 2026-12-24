@@ -389,3 +389,13 @@ def test_doctor_says_where_a_missing_lora_comes_from(comfy):
     comfy.models["loras"] = []
     check = next(c for c in doctor.check_models(imagegen.load_config(), True) if "tulu_klein4b" in c["name"])
     assert check["status"] == "warn" and "models/loras" in check["fix"] and "download" not in check["fix"]
+
+
+def test_vary_box_inpaints_without_a_mask_file(comfy, make_image):
+    scene = make_image(size=(1536, 864))
+    assert imagegen.main(["vary", str(scene), "--box", "0.4,0.3,0.2,0.4", "-p", "wallpaper_klein_lora",
+                          "--style", "none", "--prompt", "tulu_lora", "-n", "1"]) == 0
+    assert _node(comfy.workflows()[0], "SetLatentNoiseMask")
+    assert (scene.parent / (scene.stem + "-boxmask.png")).is_file()
+    with pytest.raises(ValueError, match="not both"):
+        imagegen.vary(str(scene), prompt="x", mask=str(scene), box="0,0,1,1")

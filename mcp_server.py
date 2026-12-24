@@ -144,18 +144,20 @@ def _start(fn, kwargs: dict, preview: bool) -> list:
 @mcp.tool()
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,
          negative: str | None = None, preset: str | None = None, mask: str | None = None,
-         seed: int | None = None, preview: bool = True, styles: list[str] | None = None) -> list:
+         seed: int | None = None, preview: bool = True, styles: list[str] | None = None,
+         box: str | None = None) -> list:
     """Variations of an existing image (img2img), or inpaint with a mask. path/mask: Linux or Windows paths.
 
     strength = how much may change, 0-1 (default 0.4; 0.85 with a mask). ~0.25 keeps the composition,
     ~0.6+ reinterprets it. mask: white = repaint, black = keep; pixels away from the (slightly feathered)
-    mask edge are kept. Output is ~1 MP (source aspect), except wallpaper presets which upscale.
+    mask edge are kept. box="x,y,w,h" (pixels, or fractions of the image) is a mask without a file.
+    Output is ~1 MP (source aspect), except wallpaper presets which upscale.
     prompt/preset/negative/styles default to the image's sidecar JSON; an outside image needs a prompt.
     styles: list_styles() looks ([] = none).
     Same waiting/job_id behaviour as generate.
     """
     kwargs = dict(path=path, count=min(max(1, count), MAX_COUNT), strength=strength, prompt=prompt,
-                  negative=negative, preset=preset, mask=mask, seed=seed, styles=styles)
+                  negative=negative, preset=preset, mask=mask, seed=seed, styles=styles, box=box)
     return _start(imagegen.vary, kwargs, preview)
 
 

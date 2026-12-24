@@ -1696,8 +1696,8 @@ def generate(*args, **kwargs) -> dict:
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,
          negative: str | None = None, preset: str | None = None, mask: str | None = None,
          seed: int | None = None, steps: int | None = None, cfg: float | None = None,
-         label: str | None = None, styles: list[str] | None = None) -> dict:
-    """Variations of an existing image (img2img), or inpaint with a mask.
+         label: str | None = None, styles: list[str] | None = None, box: str | None = None) -> dict:
+    """Variations of an existing image (img2img), or inpaint with a mask (or box="x,y,w,h", see box_mask).
 
     Prompt, preset, negative and styles default to the image's JSON sidecar when it has one;
     an outside image (no sidecar) needs a prompt.
@@ -1705,6 +1705,13 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
     src = to_linux_path(path)
     if not src.is_file():
         raise FileNotFoundError(src)
+    if box is not None:
+        if mask is not None:
+            raise ValueError("give a mask or a box, not both")
+        from PIL import Image, ImageOps
+        size = ImageOps.exif_transpose(Image.open(src)).size
+        # not NAME-mask.png: that may be a hand-painted one
+        mask = str(box_mask(size, box, src.with_name(src.stem + "-boxmask.png")))
     meta = find_sidecar(src) or {}
     if meta.get("edit"):  # an edit's prompt is an instruction and its preset is edit-only: not reusable here
         if prompt is None:
@@ -2075,6 +2082,8 @@ def main(argv: list[str]) -> int:
         vp.add_argument("--neg", dest="negative")
         vp.add_argument("-p", "--preset", help="default: the image's own preset, else draft")
         vp.add_argument("--mask", help="PNG, white = repaint, black = keep (any size)")
+        vp.add_argument("--box", metavar="X,Y,W,H", help="instead of --mask: repaint this box "
+                        "(pixels, or fractions of the image like 0.1,0.2,0.3,0.4)")
         vp.add_argument("--seed", type=int)
         vp.add_argument("--steps", type=int)
         vp.add_argument("--cfg", type=float)
@@ -2083,7 +2092,7 @@ def main(argv: list[str]) -> int:
         vp.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = vp.parse_args(argv[1:])
         run = vary(a.path, a.count, a.strength, a.prompt, a.negative, a.preset, a.mask,
-                   a.seed, a.steps, a.cfg, a.label, _style_arg(a.styles))
+                   a.seed, a.steps, a.cfg, a.label, _style_arg(a.styles), a.box)
         _print_run(run, a.open)
         return 0
     if argv and argv[0] == "edit":
