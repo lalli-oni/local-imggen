@@ -7,19 +7,12 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-import characters
 import doctor
 import imagegen
 
 
 def _node(wf, class_type):
     return next(n["inputs"] for n in wf.values() if n["class_type"] == class_type)
-
-
-@pytest.fixture
-def lora_tulu(out_dir):
-    """wallpaper_klein_lora leads with tulu's features (#180)."""
-    characters.new("tulu", "lil tulu", features="four tentacles over the mouth")
 
 
 def test_klein_edit_fills_workflow(comfy, make_image):

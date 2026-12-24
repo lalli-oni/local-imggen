@@ -112,6 +112,20 @@ def mode_workflow(p: dict, key: str) -> str | None:
     return None
 
 
+def lora_presets(presets: dict, key: str = "workflow") -> list[str]:
+    """The presets whose `key` workflow has a LoRA strength input (#186)."""
+    return [n for n, q in presets.items()
+            if key in q and "{{lora_strength}}" in (ROOT / "workflows" / q[key]).read_text()]
+
+
+LORA_STRENGTH_MAX = 2.0
+
+
+def check_lora_strength(v: float) -> None:
+    if not 0 <= v <= LORA_STRENGTH_MAX:  # also refuses NaN
+        raise ValueError(f"LoRA strength must be 0-{LORA_STRENGTH_MAX:g} (got {v:g})")
+
+
 def list_presets() -> dict[str, dict]:
     return load_config()["presets"]
 
@@ -1564,7 +1578,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
              denoise: float | None = None, edit: bool = False, guidance: float | None = None,
              styles: list[str] | None = None, post: list[str] | None = None,
              prompts: list[str] | None = None, refs: list[str] | None = None,
-             cast_prompt: str | None = None, parts: dict[str, str] | None = None, draws_scene: bool = False) -> dict:
+             cast_prompt: str | None = None, parts: dict[str, str] | None = None, draws_scene: bool = False,
+             lora_strength: float | None = None) -> dict:
     """txt2img by default. With source_image: img2img (denoise = how much may change, 0-1).
     With source_image + mask: inpaint, only the white part of the mask is repainted.
     With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow, and nothing
@@ -1576,7 +1591,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     image its own idea, #68); `prompt` stays the run's label prompt.
     refs (#52): for a cast preset (its workflow has "{{ref}}", e.g. wallpaper_cast): the prompt draws the scene,
     then cast_prompt (default: the preset's, "{images}" = "image 2"..) puts the ref images' characters into it.
-    parts (#175): {name: text} swaps named parts of the preset's and styles' text for this run (prompt_texts)."""
+    parts (#175): {name: text} swaps named parts of the preset's and styles' text for this run (prompt_texts).
+    lora_strength (#186): replaces the preset's for this run (0-2); an error if the workflow has no LoRA."""
     t_start = time.time()
     conf = load_config()
     presets = conf["presets"]
@@ -1664,6 +1680,11 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     elif refs or cast_prompt:
         ok = [n for n, q in presets.items() if is_cast_preset(q) or (edit and q.get("edit_ref_workflow"))]
         raise ValueError(f"preset '{preset}' takes no refs; presets that do: {', '.join(ok) or 'none'}")
+    if lora_strength is not None:  # not ignored like the settings below: a comparison would be of equal images
+        check_lora_strength(lora_strength)
+        if "{{lora_strength}}" not in template_text:
+            raise ValueError(f"preset '{preset}' has no LoRA in {workflow}; presets with one: "
+                             f"{', '.join(lora_presets(presets)) or 'none'}")
     unused = [k for k, v in (("steps", steps), ("cfg", cfg), ("guidance", guidance), ("negative", negative))
               if v is not None and "{{" + k + "}}" not in template_text]
     if unused:  # e.g. -g on klein, or a project's cfg after switching it to klein: say so, then go on
@@ -1688,9 +1709,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     params.update(prompt=full_prompt, negative=full_negative)
     if not edit:
         params["checkpoint"] = p.get("checkpoint", conf["checkpoint"])
-    for k, v in (("width", width), ("height", height), ("steps", steps), ("cfg", cfg), ("guidance", guidance)):
+    for k, v in (("width", width), ("height", height), ("steps", steps), ("cfg", cfg), ("guidance", guidance),
+                 ("lora_strength", lora_strength)):
         if v is not None:
             params[k] = v
+    # for run.json: the LoRA this run really loaded, at the strength it got
+    lora = {k: params[k] for k in ("lora", "lora_strength")} if "{{lora_strength}}" in template_text else {}
     if ref_paths:
         tmpl = pieces.of(cast_prompt, source="cast prompt") if cast_prompt is not None else \
             pieces.of(str(p.get("cast_prompt") or ""), "fixed wording", f"[presets.{preset}] cast_prompt")
@@ -1861,6 +1885,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         summary = timing_summary(run_timing, [im["timing"] for im in images])
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, **({"parts": parts} if parts else {}), "prompt": prompt, "base_seed": base_seed, "count": count,
+               **lora,
                "pieces": collect_pieces(lead(prompt), preset, suffix, looks),
                **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
@@ -1990,7 +2015,7 @@ def _debug_info(comfy, run_dir: Path, jobs: list, params: dict, workflow_file: s
 
 SHEET_TEMPLATE = ROOT / "templates" / "contact_sheet.html"
 SHEET_SOURCE = "source.png"  # an img2img/inpaint run's input as the model got it, shown on the sheet
-SHEET_PARAMS = ("width", "height", "steps", "cfg", "guidance")  # shown per image when the sidecar has them
+SHEET_PARAMS = ("width", "height", "steps", "cfg", "guidance", "lora_strength")  # shown per image when the sidecar has them
 
 
 def write_contact_sheet(run_dir: Path, run: dict) -> Path:
@@ -2428,6 +2453,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--size", help="WxH generation size, e.g. 832x1216")
     ap.add_argument("--steps", type=int)
     ap.add_argument("--cfg", type=float)
+    ap.add_argument("--lora-strength", type=float, metavar="0-2",
+                    help="LoRA presets: this run's strength (default: the preset's lora_strength)")
     ap.add_argument("--label", help="folder name instead of prompt slug")
     _add_style_arg(ap)
     _add_part_arg(ap)
@@ -2443,7 +2470,7 @@ def main(argv: list[str]) -> int:
         w, h = (int(x) for x in a.size.lower().split("x"))
     run = generate(a.prompt, a.preset, a.count, a.seed, a.negative, w, h, a.steps, a.cfg, a.label,
                    styles=_style_arg(a.styles), refs=a.refs, cast_prompt=a.cast_prompt,
-                   parts=parse_parts(a.parts))
+                   parts=parse_parts(a.parts), lora_strength=a.lora_strength)
     _print_run(run, a.open)
     if a.wallpaper and run["images"]:
         good = [im for im in run["images"] if not im.get("blank")]

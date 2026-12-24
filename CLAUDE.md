@@ -18,7 +18,7 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   `--t2i "fresh prompt"... [--ref IMG --ref-prompt "scene"...]` compares text-to-image models, #51: fresh prompts from text,
   and the ref test through each preset's edit_workflow or its `ref_preset` (SDXL -> sdxl_ref, IP-Adapter); labels from `model`;
   the sheet is rewritten after every column and on Ctrl-C, `--rebuild FOLDER` for older stopped folders),
-  `gen sweep "prompt" -p klein,qwen --steps 8,16 --cfg .. --guidance .. --style a,none --seeds N` (sweep.py, #17): the
+  `gen sweep "prompt" -p klein,qwen --steps 8,16 --cfg .. --guidance .. --lora-strength .. --style a,none --seeds N` (sweep.py, #17): the
   product of the axes you give several values, same prompt/seeds per cell, as a labelled grid on one sheet (run.json
   `sweep`: rows/cols/cells, images carry `column`; the template lays them out; `bakeoff._bake` runs it, so
   per-cell time/VRAM/RAM, a sheet after every cell, Ctrl-C keeps it). A preset without an input for a setting
@@ -41,6 +41,8 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   `preset` swap the whole text; `gen sweep --part sky=default --part sky="..."` compares. A name two active pieces share
   needs `synthwave.sky`; unknown names fail before queueing. Sidecars/run.json record `parts`, `gen vary` reuses them
   with the image's styles. Read suffixes through `style_text`/`default_text`/`prompt_texts`, never `["suffix"]` raw.
+- LoRA strength (#186): `gen --lora-strength` / MCP `generate(lora_strength=)` / sweep axis replace a LoRA preset's
+  `lora_strength` for one run (0-2; text-to-image only, an error without a LoRA); run.json records `lora`, `lora_strength`.
 - `crt` post step: the CRT/VHS look on a finished image, Pillow only (soft scanlines, blur, colour bleed, glow, warmth,
   vignette, #74: lines that follow brightness (`beam`), VHS `wobble`, `roll` bands, `noise` grain, lines bowed (`curve`)
   and stronger at the edges (`edge`), soft corners (`edge_blur`); knobs in `[crt]`, `CRT_DEFAULTS`, sizes per 1080 lines). Writes `<stem>-crt.png` and keeps the clean PNG;

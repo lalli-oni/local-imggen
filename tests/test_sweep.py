@@ -1,5 +1,6 @@
 """gen sweep (#17): a grid of settings/models for one prompt: plan, run (fake ComfyUI), sheet layout, guardrail."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -260,3 +261,59 @@ def test_per_model_steps_label_a_model_left_out_as_its_default():
     pl = sweep.plan("fox", ["draft", "klein"], _conf(), steps={"klein": [4, 8]}, seed=2)
     draft = next(c for c in pl["cells"] if c["preset"] == "draft")
     assert "steps preset default" in draft["label"]
+
+
+# ---------------------------------------------------------------- LoRA strength per run (#186)
+
+def _strengths(comfy):
+    return [n["inputs"]["strength_model"] for wf in comfy.workflows() for n in wf.values()
+            if n["class_type"] == "LoraLoaderModelOnly"]
+
+
+def test_lora_strength_for_one_run_is_recorded(lora_tulu, comfy):
+    run = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, lora_strength=0.6, label="weak")
+    plain = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, label="plain")
+    assert _strengths(comfy) == [0.6, 1.0]  # the preset's own again on the next run
+    for r, want in ((run, 0.6), (plain, 1.0)):
+        saved = json.loads((Path(r["run_dir"]) / "run.json").read_text())
+        assert (saved["lora"], saved["lora_strength"]) == ("tulu_klein4b_v7.safetensors", want)
+    assert imagegen.find_sidecar(Path(run["images"][0]["path"]))["params"]["lora_strength"] == 0.6
+    assert "lora_strength" not in imagegen.generate("a fox", "klein", seed=1)
+
+
+def test_lora_strength_needs_a_lora_and_a_sane_value(lora_tulu, comfy):
+    with pytest.raises(ValueError, match="no LoRA.*wallpaper_klein_lora"):
+        imagegen.generate("a fox", "klein", lora_strength=0.5)
+    for bad in (-0.1, 2.5, float("nan")):
+        with pytest.raises(ValueError, match="0-2"):
+            imagegen.generate("a fox", "wallpaper_klein_lora", lora_strength=bad)
+    assert comfy.workflows() == []
+
+
+def test_sweep_over_lora_strength(lora_tulu, comfy, capsys):
+    assert imagegen.main(["sweep", "tulu_lora, a beach", "-p", "wallpaper_klein_lora",
+                          "--lora-strength", "0,0.8", "--seed", "1"]) == 0
+    assert _strengths(comfy) == [0.0, 0.8]
+    out = capsys.readouterr().out
+    assert "contact sheet" in out
+    pl = sweep.plan("x", ["klein", "wallpaper_klein_lora"], _conf(), lora_strength=[0.6, 1.0])
+    assert [c["label"] for c in pl["cells"] if not c["skip"]] and sum(bool(c["skip"]) for c in pl["cells"]) == 1
+    assert "lora strength 0.6" in " ".join(pl["cols"])
+    for values, match in (([0.5], "no chosen preset has a LoRA"), ([3.0], "0-2")):
+        with pytest.raises(ValueError, match=match):
+            sweep.plan("x", ["klein"] if values == [0.5] else ["wallpaper_klein_lora"], _conf(), seeds=2,
+                       lora_strength=values)
+
+
+def test_cli_lora_strength(lora_tulu, comfy):
+    assert imagegen.main(["tulu_lora, a beach", "-p", "wallpaper_klein_lora", "--lora-strength", "0.7"]) == 0
+    assert _strengths(comfy) == [0.7]
+
+
+def test_lora_strength_shows_on_the_sheet_and_reads_well_when_skipped(lora_tulu, comfy):
+    run = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, lora_strength=0.6)
+    sheet = Path(run["contact_sheet"]).read_text()
+    assert re.search(r'"lora_strength":\s*0\.6', sheet) and '["lora strength", p0.lora_strength]' in sheet
+    pl = sweep.plan("x", ["klein", "wallpaper_klein_lora"], _conf(), lora_strength=[0.6, 1.0])
+    text = " ".join(c["label"] + " " + (c["skip"] or "") for c in pl["cells"])
+    assert "lora strength n/a" in text and "lora_strength" not in text
