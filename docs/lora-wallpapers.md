@@ -46,7 +46,28 @@ Only the stand-in is repainted; the rest of the scene is kept (the result is pas
 gen vary SCENE.png --box 0.55,0.30,0.20,0.45 -p wallpaper_klein_lora --style none -n 4 --prompt "tulu_lora, a small lil tulu standing in the scene, matching its lighting and style"
 ```
 The trigger and tulu's features are put in front of the prompt. The box is x,y,w,h in pixels or as fractions of the image; `gen vary --mask M.png` takes any white-on-black PNG instead (`gen mask` writes a box one). `-p klein3` uses the same graph without a LoRA
-(its LoRA is not trained yet). The graph encodes the scene, sets a latent noise mask, and samples at `inpaint_denoise` (1.0: the
+(`-p wallpaper_klein3_lora` adds its LoRA). The graph encodes the scene, sets a latent noise mask, and samples at `inpaint_denoise` (1.0: the
 masked part is redrawn from noise, the kept part stays). It runs at ~1 MP, like all `gen vary`. Tested on tulu (2026-12-24, one scene, 4 seeds, ~100 s): the FLUX.2 graph honours the mask
 and tulu came out on-model in all four. A box tight around the stand-in gives a hard straight edge where tulu is wider than it
 (wings, arms): leave a generous margin.
+
+## klein3 (`wallpaper_klein3_lora`)
+The same preset on FLUX 3 klein 5.6B (16 steps) with the klein3 tulu LoRA (`training/configs/klein3-v2.yaml`, PR #171). It needs
+the `klein3` model files (`models/flux3-klein.sh`) and the same character words. **Untested:** the LoRA was trained on
+klein3 Base with ai-toolkit, and whether ComfyUI loads it on the distilled klein3 has not been checked. ComfyUI does not
+fail on a LoRA whose keys it can't match; it logs `lora key not loaded` and draws without it.
+
+```
+cp ~/lora-runs/tulu_klein3_v2/tulu_klein3_v2.safetensors ~/comfyui/models/loras/
+```
+```
+sudo systemctl restart comfyui
+```
+Compare without and with the LoRA on the same seed. Identical images mean it did not load:
+```
+gen sweep "standing on a beach at sunset" -p wallpaper_klein3_lora --lora-strength 0,1 --seed 100
+```
+```
+journalctl -u comfyui --since "15 min ago" | grep -ci "lora key not loaded"
+```
+To use an earlier checkpoint, copy it over the same name (`tulu_klein3_v2_000003000.safetensors` is step 3000).

@@ -1,6 +1,6 @@
 ---
 model: FLUX 3 Image Klein 5.6B (bf16, distilled)
-presets: klein3
+presets: klein3, wallpaper_klein3_lora
 ---
 # Prompting FLUX 3 klein 5.6B
 
@@ -14,12 +14,15 @@ presets: klein3
 - **Stray extras**: cabin seed 1 grew a second door at 16 and 32 steps; one edit grew a stray tentacle from the head (seen). Say how many of a thing there should be.
 - **Edits**: weak on "surprised" (reads worried); prop in a hand right in both seeds but once low and closed; cleanest pixel art; side view stays three-quarter (tested, 2 seeds, #108).
 
+## With the tulu LoRA (`wallpaper_klein3_lora`)
+Not tried yet. The prompt rules are in [lora.md](lora.md).
+
 ## Second image (`--ref`, #169)
 - Name the pictures "image 1" and "image 2".
 - **Keeps the rest of the picture** (tested, 4 runs), but a thorn rune (ᚦ) came out small and wrong every time (tested, 2 wordings x 2 seeds).
 
 ## Where the wording lives
-Same `[styles.*]` as the other presets.
+Same `[styles.*]` as the other presets. `[presets.wallpaper_klein3_lora]` adds `trigger` and the character's features.
 
 ## Maker advice
 Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us.

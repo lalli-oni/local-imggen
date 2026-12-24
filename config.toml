@@ -641,6 +641,33 @@ upscale_model = "RealESRGAN_x4plus.pth"
 target_width = 3840
 target_height = 2160
 
+# The klein3 tulu LoRA (training/configs/klein3-v2.yaml, PR #171) on the distilled klein3: wallpaper_klein_lora's twin, to tune and
+# compare. Copy the file into ~/comfyui/models/loras/ first (docs/lora-wallpapers.md). Untested: whether ComfyUI loads it.
+# Sampler settings are [presets.klein3]'s.
+[presets.wallpaper_klein3_lora]
+description = "16:9 wallpaper (4K), FLUX 3 klein 5.6B + the tulu LoRA (trigger tulu_lora), experimental"
+styles = ["synthwave_open"]
+character = "tulu"
+trigger = "tulu_lora"
+model = "FLUX 3 klein 5.6B + tulu LoRA"
+workflow = "flux3_klein_lora_upscale.json"
+edit_workflow = "flux3_klein_lora_edit.json"
+inpaint_workflow = "flux3_klein_lora_inpaint.json"
+inpaint_denoise = 1.0
+download = "flux3-klein.sh"
+unet = "flux3-image-klein-bf16.safetensors"
+text_encoder = "qwen3vl_4b_bf16.safetensors"
+vae = "flux2-vae.safetensors"
+lora = "tulu_klein3_v2.safetensors"
+lora_strength = 1.0
+shift = 2.77259
+width = 1536
+height = 864
+steps = 16
+upscale_model = "RealESRGAN_x4plus.pth"
+target_width = 3840
+target_height = 2160
+
 # Qwen-Image-2.1 7B (~30 GB of bf16 files, Qwen Research licence): ~/imagegen/models/qwen-image-2.1.sh
 # weight_dtype loads the bf16 diffusion model as fp8 (half the VRAM). Not int8: int8 renders black here.
 # resolution = the edit's pixel budget (1024 = ~1 MP; the model goes up to 2048). cfg 1 ignores the negative.

@@ -83,7 +83,7 @@ the prompt first, then a Qwen edit puts the characters from `--ref` images into 
 the resource limits on (`comfy/limits.sh on`; `gen doctor` warns otherwise). The fast SDXL/klein versions are still
 there: `wallpaper_sdxl`, `wallpaper_ultrawide_sdxl`, `wallpaper_ref_klein`. Also: `kontext` (edit only), `klein`,
 `qwen`, `qwen_lite` (text-to-image and `gen edit -p ...`; no `gen vary`). Experimental: `wallpaper_klein_lora` (klein with the tulu
-LoRA, which you copy in yourself: docs/lora-wallpapers.md).
+LoRA, which you copy in yourself: docs/lora-wallpapers.md) and `wallpaper_klein3_lora` (the same on klein3).
 
 ### Characters in a scene (wallpaper_cast)
 

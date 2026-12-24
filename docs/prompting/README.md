@@ -6,10 +6,10 @@ preset's model first; add what you learn before you finish (see "Adding a learni
 | Guide | Presets |
 |---|---|
 | [klein.md](klein.md) | `klein`, `wallpaper_ref_klein`, `wallpaper_klein_lora` (FLUX.2 klein 4B) |
-| [klein3.md](klein3.md) | `klein3` (FLUX 3 klein 5.6B) |
+| [klein3.md](klein3.md) | `klein3`, `wallpaper_klein3_lora` (FLUX 3 klein 5.6B) |
 | [qwen.md](qwen.md) | `qwen`, `qwen_lite`, `wallpaper`, `wallpaper_ultrawide`, `wallpaper_ref`, `wallpaper_cast` (Qwen-Image 2.1) |
 | [boogu.md](boogu.md) | `boogu_q4`, `boogu_edit_q4` (and the fp8 ones) |
-| [lora.md](lora.md) | any preset running a character LoRA (klein 4B `tulu_lora` so far) |
+| [lora.md](lora.md) | any preset running a character LoRA (`tulu_lora` on klein 4B and klein3) |
 
 Not covered yet: SDXL/dreamshaper (SDXL presets are legacy), HiDream (comparison only), Kontext.
 
