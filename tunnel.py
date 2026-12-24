@@ -57,7 +57,7 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # project_new(cast=) may cast any character, locked or not (it only reads the character; changing a character stays
 # gated): a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
-         "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
+         "vary", "edit", "cutout", "daily_test", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
          "project_note", "character_new", "character_update")
 CREATES = {"project_new": ("project", "slug"), "character_new": ("character", "name")}

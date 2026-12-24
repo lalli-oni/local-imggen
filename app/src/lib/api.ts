@@ -240,7 +240,6 @@ export interface Prompts {
 		name: string;
 		description: string;
 		suffix: string;
-		negative_extra: string;
 		post: string[];
 		presets: string[];
 		daily: boolean;
@@ -258,9 +257,9 @@ export interface Prompts {
 		daily: boolean;
 	}[];
 	templates: {
-		scene_prompt: { text: string; custom: boolean };
-		cast_prompt: { text: string; custom: boolean };
-		ref_prompt: { text: string; custom: boolean };
+		scene_prompt: string;
+		cast_prompt: string;
+		ref_prompt: string;
 		stand_in: string;
 		stand_ins: Record<string, string>;
 	};

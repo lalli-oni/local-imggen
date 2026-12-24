@@ -24,7 +24,11 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   per-cell time/VRAM/RAM, a sheet after every cell, Ctrl-C keeps it). A preset without an input for a setting
   runs it once and skips the rest. >16 images needs `-y` / MCP `confirm`. MCP `sweep` (not in the tunnel allow-list),
   `gen sheet [RUN_DIR|DATE]` to rebuild contact sheets (default: latest run), `gen doctor` for a health check)
-- Styles (#10): `[styles.NAME]` in config.toml (`suffix`, optional `negative_extra`) is a look added after the preset
+- Prompt pieces (#180, `pieces.py`): a prompt built from several sources is a `Prompt` (a str with `.pieces`, each
+  `{owner, from, text}`; build with `pieces.of/join/fill`, plain str ops lose them). run.json and sidecars record `pieces`
+  (+ `cast_pieces`). Fixed wording is templates in config.toml (`[daily]`, `[daily.wording]`, `[bakeoff]`, `[stages.*]`),
+  never text in code. An edit gets no preset suffix or default style; styles have no negative text.
+- Styles (#10): `[styles.NAME]` in config.toml (`suffix`) is a look added after the preset
   suffix; a preset's `styles = [...]` is its default (the wallpaper presets: `synthwave`, the house style), and
   `generate(styles=[...])` / `gen --style NAME|none` / MCP `generate(styles=)` replace it (`[]` = none). Sidecars and
   run.json record `styles`; `gen vary` reuses the image's (none for sidecars from before #10). `gen styles`, MCP
@@ -93,6 +97,8 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   (`[daily] ref`: one or a list, default each cast character's first ref; `scene_prompt`/`cast_prompt` templates, `cast_prompts()`).
   `wallpaper_ref` (edit-only, #51) still works: the first ref drawn into a scene at 16:9 + 4x upscale, text from `ref_prompt`. Failures leave the wallpaper alone; every attempt
   adds a line to `<output_dir>/daily.log`. `gen daily --show [--date D]` previews.
+  MCP `daily_test` (also on the tunnel, #182): `test_run`, never sets the wallpaper; run.json `daily.test` keeps it out of the
+  no-repeat history, and the app treats it as a plain run (no wallpaper, no theme use).
   #114: `generate()` holds Windows awake (`keep_awake()`: a powershell.exe with SetThreadExecutionState, released when it ends; `keep_awake = false` in config.toml or `IMAGEGEN_KEEP_AWAKE=0` turns it off); `daily-task.sh on --wake` adds -WakeToRun (opt-in).
   `windows/daily-task.sh on [--at HH:MM] [--wake]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
   start-when-available) that runs it via `conhost --headless wsl.exe ... imagegen.py daily`.

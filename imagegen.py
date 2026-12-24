@@ -57,6 +57,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import pieces
+
 ROOT = Path(__file__).resolve().parent
 MAX_SEED = 2**32
 
@@ -114,7 +116,7 @@ def list_presets() -> dict[str, dict]:
 
 
 # ---------------------------------------------------------------- styles (#10)
-# [styles.NAME] in config.toml: a look (suffix, optional negative_extra) that any preset or prompt can use.
+# [styles.NAME] in config.toml: a look (suffix) that any preset or prompt can use.
 # A preset's `styles = [...]` are its defaults; generate(styles=[...]) / gen --style NAME replace them.
 
 def list_styles(conf: dict | None = None) -> dict[str, dict]:
@@ -151,11 +153,11 @@ def style_post(names, conf: dict | None = None, before: list[str] = ()) -> list[
     return sorted(out, key=list(POST).index)  # the order they must run in: remove_bg before trim, crt last
 
 
-def style_text(names, conf: dict | None = None, key: str = "suffix") -> str:
-    """The styles' text (suffix, or negative_extra) joined with ", ", without a leading comma."""
+def style_text(names, conf: dict | None = None) -> str:
+    """The styles' text (their suffixes) joined with ", ", without a leading comma."""
     conf = conf or load_config()
     known = list_styles(conf)
-    texts = [default_text(known[n], f"style {n}", key) for n in check_styles(names, conf)]
+    texts = [default_text(known[n], f"style {n}") for n in check_styles(names, conf)]
     return _join(texts)
 
 
@@ -225,6 +227,13 @@ def prompt_texts(conf: dict, preset: str | None, styles: list[str], parts: dict 
     """(preset suffix, style text) as they join the prompt, with `parts` swapped in. preset None = its suffix
     isn't used (a cast-only edit). A name is "sky", or "synthwave.sky" when two active pieces have a sky.
     UnknownPart for a name none of them has; ValueError for an ambiguous or contradictory one."""
+    suffix, looks = style_texts(conf, preset, styles, parts)
+    return suffix, _join(t for _, t in looks)
+
+
+def style_texts(conf: dict, preset: str | None, styles: list[str],
+                parts: dict | None = None) -> tuple[str, list[tuple[str, str]]]:
+    """prompt_texts() with the style text kept per style: (preset suffix, [(style name, text)])."""
     pieces = {} if preset is None else {("preset", preset): conf["presets"][preset]}
     pieces.update({("style", n): list_styles(conf)[n] for n in styles})
     have = {key: piece_parts(piece, " ".join(key)) for key, piece in pieces.items()}
@@ -258,8 +267,18 @@ def prompt_texts(conf: dict, preset: str | None, styles: list[str], parts: dict 
     suffix = next((t for key, t in filled.items() if key[0] == "preset"), "")
     if "preset" in whole:
         suffix = f", {whole['preset']}" if whole["preset"] else ""
-    look = whole["style"] if "style" in whole else _join(t for key, t in filled.items() if key[0] == "style")
-    return suffix, look
+    looks = [("--part style", whole["style"])] if "style" in whole \
+        else [(key[1], t) for key, t in filled.items() if key[0] == "style"]
+    return suffix, looks
+
+
+def collect_pieces(prompt: str, preset: str, suffix: str, looks: list[tuple[str, str]]) -> list[dict]:
+    """Every piece of a final prompt with its owner, in order: the prompt's own (character, main prompt, fixed
+    wording: see pieces.py), then the preset's and each style's text."""
+    out = pieces.found(prompt)
+    out.append(pieces.piece("preset", suffix.strip().strip(",").strip(), preset))
+    out += [pieces.piece("style", t.strip().strip(",").strip(), name) for name, t in looks]
+    return [p for p in out if p["text"].strip(" ,")]
 
 
 # ---------------------------------------------------------------- workflow templating
@@ -1498,10 +1517,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
              denoise: float | None = None, edit: bool = False, guidance: float | None = None,
              styles: list[str] | None = None, post: list[str] | None = None,
              prompts: list[str] | None = None, refs: list[str] | None = None,
-             cast_prompt: str | None = None, parts: dict[str, str] | None = None) -> dict:
+             cast_prompt: str | None = None, parts: dict[str, str] | None = None, draws_scene: bool = False) -> dict:
     """txt2img by default. With source_image: img2img (denoise = how much may change, 0-1).
     With source_image + mask: inpaint, only the white part of the mask is repainted.
-    With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow.
+    With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow, and nothing
+    is added to it (no preset suffix; only the styles you pass). draws_scene: the edit workflow draws a whole scene
+    from a ref (gen daily's ref run, the bake-off's ref test), so the preset suffix applies as for any scene.
     styles: [styles.NAME] looks added after the preset suffix (None = the preset's `styles`, [] = none);
     a style's `post` steps run after the preset's. post: more steps after those (gen daily: its styles' posts).
     prompts: one prompt per image instead (image i gets prompts[i % len]; a converge pass gives each
@@ -1517,13 +1538,13 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     p = dict(presets[preset])
     count = max(1, int(count))
     styles_arg = styles
-    if styles is None and edit and refs:
-        styles = []  # gen edit SCENE "Replace ..." --ref (#52): an instruction, not a scene: no look, no style post
+    if styles is None and edit:
+        styles = []  # an edit instruction gets nothing added unless asked for (--style): no look, no style post
     styles = check_styles(p.get("styles", []) if styles is None else styles, conf)
     post = style_post(styles, conf, p.get("post", []) + list(post or []))
     parts = dict(parts or {})
-    cast_only = edit and any(refs or [])  # gen edit SCENE "Replace ..." --ref: no preset suffix
-    suffix, look = prompt_texts(conf, None if cast_only else preset, styles, parts)
+    suffix, looks = style_texts(conf, None if edit and not draws_scene else preset, styles, parts)
+    look = _join(t for _, t in looks)
     if "crt" in post:
         crt_settings(conf)  # a bad [crt] knob fails now, not after ComfyUI's work
     if mask is not None and source_image is None:
@@ -1601,7 +1622,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     base_seed = seed if seed is not None else random.randrange(MAX_SEED)
     cast_edit = edit and bool(ref_paths)  # gen edit SCENE "Replace ..." --ref: only the cast pass (#52)
     if cast_edit:
-        prompt = prompt.replace("{images}", image_list(len(ref_paths)))  # (styles: [] already, unless given)
+        prompt = pieces.replace(prompt, "{images}", image_list(len(ref_paths)))  # (styles: [] already, unless given)
 
     def dress(q: str) -> str:  # the preset suffix, then the styles
         full = q + suffix
@@ -1613,8 +1634,6 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     per_image = [per_image[i % len(per_image)] for i in range(count)] if per_image else [prompt] * count
     full_negative = "" if edit else (negative if negative is not None else conf.get("default_negative", "")) \
         + p.get("negative_extra", "")  # edit workflows (Kontext, cfg 1) have no negative
-    if not edit and (style_neg := style_text(styles, conf, "negative_extra")):
-        full_negative = f"{full_negative.rstrip().rstrip(',')}, {style_neg}" if full_negative.strip() else style_neg
 
     params = {k: v for k, v in p.items() if k not in NOT_PARAMS}
     params.update(prompt=full_prompt, negative=full_negative)
@@ -1624,10 +1643,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         if v is not None:
             params[k] = v
     if ref_paths:
-        tmpl = cast_prompt if cast_prompt is not None else str(p.get("cast_prompt") or "")
+        tmpl = pieces.of(cast_prompt, source="cast prompt") if cast_prompt is not None else \
+            pieces.of(str(p.get("cast_prompt") or ""), "fixed wording", f"[presets.{preset}] cast_prompt")
         if not tmpl.strip() and not edit:
             raise ValueError(f"preset '{preset}' has no cast_prompt: pass one")
-        params["cast_prompt"] = tmpl.replace("{images}", image_list(len(ref_paths)))
+        tmpl = pieces.replace(tmpl, "{images}", image_list(len(ref_paths)))
+        params["cast_prompt"], cast_pieces = str(tmpl), tmpl.pieces
         ref_pngs = [prepare_source(r, size_fn=kontext_size)[0] for r in ref_paths]
 
     now = datetime.now()
@@ -1750,6 +1771,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
                     own = [v for k, v in timing.items() if k not in ("queue_s", "comfy_s") + COMFY_STAGES]
                     timing["total_s"] = round(sum(own) + (jt.get("comfy_s", 0) if j == 0 else 0), 2)
                     meta = {"prompt": per_image[i - 1], "full_prompt": dress(per_image[i - 1]),
+                            "pieces": collect_pieces(per_image[i - 1], preset, suffix, looks),
+                            **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                             "negative": full_negative,
                             "user_negative": negative,
                             "preset": preset, "styles": styles, **({"parts": parts} if parts else {}),
@@ -1787,6 +1810,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         summary = timing_summary(run_timing, [im["timing"] for im in images])
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, **({"parts": parts} if parts else {}), "prompt": prompt, "base_seed": base_seed, "count": count,
+               "pieces": collect_pieces(prompt, preset, suffix, looks),
+               **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
                "timing": run_timing}
         if DEBUG_RUNS or os.environ.get("IMAGEGEN_DEBUG") == "1":
@@ -1836,6 +1861,9 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         prompt = meta.get("prompt")
         if prompt is None:
             raise ValueError(f"no sidecar JSON next to {src.name}; pass a prompt")
+        # the sidecar's record of who owns what, without the preset/style text this run adds again
+        if kept := [x for x in meta.get("pieces") or [] if x["text"].strip(" ,\n") in prompt]:
+            prompt = pieces.Prompt(prompt, kept)
     if negative is None:
         negative = meta.get("user_negative")
     saved = meta.get("parts", {}) if styles is None and parts is None else {}
@@ -2248,7 +2276,7 @@ def main(argv: list[str]) -> int:
         ep.add_argument("--steps", type=int, help="default from the preset (kontext 20, klein 4, qwen 25)")
         ep.add_argument("-g", "--guidance", type=float, help="kontext only: how strongly to follow the text (2.5)")
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
-        _add_style_arg(ep)
+        _add_style_arg(ep, "a [styles.NAME] look to add to the instruction (default: nothing is added)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
                         help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
                              "klein/klein3 take one, qwen many; wallpaper_cast re-runs only the cast pass of a daily")

@@ -27,7 +27,7 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 - **The only model that drew the ref symbol correctly, but not reliably** (seen, 1 of 2 seeds): the other seed drew a wynn and overwrote the wrist screen. About 5 min per image with two images.
 
 ## Where the wording lives
-`gen daily`: `SCENE_PROMPT`, `CAST_PROMPT` and `HERO_STAND_IN` in `daily.py` (`[daily] scene_prompt` / `cast_prompt` in config.toml override them only when not empty), `[daily] stand_in` / `hero`, `ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes. `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
+`gen daily`: `[daily] scene_prompt` / `cast_prompt` / `stand_in`, the sentences in `[daily.wording]` (hero stand-in, replace), `[daily] ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes (`hero`). `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
 
 ## A/B log
 | Date | Change | Seeds | Result |

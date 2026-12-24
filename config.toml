@@ -82,6 +82,8 @@ target_width = 3840
 target_height = 2160
 upscale_model = "RealESRGAN_x4plus.pth"
 suffix = ", wallpaper, wide landscape composition, highly detailed"
+# Only SDXL reads a negative (klein ignores it, Qwen runs at cfg 1).
+negative_extra = ", flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 [presets.wallpaper_ultrawide_sdxl]
 description = "21:9 ultrawide, upscaled to 3440x1440 (SDXL: fast)"
@@ -98,6 +100,8 @@ target_width = 3440
 target_height = 1440
 upscale_model = "RealESRGAN_x4plus.pth"
 suffix = ", ultrawide panoramic wallpaper, highly detailed"
+# Only SDXL reads a negative (klein ignores it, Qwen runs at cfg 1).
+negative_extra = ", flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 [presets.icon]
 description = "Single centered icon, background removed -> transparent PNG"
@@ -116,18 +120,16 @@ post = ["remove_bg", "keep_largest", "trim"]
 # Styles (#10): a named look, added to the prompt after the preset's suffix. A preset's `styles` are its
 # default; `gen "..." --style NAME` (repeatable, or --style none) replaces them, `gen styles` lists them.
 # Projects copy one into a snippet (gen project set SLUG --snippet style=@synthwave), so a later change here
-# doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
+# doesn't silently change a project. A style has no negative text: that belongs to the preset and the request.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
 suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, {interior}, glowing pink, magenta and cyan neon accents from signs and lamps, {sky}, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
-negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 # A/B against synthwave: the same look without the 80s interior props (shag carpet, wood panelling, rattan), which every
 # wallpaper picked up (Þór, 2026-12-23). The setting is left to the scene text; the 80s comes from light, colour and objects.
 [styles.synthwave_open]
 description = "synthwave, no interior props: the setting comes from the scene text (indoors, outdoors, landscapes, streets, skies)"
 suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and {grid}, cinematic lighting, rich saturated colours"
-negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
 # where anything is possible. The screen look itself (scanlines, softness, colour bleed, warmth) is the crt post
@@ -180,12 +182,15 @@ preset = "wallpaper_cast"
 ref = ""                      # CHARACTER:REF or an image path (relative = under output_dir), or a list of them (one per
                               # character, wallpaper_cast); "" = each cast character's first ref
 # wallpaper_cast: the scene pass's prompt ({stand_ins}, {scene} = theme + a literal style; named styles are added
-# by the preset) and the cast pass's edit ({replace} = "Replace the main character in image 1 with the
-# character from image 2."). "" = the built-in ones in daily.py. stand_in = "" draws the scene empty and
+# by the preset; no full stop at the end, the suffixes follow) and the cast pass's edit ({replace} = the sentences
+# from [daily.wording]; {scene} and {images} can be used too). stand_in = "" draws the scene empty and
 # the edit adds the characters instead.
-scene_prompt = ""
+scene_prompt = "A wide, finished wallpaper image that fills the whole frame: {stand_ins}, {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border"
 stand_in = "a small cute cartoon creature"
-cast_prompt = ""
+# The wording of the cast-only retry that put tulu in on-model (#52), but the whole body: "keep the clothes" kept
+# the stand-in's jeans and sneakers. The lighting line came back once the seed bug (cast_seed) was fixed: tulu
+# came out flat-lit with a dark outline, like a sticker.
+cast_prompt = "{replace} Each one keeps the same place, pose and action and anything it holds, but its whole body from head to feet, face, colours and wings look exactly like its reference image, with no clothes, legs or shoes left over from image 1. It is lit and shaded by the scene's own lights, with no outline, so it looks like part of image 1. Keep everything else in image 1 the same."
 # wallpaper_ref only:
 # With a ref, the prompt is this ({scene} = theme + style, {name} = the cast character); the cast descriptions
 # are left out (they ask for a plain white background, so the model copied the ref as-is).
@@ -247,6 +252,27 @@ scifi = ["a robot butler with a tray", "a flickering blue hologram", "a chrome l
 setting = ["a glowing wireframe grid floor stretching to the horizon", "palm trees", "Memphis-pattern walls in pastel squiggles",
            "a lava lamp", "a mall fountain with pennies", "a checkerboard floor", "a mirror ball", "a pink flamingo lawn ornament",
            "a heart-shaped waterbed", "a shag pile carpet", "wood-panelled walls"]
+
+# The daily's other fixed wording (docs/prompts.md). {hero}, {place} ("on the left", ...), {image} (2, 3, ...),
+# {name} (the character), {scene} and {items} are filled in.
+[daily.wording]
+# props_per_day items added to a theme. "worked into", not "in the scene" (#150): the model drew a list of objects
+# parked in the middle of the floor.
+props = "{scene}, with {items} worked naturally into the scene"
+# A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
+# replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
+hero_stand_in = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
+hero_replace = "Replace the {hero} in image 1 with the character from image 2."
+# By role, not looks: the scene never draws exactly the stand-in asked for (a man in a mascot head), and an edit
+# told to replace "the small cute cartoon creature" then changed nothing; naming what is really there worked (#52).
+# No character names either: a name the model doesn't know (lil tulu) gives it nothing.
+replace = "Replace the main character in image 1 with the character from image 2."
+replace_each = "Replace the character{place} in image 1 with the character from image {image}."
+# with a stand_in each, the second and later cast characters in the scene
+another = "another one{place}"
+# stand_in = "": nobody in the scene, the edit adds them
+empty = "nobody in it yet"
+add = "Add {name}, the character from image {image}, into the scene from image 1, busy with what happens there."
 
 # wallpaper_cast: a stand-in per cast character instead of stand_in (CHARACTER = "..."). Keep it generic: a tulu
 # look-alike ("chibi Cthulhu with face tentacles...") came out as a creepy realistic Cthulhu in the house style,
@@ -645,3 +671,8 @@ preset = "klein"
 count = 2
 needs_text = true             # one targeted fix per pass, typed on the board
 instruction = "{text}. Keep everything else exactly the same: the same character, pose, colours and background."
+
+# gen bakeoff --t2i --ref: what each ref prompt is wrapped in. The ref is the character sheet, the prompt is the
+# scene. From the daily wallpaper work (#3): without it klein copied the ref as-is, white background included.
+[bakeoff]
+ref_prompt = "{scene} The character from the reference image appears exactly once, with the same design and colours, in a new pose that fits the scene. The scene fills the whole frame: no white or empty background."

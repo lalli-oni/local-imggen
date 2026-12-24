@@ -281,8 +281,7 @@ def test_prompts_overview(world, server):
     assert next(p for p in d["presets"] if p["name"] == "wallpaper_cast")["daily"]
     assert next(p for p in d["presets"] if p["name"] == "klein")["kind"] == "image"
     assert next(p for p in d["presets"] if p["name"] == "kontext")["kind"] == "edit"
-    # templates: the built-in text when config leaves them empty
-    assert d["templates"]["scene_prompt"]["text"] and d["templates"]["scene_prompt"]["custom"] is False
+    assert d["templates"]["scene_prompt"] == conf["daily"]["scene_prompt"]
     assert [s["stage"] for s in d["stages"]] == ["explore", "converge", "polish"]
     # characters and projects, with their prompt text
     [c] = d["characters"]
@@ -355,3 +354,20 @@ def test_tunnel_lock_box_refuses_anything_not_the_local_page(world, server):
     assert req(server, "POST", "/api/projects/../lock", body={"unlocked": True}, headers=own)[0] in (404, 405)
     assert not tunlocks.is_unlocked("character", "tulu")
     assert not tunlocks.unlocked()["project"] and not tunlocks.unlocked()["character"]
+
+
+def test_daily_test_runs_are_not_wallpapers_or_theme_uses(out_dir, make_run):
+    """#182, through real run.json files: a daily_test run is a plain run in the app."""
+    make_run(n=1, preset="wallpaper_cast", prompt="real one", date="2026-11-01", daily={"theme": "a"})
+    make_run(n=1, preset="wallpaper_cast", prompt="test one", date="2026-11-02", daily={"theme": "a", "test": True})
+    runs = {r["date"]: r for r in appserve.RunIndex(appserve.Paths(out_dir)).all()}
+    assert runs["2026-11-01"]["wallpaper"] and runs["2026-11-01"]["daily"]["theme"] == "a"
+    assert not runs["2026-11-02"]["wallpaper"] and runs["2026-11-02"]["daily"] is None
+    assert appserve.theme_usage(appserve.RunIndex(appserve.Paths(out_dir))) == {"a": {"uses": 1, "last": "2026-11-01"}}
+
+
+def test_daily_log_reads_test_lines(out_dir):
+    out_dir.mkdir(exist_ok=True)
+    (out_dir / "daily.log").write_text("2026-11-05 06:00:00 test: FAILED, wallpaper unchanged: boom\n")
+    line = appserve.daily_log(appserve.Paths(out_dir))[0]
+    assert line["at"] and line["ok"] is False and line["text"].startswith("test: ")

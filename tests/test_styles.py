@@ -42,8 +42,7 @@ def test_preset_default_style(comfy):
     wf = comfy.workflows()[0]
     preset = imagegen.list_presets()["wallpaper_sdxl"]
     assert _prompt(wf) == "fjord" + preset["suffix"] + ", " + SYNTH
-    neg = imagegen.style_text(["synthwave"], key="negative_extra")
-    assert _texts(wf)[1].endswith(", " + neg)  # the style's negative after the default negative
+    assert _texts(wf)[1].endswith(preset["negative_extra"])  # the preset's negative after the default one
     assert run["styles"] == ["synthwave"]
     meta = json.loads(Path(run["images"][0]["path"]).with_suffix(".json").read_text())
     assert meta["styles"] == ["synthwave"] and meta["prompt"] == "fjord"
@@ -71,6 +70,24 @@ def test_edit_gets_the_style_but_no_negative(comfy, make_image):
     imagegen.edit(str(make_image("src.png")), "make it wave", styles=["storybook"])
     wf = comfy.workflows()[0]
     assert any(t == "make it wave, " + STORY for t in _all_text(wf))
+
+
+def test_edit_gets_nothing_unasked(comfy, make_image):
+    """An edit instruction gets neither the preset's suffix nor its default style (docs/prompts.md rule 4)."""
+    for preset in ("wallpaper_klein_lora", "wallpaper_ref", "wallpaper_ref_klein"):
+        run = imagegen.edit(str(make_image("src.png")), "make it wave", preset=preset)
+        assert run["styles"] == []
+        assert "make it wave" in _all_text(comfy.workflows()[-1])
+
+
+def test_negative_belongs_to_preset_and_request(comfy):
+    """Another style or none on an SDXL wallpaper preset keeps the preset's negative; a style adds none."""
+    for styles in ([], ["storybook"]):
+        imagegen.generate("x", "wallpaper_ultrawide_sdxl", seed=1, styles=styles)
+        assert "washed out colours" in _texts(comfy.workflows()[-1])[1]
+    imagegen.generate("x", "draft", seed=1, styles=["synthwave"])
+    assert _texts(comfy.workflows()[-1])[1] == imagegen.load_config()["default_negative"]
+    assert not any("negative_extra" in s for s in imagegen.list_styles().values())
 
 
 def _all_text(wf):
@@ -209,7 +226,7 @@ def test_daily_run_adds_the_style_once(tulu, comfy, daily_conf, out_dir):
     run = daily.run(date(2026, 11, 10), wait=1, set_wallpaper=False)
     prompt, negative = _texts(comfy.workflows()[0])[:2]
     assert prompt.count(SYNTH) == 1
-    assert negative.endswith(imagegen.style_text(["synthwave"], key="negative_extra"))  # the style's negative too
+    assert negative.endswith(imagegen.list_presets()["wallpaper_sdxl"]["negative_extra"])
     meta = json.loads((Path(run["run_dir"]) / "run.json").read_text())
     assert meta["daily"]["styles"] == ["synthwave"]
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import imagegen
+import pieces
 import projects
 
 STAGES = ("explore", "converge", "polish")
@@ -143,7 +144,8 @@ def run_stage(slug: str, stage: str | None = None, count: int | None = None, sou
 
     if s["mode"] == "text":
         used = all_used
-        cast_text = [characters.state_at(characters.load(c), v)["description"] for c, v in used.items()]
+        cast_text = [pieces.of(characters.state_at(characters.load(c), v)["description"], "character", c)
+                     for c, v in used.items()]
         prompt = projects.full_prompt(st, text, cast_text)
         if not prompt:
             raise ValueError(f"project '{slug}' has no prompt yet: gen project set {slug} --prompt '...'")
@@ -155,7 +157,8 @@ def run_stage(slug: str, stage: str | None = None, count: int | None = None, sou
         kwargs["source_image"] = str(path)
         extra = None
         if s["mode"] == "img2img":
-            cast_text = [characters.state_at(characters.load(c), v)["description"] for c, v in used.items()]
+            cast_text = [pieces.of(characters.state_at(characters.load(c), v)["description"], "character", c)
+                         for c, v in used.items()]
             prompt = projects.full_prompt(st, text, cast_text)
             if not prompt:
                 raise ValueError(f"project '{slug}' has no prompt yet: gen project set {slug} --prompt '...'")
@@ -163,17 +166,20 @@ def run_stage(slug: str, stage: str | None = None, count: int | None = None, sou
             extra = text
         else:
             tmpl = s.get("instruction") or "{text}"
+
+            def instruction(t: str, source: str):
+                return pieces.fill(tmpl, f"[stages.{stage}] instruction", text=pieces.of(t, source=source))
             if text:
-                prompts = [tmpl.replace("{text}", text)]
+                prompts = [instruction(text, "typed")]
             else:
                 ideas = list(s.get("ideas") or [])
                 if not ideas:
                     raise ValueError(f"{stage} needs an instruction ([stages.{stage}] has no ideas list)")
                 off = _offset(proj, stage)
-                prompts = [tmpl.replace("{text}", ideas[(off + i) % len(ideas)]) for i in range(count)]
+                prompts = [instruction(ideas[(off + i) % len(ideas)], "idea") for i in range(count)]
                 record["ideas"] = count
             # the run's own prompt (run.json, contact sheet): the template, when each image has its own idea
-            kwargs.update(prompt=prompts[0] if text else tmpl.replace("{text}", "[one idea per image]"),
+            kwargs.update(prompt=prompts[0] if text else instruction("[one idea per image]", "idea"),
                           prompts=prompts, edit=True)
     run = imagegen.generate(**kwargs)
     return projects.record_pass(slug, run, proj["version"], used, author, extra=extra,

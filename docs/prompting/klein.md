@@ -15,6 +15,31 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 - Edit "night sky" gives a photoreal galaxy filling the frame (seen): ask for "a dark night sky with stars" and name what stays.
 - **Framing**: whether "wide shot, small in the frame" pushes a character off-model is **unconfirmed** (inconclusive test with the tulu LoRA, see [lora.md](lora.md)).
 
+## Whole wallpapers with the tulu LoRA (`wallpaper_klein_lora`)
+Recommended after three rounds on 2026-12-24 (3 scenes x 3 seeds each). It is a starting point, not finished: see "Still open".
+
+- **Character features first** (tested, 3 scenes x 3 seeds): put them right after the trigger, before the scene, and empty the preset's `suffix`. With the features after the scene, tulu merged with a pink flamingo 3/3 and the walrus grew tentacles 3/3; with them first, neither happened. No gain on the taco truck, where an octopus chef looks like tulu anyway.
+- **8 steps** (tested): 16 redraws small details but fixes nothing.
+- **`synthwave_open`** (tested): `synthwave` put wood panelling and shag carpet in nearly every image, on the moon too.
+- **Describe unusual food by its looks** (seen): "a steaming corn-dough parcel tied in banana leaves" and "a sliced golden bread roll showing swirls of ham, raisins and green olives" were drawn; the parcel's filling is sometimes corn on the cob.
+
+```
+gen "tulu_lora, four tentacles over the mouth, small bat wings at its sides, lil tulu SCENE" -p wallpaper_klein_lora --part preset="" --count 3 --seed 100
+```
+
+**Still open**
+- Traits leak to other characters: the walrus keeps tulu's wings and blush, other faces in the taco truck turn into tulu. Untested idea: describe the other character's own look, and avoid tentacled co-stars.
+- Long sign texts are mostly garbled at 8 and 16 steps.
+- Tulu comes out large and centred when alone in the action (feast).
+- LoRA strength is untested (1.0 everywhere).
+
+**For klein3**: likely to carry over are the feature-first order, the scene texts, the food wording and `synthwave_open`. Test again: steps, LoRA strength, and whether traits leak as much.
+
+**Exact test prompts** (seeds 100, 101, 102; each starts with the features as above, then "lil tulu"):
+1. feast: `unwrapping a steaming corn-dough parcel tied in banana leaves at a crowded Christmas Eve table, beside a sliced golden bread roll showing swirls of ham, raisins and green olives, a pink flamingo lawn ornament wearing a paper party hat`
+2. tug: `losing a tug of war over a glowing arcade cabinet with an enormous grumpy walrus in a tiny bellhop uniform, both gripping the joystick cable, sparks and quarters flying, a line of queueing penguins behind, a neon sign reads 'ONE MORE GAME'`
+3. taco: `squeezed into the back of a tiny taco truck on the moon with a stressed octopus chef, handing a taco through the hatch to a line of astronauts in puffy suits, Earth rising behind, a neon sign reads 'OUT OF THIS WORLD TACOS'`
+
 ## What breaks
 - Garbled secondary text; drifting tentacles in a side view (tested, 2 seeds).
 - Swapping a character into a Qwen scene with an edit: see [lora.md](lora.md).
@@ -28,10 +53,15 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 `[styles.*]` and preset `suffix` in config.toml; edit instructions come from the caller.
 
 ## Maker advice
-Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us.
+Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us, except that character features first helped with the tulu LoRA (above).
 
 ## A/B log
 | Date | Change | Seeds | Result |
 |---|---|---|---|
 | 2026-11-28 | edit steps 4/8/16 | 1 | 4 is as good, 16 tints the background (#107) |
+| 2026-12-24 | tulu's features first vs after the scene (`wallpaper_klein_lora`, 8 steps, `synthwave_open`) | 100-102, 3 scenes | first wins: feast much better, tug better, taco no gain (`round1-word-order.jpg`) |
+| 2026-12-24 | 8 vs 16 steps, features first | 100-102, 3 scenes | baseline (8) stays: no clear gain (`round2-steps.jpg`) |
+| 2026-12-24 | `synthwave_open` vs `synthwave`, features first, 8 steps | 100-102, 3 scenes | baseline (`synthwave_open`) stays: `synthwave` adds panelling and carpet in nearly every image (`round3-style.jpg`) |
 | 2026-12-24 | `--ref` thorn: add "the upright line sticks out above and below the triangle. Keep ... the wrist screen" | 1, 2 | no better: rune still wrong 2/2, screen still overwritten 2/2 (runs 155003 baseline, 161021) |
+
+Sheets with every image: `/mnt/project-files/lora-eval/klein-wallpaper-tuning/`.

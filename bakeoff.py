@@ -39,6 +39,7 @@ from datetime import datetime
 from pathlib import Path
 
 import imagegen
+import pieces
 
 DEFAULT_PRESETS = ("kontext", "klein", "qwen")
 SETTLE_MAX = 20.0   # seconds to wait for /free to take effect before a preset starts
@@ -369,10 +370,14 @@ def bakeoff(path: str, instructions: list[str], presets: list[str] | tuple[str, 
 
 T2I_PRESETS = ("draft", "dreamshaper", "klein", "qwen")
 T2I_SIZE = (1344, 768)  # the wallpaper preset's SDXL size (~16:9); sizes must be multiples of 16 (klein's latent)
-# Added to every ref prompt: the ref is the character sheet, the prompt is the scene. From the daily wallpaper
-# work (#3): without it klein copied the ref as-is, white background included.
-REF_SUFFIX = (" The character from the reference image appears exactly once, with the same design and colours,"
-              " in a new pose that fits the scene. The scene fills the whole frame: no white or empty background.")
+
+
+def ref_wording(conf: dict) -> str:
+    """[bakeoff] ref_prompt: what every ref prompt is wrapped in ({scene})."""
+    t = str(conf.get("bakeoff", {}).get("ref_prompt") or "")
+    if t.count("{scene}") != 1:
+        raise ValueError("[bakeoff] ref_prompt in config.toml needs {scene} once")
+    return t
 NO_REF = "no ref input for this model (no edit_workflow or ref_preset)"
 
 
@@ -426,6 +431,8 @@ def t2i_bakeoff(prompts: list[str] | None = None, presets: list[str] | tuple[str
         raise ValueError("--ref and --ref-prompt go together: the ref test needs both")
     conf = imagegen.load_config()
     pconf = conf["presets"]
+    wording = ref_wording(conf)
+    ref_suffix = wording.partition("{scene}")[2]
     src = None
     if ref is not None:
         src = imagegen.to_linux_path(ref)
@@ -459,8 +466,8 @@ def t2i_bakeoff(prompts: list[str] | None = None, presets: list[str] | tuple[str
                                                  styles=[])  # the same prompt for every model
 
     def ref_call(preset, rp, st):  # rp: the preset that draws preset's model with the ref
-        return lambda n, text: imagegen.generate(text + REF_SUFFIX, rp, count, base_seed, source_image=str(src),
-                                                 edit=True, steps=st, styles=[],
+        return lambda n, text: imagegen.generate(pieces.fill(wording, "[bakeoff] ref_prompt", scene=pieces.of(text)), rp, count, base_seed, source_image=str(src),
+                                                 edit=True, steps=st, styles=[], draws_scene=True,
                                                  label=f"bakeoff-{preset}{f'@{st}' if st else ''}-ref-{n}-{imagegen.slug(text, 20)}")
     text_items = list(enumerate(prompts, 1))
     ref_items = list(enumerate(ref_prompts, len(prompts) + 1))  # numbered after the fresh prompts
@@ -497,7 +504,7 @@ def t2i_bakeoff(prompts: list[str] | None = None, presets: list[str] | tuple[str
                 "transparent": False, "source_image": str(src) if src else None, "mask": None, "denoise": None,
                 "edit": False,  # only the ref test is edits; the sheet names the ref from bakeoff.ref
                 "bakeoff": {"mode": "t2i", "instructions": listed, "count": count, "size": f"{w}x{h}",
-                            "ref": str(src) if src else None, "ref_suffix": REF_SUFFIX if src else None,
+                            "ref": str(src) if src else None, "ref_suffix": ref_suffix if src else None,
                             "steps": steps, "complete": done,
                             "presets": results}}
     results, images = _bake(comfy, out, columns, free, interval,
@@ -517,7 +524,9 @@ def recover(path: str) -> dict:
         out = Path(imagegen.load_config()["output_dir"]).expanduser() / path
     if not out.is_dir():
         raise FileNotFoundError(f"no such folder: {path}")
-    pconf = imagegen.load_config()["presets"]
+    conf = imagegen.load_config()
+    pconf = conf["presets"]
+    before, _, after = ref_wording(conf).partition("{scene}")
     files = sorted((f for f in out.glob("*.png") if _COPIED.fullmatch(f.name)), key=lambda f: f.stat().st_mtime)
     if not files:
         raise FileNotFoundError(f"no bake-off images in {out}")
@@ -533,8 +542,8 @@ def recover(path: str) -> dict:
         preset = side.get("preset", name)
         prompt = side.get("prompt", "")
         edits &= bool(side.get("edit"))
-        if prompt.endswith(REF_SUFFIX):
-            prompt = "with the ref: " + prompt.removesuffix(REF_SUFFIX)
+        if (before or after) and prompt.startswith(before) and prompt.endswith(after):
+            prompt = "with the ref: " + prompt.removeprefix(before).removesuffix(after)
             src = src or side.get("source_image")
         texts.setdefault(n, prompt)
         size, steps = _size_steps_of(side)
