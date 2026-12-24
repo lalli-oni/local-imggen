@@ -253,6 +253,19 @@ setting = ["a glowing wireframe grid floor stretching to the horizon", "palm tre
 # and the edit then left it as it was. The generic cute creature was swapped for tulu fine.
 [daily.stand_ins]
 
+# #56, wallpaper_cast only: draw the scene, ask Claude (the Windows install, on your subscription) where the
+# stand-in is, and repaint just that box with the character's LoRA, then upscale to 4K. Anything going wrong (no
+# claude, no answer, no LoRA file) falls back to the Qwen swap. preset = "" turns it off. Only for a day whose
+# cast is exactly `character`, and count = 1.
+[daily.repaint]
+preset = "wallpaper_klein_lora"
+character = "tulu"            # whose LoRA the preset loads
+prompt = "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"
+margin = 0.2                  # the box grows by this share of its size on every side
+model = "sonnet"              # claude --model; "" = your default
+claude = ""                   # path to claude.exe; "" = find it (PATH, then the usual Windows places)
+timeout = 180                 # seconds for Claude's answer
+
 # Optional: replaces `themes` on a day. The most specific entry wins: "YYYY-MM-DD", "MM-DD", month, weekday.
 # Movable feasts (Easter-based, Þorri) change date every year: add them as "YYYY-MM-DD", one year at a time.
 [daily.dates]
@@ -561,8 +574,9 @@ model = "FLUX.2 klein 4B + tulu LoRA"
 workflow = "flux2_klein_lora_upscale.json"
 edit_workflow = "flux2_klein_lora_edit.json"
 # #56: gen vary SCENE --box X,Y,W,H -p wallpaper_klein_lora --prompt "tulu_lora, ..." repaints only the box (or --mask PNG)
-inpaint_workflow = "flux2_klein_lora_inpaint.json"
+inpaint_workflow = "flux2_klein_lora_inpaint.json"   # ends in the same 4x upscale to 4K as the text graph
 inpaint_denoise = 1.0
+inpaint_megapixels = 1.327104      # a 1536x864 scene stays 1536x864 (the default would shrink it to 1344x768)
 download = "flux2-klein.sh"
 unet = "flux-2-klein-4b-fp8.safetensors"
 text_encoder = "qwen_3_4b.safetensors"

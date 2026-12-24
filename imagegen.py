@@ -93,7 +93,7 @@ def load_config() -> dict:
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "parts", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
-              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise"}
+              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise", "inpaint_megapixels"}
 
 # Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
 # `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
@@ -1498,7 +1498,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
              denoise: float | None = None, edit: bool = False, guidance: float | None = None,
              styles: list[str] | None = None, post: list[str] | None = None,
              prompts: list[str] | None = None, refs: list[str] | None = None,
-             cast_prompt: str | None = None, parts: dict[str, str] | None = None) -> dict:
+             cast_prompt: str | None = None, parts: dict[str, str] | None = None,
+             scene_only: bool = False) -> dict:
     """txt2img by default. With source_image: img2img (denoise = how much may change, 0-1).
     With source_image + mask: inpaint, only the white part of the mask is repainted.
     With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow.
@@ -1508,7 +1509,9 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     image its own idea, #68); `prompt` stays the run's label prompt.
     refs (#52): for a cast preset (its workflow has "{{ref}}", e.g. wallpaper_cast): the prompt draws the scene,
     then cast_prompt (default: the preset's, "{images}" = "image 2"..) puts the ref images' characters into it.
-    parts (#175): {name: text} swaps named parts of the preset's and styles' text for this run (prompt_texts)."""
+    parts (#175): {name: text} swaps named parts of the preset's and styles' text for this run (prompt_texts).
+    scene_only (#56): for a cast preset, draw only its scene (no refs, no cast pass, no upscale, no post steps),
+    exactly as the full run with the same prompt and seed would."""
     t_start = time.time()
     conf = load_config()
     presets = conf["presets"]
@@ -1569,10 +1572,20 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         denoise = float(denoise if denoise is not None else (float(p.get("inpaint_denoise", 0.85)) if mask_path else 0.4))
         if not 0 < denoise <= 1:
             raise ValueError("strength/denoise must be in (0, 1]")
-        src_png, mask_png, src_size = prepare_source(src_path, mask_path)
+        mp = float(p.get("inpaint_megapixels") or 0) if mask_path else 0
+        src_png, mask_png, src_size = prepare_source(  # None: the SDXL size
+            src_path, mask_path, size_fn=size_fn_for({"edit_megapixels": mp}) if mp else None)
     template_text = (ROOT / "workflows" / workflow).read_text()
     template = json.loads(template_text)
     refs = [r for r in (refs or []) if r]
+    if scene_only:
+        keep = _upstream(template, scene_nodes(template))
+        if edit or src_path is not None or refs or not keep:
+            raise ValueError(f"preset '{preset}' has no scene to draw on its own")
+        template = {nid: node for nid, node in template.items() if nid in keep}
+        for nid in scene_nodes(template):  # the scene is this run's image
+            template[nid]["inputs"]["filename_prefix"] = "imagegen"
+        template_text, post = json.dumps(template), []
     ref_paths: list[Path] = []
     if takes_refs(template_text):
         if src_path is not None and not edit:

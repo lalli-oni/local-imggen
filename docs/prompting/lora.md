@@ -23,6 +23,8 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 - An **edit pass with the LoRA on a Qwen scene** kept the hero's human body or moved the tentacles onto another creature (seen, 2 seeds, with the default style and suffix appended to the instruction, so not a clean test). A masked inpaint works instead (seen, 2026-12-24, 4 seeds): all on-model, scene kept, slightly flatter and brighter than the room's light. Give the box a generous margin or tulu is cut off at a straight edge.
 - Tentacles read as one clump rather than four, and arms get thick at the beach (v7 @2000, #134).
 
+- **In `gen daily`** the inpaint prompt is `[daily.repaint] prompt`, with `{doing}` filled with Claude's note on the stand-in's pose and action (**unconfirmed**: not yet run on tulu).
+
 ## A/B log
 | Date | Change | Seeds | Result |
 |---|---|---|---|

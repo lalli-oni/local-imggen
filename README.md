@@ -99,6 +99,12 @@ refs and scenes first, and "vs scene" compares a result with its own scene. A st
 cartoon creature") that the edit replaces gives the character a place, pose and light that fit; `gen daily` does
 this (`[daily] stand_in`, `scene_prompt`, `cast_prompt`).
 
+With `[daily.repaint]` on (the default), `gen daily` first tries something narrower than that edit: it draws the scene,
+asks Claude Code where the stand-in is, repaints only that box with the tulu LoRA, and upscales to 4K. It runs the
+`claude` installed on Windows (your subscription login; nothing to install in WSL), which gets a folder holding only
+that scene image and may only read it. If anything fails (no `claude`, no answer, no LoRA file) you get the edit swap,
+and `daily.log` says why. `preset = ""` turns it off. See [docs/lora-wallpapers.md](docs/lora-wallpapers.md).
+
 ### How a preset works, and how to see it
 
 A preset is two parts: a `[presets.NAME]` table in `config.toml` (model files, size, steps, upscaler, ...) and a

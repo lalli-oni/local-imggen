@@ -23,6 +23,8 @@ Settings live in config.toml under [daily]:
            Wins over months/weekdays/themes (not over `dates`), no repeat within no_repeat_days
   props, props_per_day  [daily.props] category = [items]: each day props_per_day items, from as many different
            categories, picked by the date, are added to the theme ("..., with a boombox and a DeLorean")
+  [daily.repaint]  (#56) with a cast preset: repaint the stand-in with a LoRA preset instead of the Qwen swap,
+           which stays the fallback. preset ("" = off), character, prompt ({doing}), margin, model, claude, timeout
   themes   the scene for the day, picked at random (by the date: a re-run that day gets the same theme,
            with a new seed) from the ones the past daily runs haven't used in the last no_repeat_days
   no_repeat_days  at least this many days between two uses of a theme (default 7)
@@ -50,17 +52,20 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import imagegen
+import standin
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 DEFAULT_WAIT = 600  # seconds for ComfyUI to come up: a scheduled run may have just started WSL
+REPAINT = {"preset": "", "character": "tulu", "margin": 0.2, "model": "sonnet", "claude": "", "timeout": 180,
+           "prompt": "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"}
 
 
 def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
+         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "repaint": {}, "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
          **conf.get("daily", {})}
     d["scenes"] = load_scenes(d["scenes_file"])
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
@@ -77,6 +82,12 @@ def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
     p = conf["presets"][d["preset"]]
     if "workflow" not in p and "edit_workflow" not in p:
         raise ValueError(f"[daily] preset '{d['preset']}' has no workflow")
+    d["repaint"] = {**REPAINT, **d["repaint"]}
+    if unknown := set(d["repaint"]) - set(REPAINT):
+        raise ValueError(f"[daily.repaint]: unknown {', '.join(sorted(unknown))}")
+    name = d["repaint"]["preset"]
+    if name and "inpaint_workflow" not in conf["presets"].get(name, {}):
+        raise ValueError(f"[daily.repaint] preset '{name}' is not a preset with an inpaint_workflow")
     d["refs"] = _pool(d["ref"])
     d["casting"] = imagegen.is_cast_preset(p)
     if d["refs"] and "edit_workflow" not in p and not d["casting"]:
@@ -413,12 +424,59 @@ def plan(day: date | None = None, conf: dict | None = None, parts: dict | None =
     # with a ref the styles are already in the prompt (settings), so generate() only gets the preset's parts
     gen_parts = {k: v for k, v in parts.items() if _preset_part(conf, d["preset"], k)} if ref else parts
     suffix, look = imagegen.prompt_texts(conf, d["preset"], [] if ref else d["styles"], gen_parts)  # fails here
-    return {"parts": parts, "gen_parts": gen_parts, "suffix": suffix, "look": look,
+    return {"repaint": repaint_plan(d, scene, len(refs)), "parts": parts, "gen_parts": gen_parts, "suffix": suffix, "look": look,
             "date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
             "preset": d["preset"], "count": max(1, int(d["count"])), "ref": ref,
             "refs": refs, "cast_prompt": cast_prompt}
+
+
+def repaint_plan(d: dict, scene: str, cast_size: int) -> dict | None:
+    """What the repaint (#56) needs for this day, or None when the day is drawn the old way: it needs a cast
+    preset, one image, a stand-in in the scene, and exactly the character the LoRA knows."""
+    r = d["repaint"]
+    stand_in = str(d["stand_in"] or "").strip()
+    if not (r["preset"] and d["casting"] and cast_size == 1 and stand_in and max(1, int(d["count"])) == 1
+            and _pool(d["cast"]) == [r["character"]] and os.environ.get("IMAGEGEN_CLAUDE") != "none"):
+        return None
+    own = d["stand_ins"].get(r["character"])
+    who = f"a {d['hero']}" if d.get("hero") else str(own or stand_in)
+    return {**r, "who": who, "scene": scene}
+
+
+def repaint(p: dict, label: str) -> dict:
+    """#56: the scene alone, Claude's box around the stand-in, then the LoRA preset repaints only that box.
+    Raises on anything that goes wrong; run() then does the Qwen swap with the same seed (ComfyUI still has
+    the scene cached if nothing else ran in between)."""
+    r = p["repaint"]
+    claude = standin.find_claude(r["claude"])
+    if not claude:
+        raise RuntimeError("claude not found (Claude Code on Windows, or [daily.repaint] claude)")
+    first = imagegen.generate(p["prompt"], p["preset"], 1, p["seed"], label=f"scene-{label}",
+                              styles=p["gen_styles"], parts=p["gen_parts"], scene_only=True)
+    if not first["images"] or first["images"][0].get("blank"):
+        raise RuntimeError(f"the scene came out blank ({first['run_dir']})")
+    scene = Path(first["images"][0]["path"])
+    box, doing = standin.locate(claude, scene, r["who"], r["scene"], r["model"], float(r["margin"]),
+                                float(r["timeout"]))
+    from PIL import Image
+    with Image.open(scene) as im:
+        size = im.size
+    mask = imagegen.box_mask(size, box, scene.with_name(f"{scene.stem}-boxmask.png"))
+    try:
+        prompt = str(r["prompt"]).format(doing=doing or "standing in the scene")
+    except (KeyError, IndexError, ValueError) as e:
+        raise ValueError(f"[daily.repaint] prompt: only {{doing}} can be filled in ({e})") from None
+    log_line = f"repaint: stand-in at {box}, {doing!r}"
+    imagegen.log(log_line)
+    # no style text (it describes a whole scene), but the day's post steps (CRT) go on the finished image
+    run = imagegen.generate(prompt, r["preset"], 1, p["seed"], label=label, source_image=str(scene),
+                            mask=str(mask), styles=[], post=imagegen.style_post(p["styles"]))
+    if not run["images"] or run["images"][0].get("blank"):
+        raise RuntimeError(f"the repaint came out blank ({run['run_dir']})")
+    run["repaint"] = {"box": box, "doing": doing, "scene_run": first["run_dir"], "prompt": prompt}
+    return run
 
 
 def log_file(conf: dict | None = None) -> Path:
@@ -448,16 +506,29 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
         conf = imagegen.load_config()
         p = plan(day, conf, parts)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
-        run = imagegen.generate(p["prompt"], p["preset"], p["count"], label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
-                                source_image=p["ref"], edit=p["ref"] is not None,
-                                styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
-                                cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
+        label = f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}"
+        p["seed"] = random.randrange(imagegen.MAX_SEED)  # the fallback swap draws the same scene
+        run, fell_back = None, None
+        if p["repaint"]:
+            try:
+                with imagegen.keep_awake():  # Claude's answer is a wait outside generate()
+                    run = repaint(p, label)
+            except Exception as e:  # noqa: BLE001 - whatever it was, the swap still makes today's wallpaper
+                fell_back = f"{type(e).__name__}: {e}"
+                _log(f"repaint failed, using the swap: {fell_back}", conf)
+        if run is None:
+            run = imagegen.generate(p["prompt"], p["preset"], p["count"], p["seed"], label=label,
+                                    source_image=p["ref"], edit=p["ref"] is not None,
+                                    styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
+                                    cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
         if not run["images"]:
             raise RuntimeError(f"the run made no images ({run['run_dir']})")
         rf = Path(run["run_dir"]) / "run.json"
         meta = json.loads(rf.read_text())
         meta["daily"] = run["daily"] = {k: p[k] for k in ("date", "theme", "from", "props", "cast", "ref", "refs",
                                                           "styles")}
+        if "repaint" in run or fell_back:
+            meta["daily"]["repaint"] = run["daily"]["repaint"] = run.get("repaint") or {"fell_back": fell_back}
         if p["parts"]:  # with a ref, generate() never sees the style's parts (they are in the prompt)
             meta["daily"]["parts"] = p["parts"]
         rf.write_text(json.dumps(meta, indent=2))
@@ -506,6 +577,9 @@ def main(argv: list[str]) -> int:
         if p["cast_prompt"]:
             print(f"scene:   {p['prompt']}")
             print(f"then:    {p['cast_prompt']}")
+            if p["repaint"]:
+                print(f"repaint: first tries {p['repaint']['preset']} on the stand-in Claude finds; "
+                      "\"then\" is the fallback")
         else:
             print(f"prompt:  {p['prompt']}")
         if p["parts"]:  # what generate() appends, so the swapped wording can be read

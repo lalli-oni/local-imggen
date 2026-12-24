@@ -1,8 +1,8 @@
 # Trying the klein 4B tulu LoRA in wallpapers
 
 Question: can the LoRA from #134 (klein 4B v7, step 2000, trigger `tulu_lora`) put lil tulu into wallpapers?
-Preset `wallpaper_klein_lora` (FLUX.2 klein 4B fp8 + `LoraLoaderModelOnly`, 16:9, 4x upscale): **experimental, opt-in**,
-not wired into `gen daily`. The LoRA can still go off-model on some seeds.
+Preset `wallpaper_klein_lora` (FLUX.2 klein 4B fp8 + `LoraLoaderModelOnly`, 16:9, 4x upscale): **experimental**.
+`gen daily` uses it to repaint the stand-in (below). The LoRA can still go off-model on some seeds.
 
 ## Setup
 Copy the trained file (the final step has no step number in its name) into ComfyUI, then restart it:
@@ -37,6 +37,19 @@ gen vary SCENE.png --box 0.55,0.30,0.20,0.45 -p wallpaper_klein_lora --style non
 ```
 The preset suffix (tentacles, wings) is added to the prompt. The box is x,y,w,h in pixels or as fractions of the image; `gen vary --mask M.png` takes any white-on-black PNG instead (`gen mask` writes a box one). `-p klein3` uses the same graph without a LoRA
 (its LoRA is not trained yet). The graph encodes the scene, sets a latent noise mask, and samples at `inpaint_denoise` (1.0: the
-masked part is redrawn from noise, the kept part stays). It runs at ~1 MP, like all `gen vary`. Tested on tulu (2026-12-24, one scene, 4 seeds, ~100 s): the FLUX.2 graph honours the mask
+masked part is redrawn from noise, the kept part stays). The scene is sampled at 1536x864 and ends in the same 4x upscale to 3840x2160 as the text graph
+(a source that is not 16:9 is centre-cropped). Tested on tulu (2026-12-24, one scene, 4 seeds, ~100 s): the FLUX.2 graph honours the mask
 and tulu came out on-model in all four. A box tight around the stand-in gives a hard straight edge where tulu is wider than it
 (wings, arms): leave a generous margin.
+
+## In `gen daily`
+`[daily.repaint]` in config.toml. The scene pass of `wallpaper_cast` runs alone, `claude -p` (the Windows install,
+see `standin.py`) returns the stand-in's box and what it is doing, the box grows by `margin` on every side, and this
+preset repaints it. The day's post steps (CRT) go on the finished image. Any failure falls back to the Qwen swap with
+the same seed. `run.json` `daily.repaint` has the box, or `fell_back` with the reason. It only runs for one image whose
+cast is exactly `character`. The scene image is sent to Anthropic.
+
+Check that WSL can run it:
+```
+claude.exe --version
+```

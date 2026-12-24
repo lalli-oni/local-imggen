@@ -52,7 +52,8 @@ props) and uses `wallpaper_cast`, which draws twice.
 | Pass | Order of pieces |
 |---|---|
 | 1, the scene | fixed opening, stand-in creature, main prompt, fixed rules (`daily.py`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
-| 2, the swap | the cast wording only (`daily.py`), with pass 1's picture and tulu's ref image. No suffixes |
+| 2, the repaint | `[daily.repaint] prompt` (`{doing}` is Claude's note on what the stand-in is doing), then the `wallpaper_klein_lora` suffix. Only the box around the stand-in is redrawn |
+| 2, else the swap | if the repaint fails or does not apply: the cast wording only (`daily.py`), with pass 1's picture and tulu's ref image. No suffixes |
 
 `gen daily --show` prints both.
 
