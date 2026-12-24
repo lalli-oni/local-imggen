@@ -440,6 +440,8 @@ def repaint_plan(d: dict, scene: str, cast_size: int) -> dict | None:
     if not (r["preset"] and d["casting"] and cast_size == 1 and stand_in and max(1, int(d["count"])) == 1
             and _pool(d["cast"]) == [r["character"]] and os.environ.get("IMAGEGEN_CLAUDE") != "none"):
         return None
+    if any(not ref.startswith(f"{r['character']}:") for ref in d["refs"]):
+        return None  # [daily] ref shows something else than the LoRA would paint
     own = d["stand_ins"].get(r["character"])
     who = f"a {d['hero']}" if d.get("hero") else str(own or stand_in)
     return {**r, "who": who, "scene": scene}

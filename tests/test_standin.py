@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import appserve
 import daily
 import imagegen
 import standin
@@ -82,6 +83,9 @@ def test_repaints_the_stand_in(tulu, plain, claude, comfy, on_c_drive, stub_call
     assert im["path"].endswith("-crt.png")  # the day's post steps go on the finished image...
     assert not list(Path(meta["daily"]["repaint"]["scene_run"]).glob("*-crt.png"))  # ...not on the scene
     assert len(_wallpaper_calls(stub_calls)) == 1
+    runs = [appserve.is_wallpaper(json.loads((Path(r["run_dir"]) / "run.json").read_text()))
+            for r in imagegen.recent_runs(5)]
+    assert sorted(runs) == [False, True]  # the scene with the stand-in is no wallpaper
 
 
 def test_scene_is_the_one_the_swap_would_draw(tulu, plain, claude, comfy, on_c_drive):
@@ -118,8 +122,10 @@ def test_no_claude_skips_the_scene_job(tulu, plain, comfy, on_c_drive, monkeypat
 
 
 @pytest.mark.parametrize("change", [{"repaint": {"preset": ""}}, {"count": 2}, {"stand_in": ""},
-                                    {"repaint": {"preset": "wallpaper_klein_lora", "character": "mitts"}}])
-def test_days_without_a_repaint(tulu, claude, daily_conf, change):
+                                    {"repaint": {"preset": "wallpaper_klein_lora", "character": "mitts"}},
+                                    {"ref": "tulu.png"}])
+def test_days_without_a_repaint(tulu, claude, daily_conf, change, make_image, out_dir):
+    make_image(out_dir / "tulu.png")
     daily_conf(themes=["on a beach"], months={}, weekdays={}, **change)
     assert daily.plan()["repaint"] is None
 
@@ -136,7 +142,8 @@ def test_margin_stays_inside_the_image():
 
 
 def test_npm_shim_runs_through_cmd():
-    assert standin._command("/mnt/c/x/claude.cmd", "")[:3] == ["cmd.exe", "/c", "C:\\x\\claude.cmd"]
+    cmd, *rest = standin._command("/mnt/c/x/claude.cmd", "")
+    assert cmd.endswith("cmd.exe") and rest[:2] == ["/c", "C:\\x\\claude.cmd"]
 
 
 def test_show_mentions_the_repaint(tulu, claude, plain, capsys):

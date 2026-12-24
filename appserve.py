@@ -123,6 +123,8 @@ class RunIndex:
 
 
 def is_wallpaper(run: dict) -> bool:
+    if run.get("scene_only"):  # #56: the stand-in is still in it
+        return False
     return bool(run.get("daily")) or str(run.get("preset", "")).startswith("wallpaper")
 
 

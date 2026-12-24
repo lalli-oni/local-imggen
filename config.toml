@@ -262,7 +262,7 @@ preset = "wallpaper_klein_lora"
 character = "tulu"            # whose LoRA the preset loads
 prompt = "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"
 margin = 0.2                  # the box grows by this share of its size on every side
-model = "sonnet"              # claude --model; "" = your default
+model = "sonnet"              # claude --model; "" = your default. Haiku sees a smaller image: boxes would be off
 claude = ""                   # path to claude.exe; "" = find it (PATH, then the usual Windows places)
 timeout = 180                 # seconds for Claude's answer
 

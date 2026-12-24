@@ -134,7 +134,8 @@ def history_estimate(output_dir: Path, preset: str, mode: str, stage_keys: tuple
                 run = json.loads((d / "run.json").read_text())
             except (OSError, ValueError):
                 continue
-            if not isinstance(run, dict) or run.get("preset") != preset or run_mode(run) != mode:
+            if not isinstance(run, dict) or run.get("preset") != preset or run_mode(run) != mode \
+                    or run.get("scene_only"):  # #56: no cast pass or upscale to learn from
                 continue
             ts = [im["timing"] for im in run.get("images") or [] if isinstance(im, dict)
                   and isinstance(im.get("timing"), dict) and im.get("seconds", 0) is not None]

@@ -57,7 +57,8 @@ def find_claude(configured: str = "") -> str | None:
 def _command(claude: str, model: str) -> list[str]:
     head = [claude]
     if claude.lower().endswith((".cmd", ".bat")):  # npm's shim: only cmd.exe can run it
-        head = ["cmd.exe", "/c", imagegen.to_windows_path(claude) or claude]
+        cmd = shutil.which("cmd.exe") or "/mnt/c/Windows/System32/cmd.exe"  # the PATH may lack Windows
+        head = [cmd, "/c", imagegen.to_windows_path(claude) or claude]
     # --safe-mode: none of the user's hooks, CLAUDE.md or plugins, with the normal login (--bare needs an API key).
     # dontAsk + Read only: it can read this folder, and anything that would prompt is refused.
     args = ["-p", "--output-format", "json", "--safe-mode", "--strict-mcp-config", "--disallowedTools", "mcp__*",
@@ -109,7 +110,8 @@ def locate(claude: str, scene: Path, who: str, description: str, model: str = ""
     with Image.open(scene) as im:
         size = im.size
     # beside the scene's run folder, on the Windows side, holding nothing but this one image
-    with tempfile.TemporaryDirectory(prefix=".standin-", dir=scene.parent.parent) as tmp:
+    # ignore_cleanup_errors: after a timeout the Windows process may still sit in the folder
+    with tempfile.TemporaryDirectory(prefix=".standin-", dir=scene.parent.parent, ignore_cleanup_errors=True) as tmp:
         shutil.copyfile(scene, Path(tmp) / "scene.png")
         question = QUESTION.format(w=size[0], h=size[1], who=who, scene=description)
         done = subprocess.run(_command(claude, model), input=question, cwd=tmp, capture_output=True,

@@ -1796,7 +1796,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         summary = timing_summary(run_timing, [im["timing"] for im in images])
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, **({"parts": parts} if parts else {}), "prompt": prompt, "base_seed": base_seed, "count": count,
-               "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
+               "run_dir": str(run_dir), "images": images, **({"scene_only": True} if scene_only else {}),
+               "transparent": "remove_bg" in post, **(source or {}),
                "timing": run_timing}
         if DEBUG_RUNS or os.environ.get("IMAGEGEN_DEBUG") == "1":
             run["debug"] = _debug_info(comfy, run_dir, jobs, params, workflow)
