@@ -33,3 +33,4 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 | 2026-12-23 | old synthwave style vs `synthwave_open` (DeLorean in desert) | 100, 101 | old: neon shop with shag rugs and panelling; open: real desert road |
 | 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image; intended, keep |
 | 2026-12-24 | masked inpaint of a Qwen scene's hero (box 0.31,0.25,0.27,0.50), `--style none`, "a small lil tulu ... matching the scene's lighting and style" | 100-103 | 4/4 on-model; box too tight on the right in 2 (hard edge), one wing hidden |
+| 2026-12-24 | same, wider box 0.25,0.22,0.37,0.56 | 100-103 | hard edge gone, full tail, both wings show; still brighter and smoother than the scene |
