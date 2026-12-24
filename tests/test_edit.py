@@ -94,7 +94,7 @@ def test_doctor_nodes(comfy):
     assert doctor.check_nodes(conf, comfy.url)["status"] == "ok"
     comfy.nodes -= {"ReferenceLatent"}
     c = doctor.check_nodes(conf, comfy.url)
-    assert c["status"] == "warn" and "ReferenceLatent (in flux2_klein_edit.json, flux2_klein_lora_edit.json, flux2_klein_ref_upscale.json, flux_kontext.json)" in c["detail"]
+    assert c["status"] == "warn" and "ReferenceLatent (in flux2_klein_edit.json, flux2_klein_edit_ref.json, flux2_klein_lora_edit.json, flux2_klein_ref_upscale.json, flux_kontext.json)" in c["detail"]
     comfy.nodes -= {"KSampler"}
     assert doctor.check_nodes(conf, comfy.url)["status"] == "fail"
 
@@ -232,3 +232,97 @@ def test_ref_canvas_fits_a_portrait_ref_onto_16_9(tmp_path):
     assert size == out.size == (1536, 864)
     assert out.getpixel((10, 10)) == (255, 255, 255) and out.getpixel((1525, 850)) == (255, 255, 255)
     assert out.getpixel((768, 432))[1] > 100  # the character, centred and whole
+
+
+# ---- #169: a second reference image for edits
+
+def _uploaded(comfy, wf, node_id):
+    return comfy.uploads[wf[node_id]["inputs"]["image"]]
+
+
+def test_edit_without_ref_keeps_the_plain_graph(comfy, make_image):
+    """No --ref: the same graph as before, one LoadImage, no ref workflow involved."""
+    for preset in ("klein", "klein3", "qwen"):
+        imagegen.edit(str(make_image()), "make it wave", preset=preset, seed=1)
+    for wf in comfy.workflows():
+        assert [n["class_type"] for n in wf.values()].count("LoadImage") == 1
+
+
+def test_klein_edit_with_a_ref_chains_a_second_reference_latent(comfy, make_image):
+    src, ref = make_image("book.png", (800, 600)), make_image("thorn.png", (300, 300))
+    run = imagegen.edit(str(src), "Replace the rune on the book in {images} with the shape in image 2", refs=[str(ref)], seed=2)
+    [wf] = comfy.workflows()
+    loaders = [n for n in wf.values() if n["class_type"] == "LoadImage"]
+    assert len(loaders) == 2 and len({comfy.uploads[n["inputs"]["image"]] for n in loaders}) == 2  # two uploads
+    guider = _node(wf, "CFGGuider")
+    for side in ("positive", "negative"):  # both conditionings carry both reference latents
+        outer = wf[guider[side][0]]
+        assert outer["class_type"] == "ReferenceLatent" and wf[outer["inputs"]["conditioning"][0]]["class_type"] == "ReferenceLatent"
+        assert outer["inputs"]["latent"] != wf[outer["inputs"]["conditioning"][0]]["inputs"]["latent"]
+    assert "image 2" in _node(wf, "CLIPTextEncode")["text"] and "{images}" not in _node(wf, "CLIPTextEncode")["text"]
+    meta = json.loads((Path(run["run_dir"]) / "run.json").read_text())
+    assert meta["edit"] is True and meta["refs"][0]["path"] == str(ref) and meta["source_image"] == str(src)
+    assert (Path(run["run_dir"]) / "ref-1.png").is_file()
+    assert '"caption": "ref 1 · thorn.png"' in (Path(run["run_dir"]) / "index.html").read_text()
+
+
+def test_klein3_edit_with_a_ref_adds_image1(comfy, make_image):
+    imagegen.edit(str(make_image()), "x", preset="klein3", refs=[str(make_image("r.png"))], seed=1)
+    enc = _node(comfy.workflows()[0], "ReferenceMultiLatent")
+    assert "images.image0" in enc and "images.image1" in enc and enc["images.image0"] != enc["images.image1"]
+
+
+def test_qwen_edit_takes_several_refs(comfy, make_image):
+    refs = [str(make_image(f"r{k}.png", (100 + k, 100))) for k in range(3)]
+    imagegen.edit(str(make_image()), "Use {images}", preset="qwen", refs=refs, seed=1)
+    enc = _node(comfy.workflows()[0], "TextEncodeQwenImage21")
+    assert enc["prompt"] == "Use images 2, 3 and 4"
+    assert {f"images.image_{k}" for k in (1, 2, 3, 4)} <= set(enc)
+
+
+def test_edit_ref_errors(comfy, make_image):
+    src, ref = str(make_image()), str(make_image("r.png"))
+    with pytest.raises(ValueError, match="takes at most 1 ref"):
+        imagegen.edit(src, "x", refs=[ref, ref])  # klein
+    with pytest.raises(FileNotFoundError):
+        imagegen.edit(src, "x", refs=["/no/such.png"])
+    with pytest.raises(ValueError, match="takes no refs; presets that do:.*klein"):
+        imagegen.edit(src, "x", preset="kontext", refs=[ref])
+    assert comfy.workflows() == []  # nothing was queued
+
+
+def test_cli_edit_ref(comfy, make_image, capsys):
+    assert imagegen.main(["edit", str(make_image()), "x", "--ref", str(make_image("r.png"))]) == 0
+    assert [n["class_type"] for n in comfy.workflows()[0].values()].count("LoadImage") == 2
+
+
+def test_edit_ref_is_padded_not_stretched(comfy, make_image):
+    sword = make_image("sword.png", (100, 800), color=(255, 255, 255))
+    im = Image.open(sword)
+    im.paste((0, 0, 0), (10, 10, 90, 790))
+    im.save(sword)
+    imagegen.edit(str(make_image()), "x", refs=[str(sword)], seed=1)
+    ref = Image.open(io.BytesIO(comfy.uploads[comfy.workflows()[0]["20"]["inputs"]["image"]])).convert("L")
+    dark = ref.point(lambda v: 255 if v < 128 else 0).getbbox()
+    assert abs((dark[2] - dark[0]) / (dark[3] - dark[1]) - 80 / 780) < 0.01  # the 80x780 bar keeps its shape
+
+
+def test_light_cutout_ref_goes_on_black(tmp_path):
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    im.paste((255, 255, 255, 255), (50, 50, 150, 150))
+    im.save(tmp_path / "white.png")
+    out = Image.open(io.BytesIO(imagegen.prepare_ref(tmp_path / "white.png"))).convert("L")
+    assert out.getextrema() == (0, 255)
+
+
+def test_empty_ref_is_no_ref_and_prop_edit_is_no_cast_pass(comfy, make_image):
+    imagegen.edit(str(make_image()), "x", refs=[""], seed=1)
+    assert [n["class_type"] for n in comfy.workflows()[0].values()].count("LoadImage") == 1
+    run = imagegen.edit(str(make_image()), "x", refs=[str(make_image("r.png"))], seed=1)
+    assert json.loads((Path(run["run_dir"]) / "run.json").read_text())["cast_prompt"] is None
+
+
+def test_single_ref_graph_refuses_extra_refs():
+    template = json.loads((imagegen.ROOT / "workflows" / "flux2_klein_edit_ref.json").read_text())
+    with pytest.raises(ValueError, match="takes one ref"):
+        imagegen.expand_refs(template, 2)

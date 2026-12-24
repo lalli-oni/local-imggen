@@ -14,6 +14,10 @@ presets: klein3
 - **Stray extras**: cabin seed 1 grew a second door at 16 and 32 steps; one edit grew a stray tentacle from the head (seen). Say how many of a thing there should be.
 - **Edits**: weak on "surprised" (reads worried); prop in a hand right in both seeds but once low and closed; cleanest pixel art; side view stays three-quarter (tested, 2 seeds, #108).
 
+## Second image (`--ref`, #169)
+- Name the pictures "image 1" and "image 2".
+- **Keeps the rest of the picture** (tested, 4 runs), but a thorn rune (ᚦ) came out small and wrong every time (tested, 2 wordings x 2 seeds).
+
 ## Where the wording lives
 Same `[styles.*]` as the other presets.
 
@@ -24,3 +28,4 @@ Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting
 | Date | Change | Seeds | Result |
 |---|---|---|---|
 | 2026-11-28 | edit steps 16/24/32 | 1 | no visible gain, chose 16 (#107) |
+| 2026-12-24 | `--ref` thorn: add "the upright line sticks out above and below the triangle" | 1, 2 | worse: a broken stem and a near-unchanged old rune (runs 155053 baseline, 161133) |

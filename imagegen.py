@@ -93,7 +93,7 @@ def load_config() -> dict:
 
 
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
-NOT_PARAMS = {"workflow", "parts", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
+NOT_PARAMS = {"workflow", "parts", "img2img_workflow", "inpaint_workflow", "edit_workflow", "edit_ref_workflow", "edit_ref_max", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
               "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise"}
 
@@ -1127,10 +1127,11 @@ def _on_canvas(im, canvas: tuple[int, int]):
 
 
 def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
-                   canvas: tuple[int, int] | None = None) -> tuple[bytes, bytes | None, tuple[int, int]]:
+                   canvas: tuple[int, int] | None = None,
+                   background: tuple[int, int, int] = (255, 255, 255)) -> tuple[bytes, bytes | None, tuple[int, int]]:
     """Load the source (and optional mask) as PNG bytes at an SDXL-friendly size.
 
-    Transparency is flattened onto white, so icons and cut-outs work as sources.
+    Transparency is flattened onto `background` (white), so icons and cut-outs work as sources.
     Mask: white = repaint, black = keep. It is resized to the source's size and its edge is
     feathered by MASK_FEATHER px, so pixels just outside the white area blend a little.
     Output is at this ~1 MP size, not the source's resolution. size_fn(w, h) picks another size
@@ -1148,7 +1149,7 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
     im = ImageOps.exif_transpose(Image.open(path))  # phone photos: apply the EXIF rotation
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
-        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg = Image.new("RGB", im.size, background)
         bg.paste(im, mask=im.getchannel("A"))
         im = bg
     if canvas is not None:
@@ -1163,6 +1164,21 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
         m = png(mk.convert("L").resize(size, Image.LANCZOS)
                 .filter(ImageFilter.GaussianBlur(MASK_FEATHER)).convert("RGB"))
     return src, m, size
+
+
+def prepare_ref(path: Path) -> bytes:
+    """A second image for an edit (#169) as PNG bytes. Its shape is the point, so it is padded onto the
+    closest edit size, never stretched; a light cut-out (a white logo on transparency) goes on black, not white."""
+    from PIL import Image, ImageOps, ImageStat
+    im = ImageOps.exif_transpose(Image.open(path))
+    background = (255, 255, 255)
+    if im.mode in ("RGBA", "LA", "P"):
+        rgba = im.convert("RGBA")
+        opaque = rgba.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+        clear = rgba.getchannel("A").getextrema()[0] < 128
+        if clear and opaque.getbbox() and ImageStat.Stat(rgba.convert("L"), opaque).mean[0] > 200:
+            background = (0, 0, 0)
+    return prepare_source(path, canvas=kontext_size(*im.size), background=background)[0]
 
 
 def box_mask(size: tuple[int, int], box: str, out: Path):
@@ -1435,6 +1451,9 @@ def expand_refs(template: dict, n: int) -> dict:
                     if k and slot in inputs:
                         raise ValueError(f"cast workflow: {slot} is taken, the refs need image_{first}..")
                     inputs[slot] = [cid, v[1]]
+    linked = {v[0] for node in wf.values() for v in node.get("inputs", {}).values() if isinstance(v, list)}
+    if unused := [cid for cid in ids[1:] if cid not in linked]:
+        raise ValueError(f"this workflow takes one ref image, got {n} ({len(unused)} would be ignored)")
     return wf
 
 
@@ -1570,8 +1589,13 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         src_path = to_linux_path(source_image)
         if not src_path.is_file():
             raise FileNotFoundError(src_path)
+    max_refs = MAX_REFS
+    refs = [r for r in (refs or []) if r]  # an empty --ref "$UNSET" is no ref
     if edit:
         workflow = p["edit_workflow"]
+        if refs and p.get("edit_ref_workflow"):  # #169: a second image (a prop, rune, outfit) for the edit
+            workflow = p["edit_ref_workflow"]
+            max_refs = int(p.get("edit_ref_max", MAX_REFS))
         canvas = tuple(int(v) for v in p["ref_canvas"]) if p.get("ref_canvas") else None
         src_png, mask_png, src_size = prepare_source(src_path, size_fn=size_fn_for(p), canvas=canvas)
     elif src_path is not None:
@@ -1593,15 +1617,14 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         src_png, mask_png, src_size = prepare_source(src_path, mask_path)
     template_text = (ROOT / "workflows" / workflow).read_text()
     template = json.loads(template_text)
-    refs = [r for r in (refs or []) if r]
     ref_paths: list[Path] = []
     if takes_refs(template_text):
         if src_path is not None and not edit:
             raise ValueError(f"preset '{preset}' draws a new scene: it takes refs, not a source image")
         if not refs:
             raise ValueError(f"preset '{preset}' puts characters into the scene: give it ref images (--ref)")
-        if len(refs) > MAX_REFS:
-            raise ValueError(f"at most {MAX_REFS} refs (got {len(refs)})")
+        if len(refs) > max_refs:
+            raise ValueError(f"preset '{preset}' takes at most {max_refs} ref{'s' * (max_refs != 1)} (got {len(refs)})")
         for r in refs:
             path = to_linux_path(r)
             if not path.is_file():
@@ -1609,8 +1632,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             ref_paths.append(path)
         template = expand_refs(template, len(ref_paths))
     elif refs or cast_prompt:
-        raise ValueError(f"preset '{preset}' takes no refs; cast presets: "
-                         + (", ".join(n for n, q in presets.items() if is_cast_preset(q)) or "none"))
+        ok = [n for n, q in presets.items() if is_cast_preset(q) or (edit and q.get("edit_ref_workflow"))]
+        raise ValueError(f"preset '{preset}' takes no refs; presets that do: {', '.join(ok) or 'none'}")
     unused = [k for k, v in (("steps", steps), ("cfg", cfg), ("guidance", guidance), ("negative", negative))
               if v is not None and "{{" + k + "}}" not in template_text]
     if unused:  # e.g. -g on klein, or a project's cfg after switching it to klein: say so, then go on
@@ -1645,7 +1668,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             raise ValueError(f"preset '{preset}' has no cast_prompt: pass one")
         tmpl = pieces.replace(tmpl, "{images}", image_list(len(ref_paths)))
         params["cast_prompt"], cast_pieces = str(tmpl), tmpl.pieces
-        ref_pngs = [prepare_source(r, size_fn=kontext_size)[0] for r in ref_paths]
+        ref_pngs = [prepare_ref(r) if edit and not is_cast_preset(p) else prepare_source(r, size_fn=kontext_size)[0]
+                    for r in ref_paths]
 
     now = datetime.now()
     run_dir = Path(conf["output_dir"]).expanduser() / now.strftime("%Y-%m-%d") / \
@@ -1682,8 +1706,9 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             except OSError as e:
                 log(f"warning: could not save {SHEET_SOURCE}: {e}")
         if ref_paths:
-            source = {**(source or {}), "refs": [],
-                      "cast_prompt": full_prompt if cast_edit else params["cast_prompt"]}
+            source = {**(source or {}), "refs": [],  # a ref edit that is no cast pass has no cast_prompt (#169)
+                      "cast_prompt": (full_prompt if is_cast_preset(p) else None) if cast_edit
+                      else params["cast_prompt"]}
             for k, (path, data) in enumerate(zip(ref_paths, ref_pngs), 1):
                 params[f"ref_{k}"] = comfy.upload(data, f"imagegen-ref-{hashlib.sha1(data).hexdigest()[:16]}.png")
                 ref = {"path": str(path), "file": f"ref-{k}.png"}
@@ -1900,6 +1925,9 @@ def edit(path: str, instruction: str, count: int = 1, preset: str = EDIT_PRESET,
 
     Each image is a fresh edit of the source with its own seed, not a chain of edits.
     refs (#52, -p wallpaper_cast): the source is image 1 (a scene), the refs images 2..: only the cast pass.
+    refs (#169, a preset with edit_ref_workflow: klein, klein3 one ref, qwen up to 15): the source is still
+    image 1 and the refs are images 2.. (a prop, rune, outfit or pose to copy); name them in the instruction
+    ("Replace the rune on the book in image 1 with the shape in image 2"; {images} = "image 2").
     """
     if not instruction.strip():
         raise ValueError("edit needs an instruction")
@@ -2271,8 +2299,8 @@ def main(argv: list[str]) -> int:
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
         _add_style_arg(ep, "a [styles.NAME] look to add to the instruction (default: nothing is added)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
-                        help="-p wallpaper_cast: put the character from this ref into the scene PATH (repeatable; "
-                             "PATH = image 1, refs = image 2, 3..). Re-runs only the cast pass of a daily")
+                        help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
+                             "klein/klein3 take one, qwen many; small symbols/lettering are only roughly copied; wallpaper_cast re-runs only the cast pass of a daily")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
         run = edit(a.path, a.instruction, a.count, a.preset, a.seed, a.steps, a.guidance, a.label,
