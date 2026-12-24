@@ -270,7 +270,7 @@ def _strengths(comfy):
             if n["class_type"] == "LoraLoaderModelOnly"]
 
 
-def test_lora_strength_for_one_run_is_recorded(comfy):
+def test_lora_strength_for_one_run_is_recorded(lora_tulu, comfy):
     run = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, lora_strength=0.6, label="weak")
     plain = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, label="plain")
     assert _strengths(comfy) == [0.6, 1.0]  # the preset's own again on the next run
@@ -281,7 +281,7 @@ def test_lora_strength_for_one_run_is_recorded(comfy):
     assert "lora_strength" not in imagegen.generate("a fox", "klein", seed=1)
 
 
-def test_lora_strength_needs_a_lora_and_a_sane_value(comfy):
+def test_lora_strength_needs_a_lora_and_a_sane_value(lora_tulu, comfy):
     with pytest.raises(ValueError, match="no LoRA.*wallpaper_klein_lora"):
         imagegen.generate("a fox", "klein", lora_strength=0.5)
     for bad in (-0.1, 2.5, float("nan")):
@@ -290,7 +290,7 @@ def test_lora_strength_needs_a_lora_and_a_sane_value(comfy):
     assert comfy.workflows() == []
 
 
-def test_sweep_over_lora_strength(comfy, capsys):
+def test_sweep_over_lora_strength(lora_tulu, comfy, capsys):
     assert imagegen.main(["sweep", "tulu_lora, a beach", "-p", "wallpaper_klein_lora",
                           "--lora-strength", "0,0.8", "--seed", "1"]) == 0
     assert _strengths(comfy) == [0.0, 0.8]
@@ -305,12 +305,12 @@ def test_sweep_over_lora_strength(comfy, capsys):
                        lora_strength=values)
 
 
-def test_cli_lora_strength(comfy):
+def test_cli_lora_strength(lora_tulu, comfy):
     assert imagegen.main(["tulu_lora, a beach", "-p", "wallpaper_klein_lora", "--lora-strength", "0.7"]) == 0
     assert _strengths(comfy) == [0.7]
 
 
-def test_lora_strength_shows_on_the_sheet_and_reads_well_when_skipped(comfy):
+def test_lora_strength_shows_on_the_sheet_and_reads_well_when_skipped(lora_tulu, comfy):
     run = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, lora_strength=0.6)
     sheet = Path(run["contact_sheet"]).read_text()
     assert re.search(r'"lora_strength":\s*0\.6', sheet) and '["lora strength", p0.lora_strength]' in sheet

@@ -141,3 +141,10 @@ def make_run(out_dir):
         (run_dir / "run.json").write_text(json.dumps(run))
         return run
     return make
+
+
+@pytest.fixture
+def lora_tulu(out_dir):
+    """wallpaper_klein_lora leads with tulu's features (#180), so a run on it needs the character."""
+    import characters
+    characters.new("tulu", "lil tulu", features="four tentacles over the mouth")

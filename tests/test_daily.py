@@ -357,7 +357,7 @@ def test_ref_prompt_template(tulu, daily_conf):
     daily_conf(preset="wallpaper_ref", themes=["on a beach"], months={}, weekdays={}, style="none-such text", ref_prompt="")
     assert daily.plan(date(2026, 11, 12))["prompt"] == "on a beach, none-such text"
     daily_conf(preset="wallpaper_ref", ref_prompt="{oops}")
-    with pytest.raises(ValueError, match="only {scene} and {name}"):
+    with pytest.raises(ValueError, match="only {scene}, {name} and {keep}"):
         daily.plan(date(2026, 11, 12))
 
 

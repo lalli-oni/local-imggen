@@ -62,6 +62,8 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
 - `characters.py`: shared characters behind `gen char new|list|status|set` and the MCP `character_*` tools.
   `<output_dir>/characters/<name>/character.json` (description, palette, refs, versions). Passes put the cast's
   descriptions first; a character change stales the assets that show it in every project (unless pinned).
+  #180: `features` (named by a LoRA preset: its `character` + `trigger` keys lead the prompt) and `keep` (what a ref
+  redraw loses, `[daily] ref_prompt`'s `{keep}`) are optional prompt wording; changing them stales nothing.
   `gen char new tulu --from-project tulu` moves a single-subject project into a character without staling.
 - `boards.py`: the board (#7) is the project's triage view, not a separate object. `board.json` next to
   project.json holds pick/maybe/reject ratings and notes per image (key: path relative to output_dir; images

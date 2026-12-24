@@ -192,11 +192,11 @@ stand_in = "a small cute cartoon creature"
 # came out flat-lit with a dark outline, like a sticker.
 cast_prompt = "{replace} Each one keeps the same place, pose and action and anything it holds, but its whole body from head to feet, face, colours and wings look exactly like its reference image, with no clothes, legs or shoes left over from image 1. It is lit and shaded by the scene's own lights, with no outline, so it looks like part of image 1. Keep everything else in image 1 the same."
 # wallpaper_ref only:
-# With a ref, the prompt is this ({scene} = theme + style, {name} = the cast character); the cast descriptions
+# With a ref, the prompt is this ({scene} = theme + style, {name} = the cast character, {keep} = [daily.wording] keep); the cast descriptions
 # are left out (they ask for a plain white background, so the model copied the ref as-is).
 # The character is part of the action (#52: blended into the scene, not posing in the middle). Other creatures
 # are fine (crab armies, flamingo guards), as long as they don't look like a second copy of the character.
-ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours and its short rounded tail. Any other creatures look clearly different from {name}."
+ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours{keep}. Any other creatures look clearly different from {name}."
 count = 1                     # images per day; the first one becomes the wallpaper
 no_repeat_days = 7            # at least this many days between two uses of a theme (past daily runs)
 # #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
@@ -254,8 +254,10 @@ setting = ["a glowing wireframe grid floor stretching to the horizon", "palm tre
            "a heart-shaped waterbed", "a shag pile carpet", "wood-panelled walls"]
 
 # The daily's other fixed wording (docs/prompts.md). {hero}, {place} ("on the left", ...), {image} (2, 3, ...),
-# {name} (the character), {scene} and {items} are filled in.
+# {name} (the character), {scene}, {items} and {keep} are filled in.
 [daily.wording]
+# ref_prompt's {keep}: the character's own words (gen char set NAME --keep), left out when it has none
+keep = " and its {keep}"
 # props_per_day items added to a theme. "worked into", not "in the scene" (#150): the model drew a list of objects
 # parked in the middle of the floor.
 props = "{scene}, with {items} worked naturally into the scene"
@@ -579,14 +581,16 @@ target_width = 3840
 target_height = 2160
 
 # Test: the klein 4B tulu LoRA (trained on the Base model, #134 v7 @ 2000) on the distilled klein. Copy the file into
-# ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA, so put `tulu_lora` in the prompt;
+# ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA; `trigger` puts `tulu_lora` in the prompt;
 # Experimental. It also has an edit graph (use --style none; about 1 MP, no upscale); a hero swap with it did not work in one test.
 [presets.wallpaper_klein_lora]
 description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora), experimental"
 styles = ["synthwave_open"]
-# the v7 captions name these; a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
+# The prompt starts with `trigger` and the character's features (gen char set tulu --features "..."): the v7
+# captions name them, and a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
 # Framing is left to the prompt ("wide shot, small in the frame" made tulu too small to recognise in the 2026-12-23 A/B).
-suffix = ", four tentacles over the mouth, small bat wings at its sides"
+character = "tulu"
+trigger = "tulu_lora"
 model = "FLUX.2 klein 4B + tulu LoRA"
 workflow = "flux2_klein_lora_upscale.json"
 edit_workflow = "flux2_klein_lora_edit.json"

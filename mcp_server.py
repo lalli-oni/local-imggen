@@ -494,11 +494,14 @@ def character_get(name: str, preview: bool = False) -> list:
 
 @mcp.tool()
 def character_new(name: str, description: str, title: str | None = None,
-                  palette: list[str] | None = None, refs: dict | None = None) -> dict:
+                  palette: list[str] | None = None, refs: dict | None = None,
+                  features: str | None = None, keep: str | None = None) -> dict:
     """Create a shared character (v1). description: the prompt text that draws it (traits, colours,
-    style); refs: {name: image path}. Cast it with project_new(cast=[name]), or project_update(cast={name: None}) later."""
+    style); refs: {name: image path}. features: what a LoRA preset's prompt must name to draw them;
+    keep: what a redraw from their ref tends to lose. Cast it with project_new(cast=[name]), or project_update(cast={name: None}) later."""
     import characters
-    kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs).items() if v is not None}
+    kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs,
+                                features=features, keep=keep).items() if v is not None}
     characters.new(name, title, "claude", **kw)
     return characters.summary(name)
 
@@ -506,13 +509,16 @@ def character_new(name: str, description: str, title: str | None = None,
 @mcp.tool()
 def character_update(name: str, note: str, description: str | None = None,
                      palette: list[str] | None = None, refs: dict | None = None,
-                     drop_refs: list[str] | None = None, stage: str | None = None) -> dict:
+                     drop_refs: list[str] | None = None, stage: str | None = None,
+                     features: str | None = None, keep: str | None = None) -> dict:
     """Change a character; creates a new character version with your note. Every asset that shows it,
     in every project that casts it (unless pinned), goes stale. Only on the user's request.
-    stage: explore / converge / polish (docs/character-stages.md); a stage change alone stales nothing."""
+    stage: explore / converge / polish (docs/character-stages.md). features / keep: see character_new.
+    A change to stage, features or keep alone stales nothing."""
     import characters
     kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs,
-                                drop_refs=drop_refs, stage=stage).items() if v is not None}
+                                drop_refs=drop_refs, stage=stage,
+                                features=features, keep=keep).items() if v is not None}
     return characters.set_state(name, note, "claude", **kw)
 
 

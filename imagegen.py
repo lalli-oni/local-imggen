@@ -95,7 +95,8 @@ def load_config() -> dict:
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
 NOT_PARAMS = {"workflow", "parts", "img2img_workflow", "inpaint_workflow", "edit_workflow", "edit_ref_workflow", "edit_ref_max", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
-              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise"}
+              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise",
+              "character", "trigger"}
 
 # Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
 # `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
@@ -293,6 +294,33 @@ def collect_pieces(prompt: str, preset: str, suffix: str, looks: list[tuple[str,
     out.append(pieces.piece("preset", suffix.strip().strip(",").strip(), preset))
     out += [pieces.piece("style", t.strip().strip(",").strip(), name) for name, t in looks]
     return [p for p in out if p["text"].strip(" ,")]
+
+
+def character_lead(p: dict, preset: str):
+    """#180: a preset that names a `character` (a LoRA preset) puts its `trigger` and that character's features
+    in front of the prompt, where klein draws them best (docs/prompting/klein.md). Returns q -> (the prompt
+    with that lead). What the prompt already says isn't added again. Fails before anything is queued."""
+    name = p.get("character")
+    if not name:
+        return lambda q: q
+    import characters
+    features = characters.state_at(characters.load(name)).get("features", "")
+    if not features:
+        raise ValueError(f"preset '{preset}' draws {name}, who has no features yet: "
+                         f"gen char set {name} --features \"what the prompt must name\"")
+    trigger = str(p.get("trigger") or "")
+
+    def lead(q: str):
+        head = []
+        if trigger:
+            rest = re.sub(rf"^\s*{re.escape(trigger)}\s*(?:,[\s,]*|$)", "", q)
+            if not re.search(rf"(?<!\w){re.escape(trigger)}(?!\w)", rest):
+                head.append(pieces.of(trigger, "preset", preset))
+                q = pieces.trim_start(q, len(q) - len(rest))
+        if features.lower() not in q.lower():
+            head.append(pieces.of(features, "character", name))
+        return pieces.join([*head, q]) if head else q
+    return lead
 
 
 # ---------------------------------------------------------------- workflow templating
@@ -1580,6 +1608,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     parts = dict(parts or {})
     suffix, looks = style_texts(conf, None if edit and not draws_scene else preset, styles, parts)
     look = _join(t for _, t in looks)
+    # like the preset suffix, only where a scene is drawn
+    lead = character_lead({} if edit and not draws_scene else p, preset)
     if "crt" in post:
         crt_settings(conf)  # a bad [crt] knob fails now, not after ComfyUI's work
     if mask is not None and source_image is None:
@@ -1664,8 +1694,8 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     if cast_edit:
         prompt = pieces.replace(prompt, "{images}", image_list(len(ref_paths)))  # (styles: [] already, unless given)
 
-    def dress(q: str) -> str:  # the preset suffix, then the styles
-        full = q + suffix
+    def dress(q: str) -> str:  # the character's lead, the prompt, the preset suffix, then the styles
+        full = lead(q) + suffix
         return f"{full.rstrip().rstrip(',')}, {look}" if look else full
     full_prompt = dress(prompt)
     per_image = [q for q in (prompts or []) if q and q.strip()]
@@ -1816,7 +1846,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
                     own = [v for k, v in timing.items() if k not in ("queue_s", "comfy_s") + COMFY_STAGES]
                     timing["total_s"] = round(sum(own) + (jt.get("comfy_s", 0) if j == 0 else 0), 2)
                     meta = {"prompt": per_image[i - 1], "full_prompt": dress(per_image[i - 1]),
-                            "pieces": collect_pieces(per_image[i - 1], preset, suffix, looks),
+                            "pieces": collect_pieces(lead(per_image[i - 1]), preset, suffix, looks),
                             **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                             "negative": full_negative,
                             "user_negative": negative,
@@ -1856,7 +1886,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         run_timing["summary"] = summary
         run = {"preset": preset, "styles": styles, **({"parts": parts} if parts else {}), "prompt": prompt, "base_seed": base_seed, "count": count,
                **lora,
-               "pieces": collect_pieces(prompt, preset, suffix, looks),
+               "pieces": collect_pieces(lead(prompt), preset, suffix, looks),
                **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
                "timing": run_timing}
@@ -1908,7 +1938,8 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         if prompt is None:
             raise ValueError(f"no sidecar JSON next to {src.name}; pass a prompt")
         # the sidecar's record of who owns what, without the preset/style text this run adds again
-        if kept := [x for x in meta.get("pieces") or [] if x["text"].strip(" ,\n") in prompt]:
+        if kept := [x for x in meta.get("pieces") or []
+                    if x["owner"] not in ("preset", "style") and x["text"].strip(" ,\n") in prompt]:
             prompt = pieces.Prompt(prompt, kept)
     if negative is None:
         negative = meta.get("user_negative")
