@@ -36,7 +36,8 @@ gen "misty fjord at sunrise" -p wallpaper --open
 | `gen "prompt" [-p PRESET] [-n 4] [--open]` | Text to image with a preset (`gen presets` lists them) |
 | `gen "prompt" --style NAME` / `gen styles` | A named look from `[styles]` in `config.toml` (repeatable; `--style none` = plain). The wallpaper presets default to `synthwave`, the house style |
 | `gen crt PATH... [--lines 360] [--scanline 0.22] ...` | The CRT/VHS look on finished images (`NAME-crt.png`, the clean one stays): try knobs here, keep them in `[crt]` |
-| `gen vary PATH [--mask M] [-s 0.4]` | img2img variations, or inpaint with a mask |
+| `gen vary PATH [--mask M \| --box X,Y,W,H] [-s 0.4]` | img2img variations, or inpaint with a mask or box |
+| `gen mask PATH --box X,Y,W,H` | write a box mask for `gen vary --mask` |
 | `gen cutout PATH [--clean]` | Remove the background (transparent PNG); `--clean` also drops stray shapes and centres it on a square |
 | `gen edit PATH "instruction" [-p klein\|kontext\|qwen]` | Edit with a plain-language instruction; FLUX.2 klein by default, opt-in models (`models/*.sh`) |
 | `gen bakeoff PATH "instr" ["instr"...] [-p kontext,klein,qwen] [-n 2]` | The same edits through several edit models (same seeds), time/VRAM/RAM per model, one contact sheet |

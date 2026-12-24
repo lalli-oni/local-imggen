@@ -28,4 +28,15 @@ Swapping a Qwen scene's hero with it did not work in the one test; it is there t
 - The LoRA loads and tulu is on-model in most images. 4, 8 and 16 steps look almost the same.
 - The prompt must name "four tentacles over the mouth" (the preset suffix does). "chubby round body like a stuffed toy" gave an obese tulu.
 - The `synthwave` style's interior words (shag carpet, wood panelling, rattan) turned outdoor scenes into rooms. `synthwave_open` keeps the neon look without them; the preset uses it.
-- The edit swap kept the hero's body or moved tentacles to other creatures (2 seeds). Not a clean test: the default style and the suffix were appended to the instruction. A masked inpaint is being tried next.
+- The edit swap kept the hero's body or moved tentacles to other creatures (2 seeds). Not a clean test: the default style and the suffix were appended to the instruction. A masked inpaint is the next try (below).
+
+## Masked inpaint on a finished scene (#56)
+Only the stand-in is repainted; the rest of the scene is kept (the result is pasted back over it with the mask).
+```
+gen vary SCENE.png --box 0.55,0.30,0.20,0.45 -p wallpaper_klein_lora --style none -n 4 --prompt "tulu_lora, a small lil tulu standing in the scene, matching its lighting and style"
+```
+The preset suffix (tentacles, wings) is added to the prompt. The box is x,y,w,h in pixels or as fractions of the image; `gen vary --mask M.png` takes any white-on-black PNG instead (`gen mask` writes a box one). `-p klein3` uses the same graph without a LoRA
+(its LoRA is not trained yet). The graph encodes the scene, sets a latent noise mask, and samples at `inpaint_denoise` (1.0: the
+masked part is redrawn from noise, the kept part stays). It runs at ~1 MP, like all `gen vary`. Tested on tulu (2026-12-24, one scene, 4 seeds, ~100 s): the FLUX.2 graph honours the mask
+and tulu came out on-model in all four. A box tight around the stand-in gives a hard straight edge where tulu is wider than it
+(wings, arms): leave a generous margin.

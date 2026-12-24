@@ -11,7 +11,7 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
 - `config.toml`: ComfyUI URL, `output_dir` (Windows side, `/mnt/c/Users/lalli/Pictures/imagegen`), presets
 - `workflows/*.json`: ComfyUI **API-format** workflows; string values `"{{key}}"` are filled from preset/args
 - `imagegen.py`: core + `gen` CLI (`gen --help`, `gen presets`, `gen recent`, `gen set-wallpaper PATH`,
-  `gen vary PATH [--mask M] [-s 0.4]` for img2img/inpaint, `gen edit PATH "instruction"` for instruction edits
+  `gen vary PATH [--mask M] [-s 0.4]` for img2img/inpaint, `--box x,y,w,h` = mask without a file (`gen mask` only writes it); `-p wallpaper_klein_lora|klein3` inpaint with klein (`inpaint_workflow`, `inpaint_denoise`; #56: repaint a scene's stand-in as tulu), `gen edit PATH "instruction"` for instruction edits
   (FLUX.2 klein by default since the #40 bake-off, `EDIT_PRESET`; `-p kontext` / `-p qwen`), `gen cutout PATH [--clean]` for background removal,
   `gen bakeoff PATH "instr"...` (bakeoff.py: same edits through several edit presets, time/VRAM/RAM, one sheet;
   `--steps klein=4/8/16,qwen=25` (#107, edit and `--t2i` alike: a column per step count, `klein@8`);

@@ -20,7 +20,7 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 - **"glowing grids" in `synthwave_open`** draws neon grid lines, on beach sand too (seen). Keep it: the grids are integral to synthwave (Þór).
 
 ## What fails
-- An **edit pass with the LoRA on a Qwen scene** kept the hero's human body or moved the tentacles onto another creature (seen, 2 seeds, with the default style and suffix appended to the instruction, so not a clean test). Masked inpaint is the next try (thread "Inpaint lil tulu into wallpapers").
+- An **edit pass with the LoRA on a Qwen scene** kept the hero's human body or moved the tentacles onto another creature (seen, 2 seeds, with the default style and suffix appended to the instruction, so not a clean test). A masked inpaint works instead (seen, 2026-12-24, 4 seeds): all on-model, scene kept, slightly flatter and brighter than the room's light. Give the box a generous margin or tulu is cut off at a straight edge.
 - Tentacles read as one clump rather than four, and arms get thick at the beach (v7 @2000, #134).
 
 ## A/B log
@@ -32,3 +32,5 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 | 2026-12-23 | framing: none / "wide shot, character small in the frame" / "medium shot, character large in the frame" | 100, 101 | wide: tulu on-model; medium: largest tulu; none: large, centred. Inconclusive for going off-model (different seeds and word placement from the failing sweep) |
 | 2026-12-23 | old synthwave style vs `synthwave_open` (DeLorean in desert) | 100, 101 | old: neon shop with shag rugs and panelling; open: real desert road |
 | 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image; intended, keep |
+| 2026-12-24 | masked inpaint of a Qwen scene's hero (box 0.31,0.25,0.27,0.50), `--style none`, "a small lil tulu ... matching the scene's lighting and style" | 100-103 | 4/4 on-model; box too tight on the right in 2 (hard edge), one wing hidden |
+| 2026-12-24 | same, wider box 0.25,0.22,0.37,0.56 | 100-103 | hard edge gone, full tail, both wings show; still brighter and smoother than the scene |
