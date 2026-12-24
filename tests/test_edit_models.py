@@ -346,6 +346,26 @@ def test_klein_lora_wallpaper_routes_the_model_through_the_lora(lora_tulu, comfy
     assert _node(t2i, "ImageScale")["width"] == 3840
 
 
+def test_klein3_lora_preset_loads_its_lora_in_every_graph(lora_tulu, comfy, make_image, tmp_path):
+    """The sampling shift takes the LoRA's output in text-to-image, edit and inpaint, at the klein3 settings."""
+    p = "wallpaper_klein3_lora"
+    scene = make_image(size=(1536, 864))
+    imagegen.generate("a taco truck", p, seed=1, lora_strength=0.6)
+    imagegen.edit(str(scene), "tulu_lora waves", preset=p, seed=1)
+    mask = imagegen.box_mask((1536, 864), "0.4,0.3,0.2,0.4", tmp_path / "m.png")
+    imagegen.vary(str(scene), count=1, prompt="lil tulu", preset=p, mask=str(mask), seed=3, styles=[])
+    assert len(comfy.workflows()) == 3
+    for wf, strength in zip(comfy.workflows(), (0.6, 1.0, 1.0)):
+        lora = next(k for k, n in wf.items() if n["class_type"] == "LoraLoaderModelOnly")
+        assert wf[lora]["inputs"] == {"model": ["1", 0], "lora_name": "tulu_klein3_v2.safetensors",
+                                      "strength_model": strength}
+        assert _node(wf, "ModelSamplingFlux")["model"] == [lora, 0]
+        assert _node(wf, "KSampler")["steps"] == 16
+    t2i = comfy.workflows()[0]
+    assert _node(t2i, "ImageScale")["width"] == 3840
+    assert _node(t2i, "CLIPTextEncode")["text"].startswith("tulu_lora, ")
+
+
 def test_klein_inpaint_repaints_only_the_mask(lora_tulu, comfy, make_image, tmp_path):
     """#56: gen vary SCENE --mask on the klein presets: noise mask on the latent, result pasted over the scene."""
     from PIL import Image
