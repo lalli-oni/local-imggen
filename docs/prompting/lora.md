@@ -1,10 +1,10 @@
 ---
 model: character LoRAs (klein 4B `tulu_lora` so far)
-presets: those running a LoRA (`wallpaper_klein_lora`)
+presets: those running a LoRA (`wallpaper_klein_lora`, `wallpaper_klein3_lora`)
 ---
 # Prompting with a character LoRA
 
-A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not trained yet. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
+A LoRA works for one model family only; the klein3 one (`wallpaper_klein3_lora`) has not been tried in ComfyUI yet, and Qwen and Boogu LoRAs are not trained. Everything below is **seen** (one test, 2026-12-23, thread "Test tulu LoRA in wallpapers", few seeds) unless it says otherwise. Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
 
 ## Where the wording lives
 `synthwave_open` and `[presets.wallpaper_klein_lora]` in config.toml; workflows `flux2_klein_lora_*.json`. Setup: [../lora-wallpapers.md](../lora-wallpapers.md).
