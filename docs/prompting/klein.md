@@ -19,6 +19,11 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 - Garbled secondary text; drifting tentacles in a side view (tested, 2 seeds).
 - Swapping a character into a Qwen scene with an edit: see [lora.md](lora.md).
 
+## Second image (`--ref`, #169)
+- Name the pictures "image 1" (the source) and "image 2" (the ref).
+- **A small symbol is only roughly copied** (tested, 2 wordings x 2 seeds): a thorn rune (ᚦ) came out as a wynn (ᚹ), with no stem above the triangle.
+- **Other glowing things get overwritten** (tested, same 4 runs): the wrist screen was replaced too, even with "including the wrist screen" in the keep list.
+
 ## Where the wording lives
 `[styles.*]` and preset `suffix` in config.toml; edit instructions come from the caller.
 
@@ -29,3 +34,4 @@ Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting
 | Date | Change | Seeds | Result |
 |---|---|---|---|
 | 2026-11-28 | edit steps 4/8/16 | 1 | 4 is as good, 16 tints the background (#107) |
+| 2026-12-24 | `--ref` thorn: add "the upright line sticks out above and below the triangle. Keep ... the wrist screen" | 1, 2 | no better: rune still wrong 2/2, screen still overwritten 2/2 (runs 155003 baseline, 161021) |

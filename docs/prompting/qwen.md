@@ -22,6 +22,10 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 - Their example is a long, detailed scene description, with text to render written in quotes.
 - Their sample uses a single space as the negative, and shows an English quality suffix (", Ultra HD, 4K, cinematic composition"). We have not A/B tested that suffix.
 
+## Second image (`--ref`, #169)
+- Name the pictures "image 1" and "image 2".
+- **The only model that drew the ref symbol correctly, but not reliably** (seen, 1 of 2 seeds): the other seed drew a wynn and overwrote the wrist screen. About 5 min per image with two images.
+
 ## Where the wording lives
 `gen daily`: `SCENE_PROMPT`, `CAST_PROMPT` and `HERO_STAND_IN` in `daily.py` (`[daily] scene_prompt` / `cast_prompt` in config.toml override them only when not empty), `[daily] stand_in` / `hero`, `ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes. `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
 
@@ -30,3 +34,4 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 |---|---|---|---|
 | 2026-11-18 | edit target "the creature" vs a described one | 1 scene | generic: no change; described: swapped (#52) |
 | 2026-12-12 | generic stand-in vs "small round cartoon hero" named in edit | 2 | generic 1/3 right; hero named: one tulu each in casino and sloth scenes (#150) |
+| 2026-12-24 | `--ref` thorn on a book cover | 1, 2 | seed 1 correct, seed 2 wrong rune (run 155433) |
