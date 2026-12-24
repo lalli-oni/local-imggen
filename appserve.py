@@ -57,7 +57,7 @@ class BadRequest(ValueError):
 
 
 _RUN_NAME = re.compile(r"^(\d{6})-(.+)$")
-_LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (ok|FAILED)\b[:,]?\s*(.*)$")
+_LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (test: )?(ok|FAILED)\b[:,]?\s*(.*)$")
 
 
 class Paths:
@@ -122,7 +122,14 @@ class RunIndex:
         return [s for f in files if (s := self.get(f))]
 
 
+def _is_test(run: dict) -> bool:
+    """A daily_test run (#182): it was never a wallpaper and doesn't count as a use of its theme."""
+    return isinstance(run.get("daily"), dict) and bool(run["daily"].get("test"))
+
+
 def is_wallpaper(run: dict) -> bool:
+    if _is_test(run):
+        return False
     return bool(run.get("daily")) or str(run.get("preset", "")).startswith("wallpaper")
 
 
@@ -138,7 +145,7 @@ def run_summary(f: Path, paths: Paths) -> dict:
                        **({"blank": True} if im.get("blank") else {}),
                        **({"scene": paths.url(d / Path(im["scene"]).name)} if im.get("scene") else {}),
                        **({"prompt": im["prompt"]} if im.get("prompt") else {})})
-    daily = r.get("daily") if isinstance(r.get("daily"), dict) else None
+    daily = r.get("daily") if isinstance(r.get("daily"), dict) and not _is_test(r) else None
     return {"id": f"{d.parent.name}/{d.name}", "date": d.parent.name,
             "time": f"{hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}" if hhmmss else "",
             "label": label, "preset": r.get("preset"), "styles": r.get("styles") or [], "prompt": r.get("prompt"),
@@ -207,7 +214,8 @@ def daily_log(paths: Paths, n: int = LOG_LINES) -> list[dict]:
     out = []
     for line in reversed(lines[-n:]):
         m = _LOG_LINE.match(line)
-        out.append({"at": m.group(1), "ok": m.group(2) == "ok", "text": m.group(3)} if m
+        out.append({"at": m.group(1), "ok": m.group(3) == "ok",
+                    "text": (m.group(2) or "") + m.group(4)} if m
                    else {"at": None, "ok": None, "text": line})
     return out
 
@@ -334,11 +342,11 @@ def _theme_rows(texts: list[str], used: dict[str, dict]) -> list[dict]:
 
 
 def theme_usage(index: RunIndex) -> dict[str, dict]:
-    """{theme: {uses, last}} over every daily run but test runs (its day: daily.date, else the folder's date)."""
+    """{theme: {uses, last}} over every daily run (its day: daily.date, else the folder's date)."""
     used: dict[str, dict] = {}
     for r in index.all():
         d = r.get("daily") or {}
-        if d.get("test") or not isinstance(d.get("theme"), str):
+        if not isinstance(d.get("theme"), str):
             continue
         day = d.get("date") or r["date"]
         e = used.setdefault(d["theme"], {"uses": 0, "last": day})
