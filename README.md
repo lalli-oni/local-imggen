@@ -49,7 +49,7 @@ gen "misty fjord at sunrise" -p wallpaper --open
 | `gen char new\|list\|status\|set` | Shared characters (lil tulu) that projects cast; a change flags the assets that show them |
 | `gen recent`, `gen sheet [RUN_DIR\|DATE]` | Recent runs; rebuild contact sheets |
 | `gen set-wallpaper PATH` | Set a Windows wallpaper |
-| `gen daily [--show] [--no-set]` | Today's wallpaper (theme and cast from `[daily]` in `config.toml`), then set it. Schedule: `windows/daily-task.sh on [--at 06:00]` |
+| `gen daily [--show] [--no-set]` | Today's wallpaper (theme and cast from `[daily]` in `config.toml`), then set it. `--place NAME\|none` overrides where a scene happens (`[places.*]`). Schedule: `windows/daily-task.sh on [--at 06:00]` |
 | `gen doctor` | Read-only health check |
 | `gen app serve [--open]` | The viewer app on http://127.0.0.1:8191: projects, characters, runs, wallpapers (read-only, except the project Pick/Maybe/Reject buttons) |
 | `gen tunnel [--idle-min 240]` | Temporary HTTPS tunnel that lets project threads call the imagegen tools (allow-listed; see `docs/tunnel.md`). Run by hand, Ctrl-C closes it |

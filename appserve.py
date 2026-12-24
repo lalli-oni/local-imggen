@@ -156,7 +156,7 @@ def run_summary(f: Path, paths: Paths) -> dict:
             "timing": (r.get("timing") or {}).get("summary"),
             "seconds": (r.get("timing") or {}).get("total_s"),
             "source": paths.url(r["source_image"]) if r.get("source_image") else None,
-            "daily": {k: daily.get(k) for k in ("date", "theme", "from", "props", "cast", "styles")} if daily else None,
+            "daily": {k: daily.get(k) for k in ("date", "theme", "from", "place", "props", "cast", "styles")} if daily else None,
             "wallpaper": is_wallpaper(r)}
 
 

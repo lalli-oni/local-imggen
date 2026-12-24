@@ -628,7 +628,7 @@ def test_daily_test_tool(comfy, daily_conf, on_c_drive, stub_calls, tulu, monkey
 
     import mcp_server
     monkeypatch.setattr(mcp_server, "JOBS", {})
-    assert set(inspect.signature(mcp_server.daily_test).parameters) == {"date", "parts", "seed", "preview"}
+    assert set(inspect.signature(mcp_server.daily_test).parameters) == {"date", "parts", "seed", "preview", "place"}
     daily_conf(preset="wallpaper", cast=["tulu"])
     summary = mcp_server.daily_test(date="2026-11-05", preview=False)[0]
     assert summary["status"] == "done", summary
@@ -636,3 +636,87 @@ def test_daily_test_tool(comfy, daily_conf, on_c_drive, stub_calls, tulu, monkey
     assert not _wallpaper_calls(stub_calls)
     bad = mcp_server.daily_test(date="yesterday", preview=False)[0]
     assert bad["status"] == "error" and "yesterday" in bad["error"]
+
+
+# ---------------------------------------------------------------- places (#175)
+
+PLACES = {"beach": {"text": "on a beach", "tags": ["outdoor"]}, "mall": {"text": "in a mall", "tags": ["indoor"]},
+          "street": {"text": "on a street", "tags": ["outdoor"]}}
+
+
+@pytest.fixture
+def places(daily_conf, monkeypatch, tmp_path):
+    """One open scene (needs outdoor), the places above and no absurd pairings unless asked."""
+    f = tmp_path / "s.toml"
+
+    def set_(needs='needs = ["outdoor"]', **kw):
+        f.write_text(f'[[scene]]\ntext = "dueling a crab."\n{needs}\n')
+        daily_conf(**{"scenes_file": str(f), "absurd": 0, "no_repeat_days": 1, **kw})
+        load = imagegen.load_config
+        monkeypatch.setattr(imagegen, "load_config", lambda: {**load(), "places": PLACES})
+    return set_
+
+
+def _picks(days=30):
+    return [daily.plan(date(2026, 11, d))["place"] for d in range(1, days + 1)]
+
+
+def test_open_scene_gets_a_place_that_fits(tulu, places):
+    places()
+    assert set(_picks()) == {"beach", "street"}
+    p = daily.plan(date(2026, 11, 3))
+    assert f"dueling a crab. It all happens {PLACES[p['place']]['text']}" in p["prompt"]
+    assert p["theme"] == "dueling a crab."  # the no-repeat history is the scene, not the pairing
+    assert p["place"] == daily.plan(date(2026, 11, 3))["place"]  # the date decides
+    assert any(x["from"] == "place" and x["text"] == PLACES[p["place"]]["text"] for x in p["prompt"].pieces)
+
+
+def test_absurd_pairings_ignore_needs(tulu, places):
+    places(absurd=1)
+    assert set(_picks()) == set(PLACES)
+
+
+def test_scene_with_its_own_place_gets_no_place(tulu, places):
+    places(needs="")
+    p = daily.plan(date(2026, 11, 3))
+    assert p["place"] is None and "It all happens" not in p["prompt"]
+    assert "It all happens in a mall" in daily.plan(date(2026, 11, 3), place="mall")["prompt"]
+
+
+def test_place_override(tulu, places):
+    places()
+    assert daily.plan(date(2026, 11, 3), place="none")["place"] is None
+    assert daily.plan(date(2026, 11, 3), place="mall")["place"] == "mall"
+    with pytest.raises(ValueError, match="unknown place 'moon'.*beach"):
+        daily.plan(date(2026, 11, 3), place="moon")
+
+
+def test_recent_place_is_not_repeated(tulu, places, make_run):
+    places(no_repeat_days=7)
+    day = date(2026, 11, 10)
+    first = daily.plan(day)["place"]
+    make_run(date=str(day - timedelta(days=1)), prompt="daily-x", daily={"place": first})
+    assert daily.plan(day)["place"] != first
+
+
+def test_unknown_need_is_an_error(tulu, places):
+    for needs in ('["underground"]', '["indoor", "outdoor"]'):  # unknown, or no one place has both
+        places(needs=f"needs = {needs}")
+        with pytest.raises(ValueError, match="no \\[places\\] has all the tags"):
+            daily.plan(date(2026, 11, 3))
+
+
+def test_show_and_run_record_the_place(tulu, places, comfy, stub_calls, capsys):
+    places(preset="wallpaper", cast=["tulu"])
+    assert daily.main(["--show", "--date", "2026-11-03", "--place", "mall"]) == 0
+    assert "place:   mall" in capsys.readouterr().out
+    r = daily.run(date(2026, 11, 3), set_wallpaper=False, place="mall")
+    assert json.loads((Path(r["run_dir"]) / "run.json").read_text())["daily"]["place"] == "mall"
+
+
+def test_shipped_places_fit_the_shipped_scenes():
+    d = daily.settings()
+    assert 6 <= len(d["places"]) <= 8
+    open_scenes = [s for s in d["scenes"] if s["needs"] is not None]
+    assert open_scenes and all(daily.pick_place({**d, "absurd": 0}, date(2026, 11, 1), s["needs"])
+                               for s in open_scenes)

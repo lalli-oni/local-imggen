@@ -13,6 +13,7 @@ Writing or changing prompt text for a model? Read its guide in [prompting/](prom
 | **Final prompt** | What the model receives, after all pieces are joined. One per model pass |
 | **Preset** | `[presets.NAME]`: model, size, steps, passes, post steps, its `suffix` and its default styles |
 | **Style** | `[styles.NAME]`: a look, as a `suffix`, optionally with post steps |
+| **Place** | Where a scene happens: a slot in the scene. A scene may name its own; else `gen daily` fills it from `[places.NAME]` (a few words and `tags`). Blocking (who stands where) stays in the scene's words |
 | **Character** | A shared character (`gen char`): description, `features`, `keep`, ref images |
 | **Part** | A named piece inside a preset's or style's `suffix`, replaceable for one run |
 | **Fixed wording** | Sentences around the other pieces, such as the daily's opening and rules |
@@ -47,11 +48,12 @@ gen "a lighthouse keeper's cat fishing from a neon pier" -p wallpaper
 
 ### Example: daily wallpaper
 The schedule runs `gen daily`. It picks the main prompt for the date (`scenes.toml`, else `[daily]` themes plus
-props) and uses `wallpaper_cast`, which draws twice.
+props) and uses `wallpaper_cast`, which draws twice. A scene with `needs` also gets a **place** whose `tags` cover
+them (now and then any place, for an absurd pairing: `[daily] absurd`). `--place NAME|none` overrides.
 
 | Pass | Order of pieces |
 |---|---|
-| 1, the scene | fixed opening, stand-in creature, main prompt, fixed rules (`[daily] scene_prompt`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
+| 1, the scene | fixed opening, stand-in creature, main prompt, place (if the scene has `needs`), fixed rules (`[daily] scene_prompt`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
 | 2, the swap | the cast wording only (`[daily] cast_prompt`), with pass 1's picture and tulu's ref image. No suffixes |
 
 `gen daily --show` prints both.
@@ -93,7 +95,7 @@ the fixed wording can't be swapped this way (**not in the code yet**).
 
 ## Where the fixed wording lives
 All in `config.toml`, with named `{blanks}`: `[daily]` `scene_prompt`, `cast_prompt`, `ref_prompt` and
-`stand_in`; `[daily.wording]` (stand-in and replace sentences, props); `[stages.*] instruction`;
+`stand_in`; `[daily.wording]` (stand-in and replace sentences, props, place); `[stages.*] instruction`;
 `[bakeoff] ref_prompt`; a preset's `cast_prompt`.
 
 ## What a run records

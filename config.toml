@@ -171,6 +171,34 @@ sky = "retro 80s sunset colours"
 [styles.synthwave_open.parts]
 grid = "glowing grids"
 
+# Places (#175): where a daily's scene happens. A scene in scenes.toml with `needs` names no place of its own
+# and gets one whose `tags` cover its needs ([daily] absurd = the chance to ignore that). Keep each a few words:
+# the look comes from the style, the action from the scene. gen daily --place NAME|none overrides.
+[places.beach]
+text = "on a sunny beach with palm trees and surf"
+tags = ["outdoor"]
+[places.mall]
+text = "in a two-storey shopping mall beside a fountain"
+tags = ["indoor"]
+[places.nightclub]
+text = "in a packed nightclub with a light-up dance floor"
+tags = ["indoor"]
+[places.street]
+text = "on a rainy city street at night, shopfronts all around"
+tags = ["outdoor"]
+[places.pool]
+text = "at a rooftop pool party at sunset"
+tags = ["outdoor"]
+[places.ski]
+text = "on a snowy mountain outside a ski lodge"
+tags = ["outdoor"]
+[places.seabed]
+text = "on the sea floor among coral reefs"
+tags = ["outdoor"]
+[places.station]
+text = "aboard a space station, Earth filling the windows"
+tags = ["indoor"]
+
 # gen daily (#3): one new wallpaper a day, set as the desktop background (old ones stay in output_dir).
 # Schedule it: windows/daily-task.sh on [--at 06:00]. Preview a day: gen daily --show [--date 2026-12-24].
 # Log: <output_dir>/daily.log. Themes are picked at random from the ones not used recently.
@@ -202,6 +230,7 @@ no_repeat_days = 7            # at least this many days between two uses of a th
 # #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
 # months/weekdays/themes (not over holiday `dates`) until all have been used within no_repeat_days.
 scenes_file = "scenes.toml"
+absurd = 0.1                  # chance that a scene's place ignores its needs (a ski lodge dinner on the sea floor)
 cast = ["tulu"]               # characters (gen char) in every daily; their descriptions lead the prompt
 style = "synthwave, retro_digital"  # [styles] names, or a phrase of literal text; "" = the preset's styles
 # Missions, absurd set pieces and a punny sign each. Give a sign's exact text in quotes (Qwen writes gibberish
@@ -249,18 +278,20 @@ vehicles = ["a silver DeLorean with gull-wing doors open", "a white Lamborghini 
             "a wood-panelled station wagon"]
 scifi = ["a robot butler with a tray", "a flickering blue hologram", "a chrome laser pistol",
          "a flying saucer-shaped lamp", "a giant computer with blinking lights and tape reels", "a teleporter booth"]
-setting = ["a glowing wireframe grid floor stretching to the horizon", "palm trees", "Memphis-pattern walls in pastel squiggles",
+decor = ["a glowing wireframe grid floor stretching to the horizon", "palm trees", "Memphis-pattern walls in pastel squiggles",
            "a lava lamp", "a mall fountain with pennies", "a checkerboard floor", "a mirror ball", "a pink flamingo lawn ornament",
            "a heart-shaped waterbed", "a shag pile carpet", "wood-panelled walls"]
 
-# The daily's other fixed wording (docs/prompts.md). {hero}, {place} ("on the left", ...), {image} (2, 3, ...),
-# {name} (the character), {scene}, {items} and {keep} are filled in.
+# The daily's other fixed wording (docs/prompts.md). {hero}, {spot} ("on the left", ...), {image} (2, 3, ...),
+# {name} (the character), {scene}, {place}, {items} and {keep} are filled in.
 [daily.wording]
 # ref_prompt's {keep}: the character's own words (gen char set NAME --keep), left out when it has none
 keep = " and its {keep}"
 # props_per_day items added to a theme. "worked into", not "in the scene" (#150): the model drew a list of objects
 # parked in the middle of the floor.
 props = "{scene}, with {items} worked naturally into the scene"
+# A scene without a place of its own, plus the day's [places] text.
+place = "{scene}. It all happens {place}"
 # A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
 # replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
 hero_stand_in = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
@@ -269,9 +300,9 @@ hero_replace = "Replace the {hero} in image 1 with the character from image 2."
 # told to replace "the small cute cartoon creature" then changed nothing; naming what is really there worked (#52).
 # No character names either: a name the model doesn't know (lil tulu) gives it nothing.
 replace = "Replace the main character in image 1 with the character from image 2."
-replace_each = "Replace the character{place} in image 1 with the character from image {image}."
+replace_each = "Replace the character{spot} in image 1 with the character from image {image}."
 # with a stand_in each, the second and later cast characters in the scene
-another = "another one{place}"
+another = "another one{spot}"
 # stand_in = "": nobody in the scene, the edit adds them
 empty = "nobody in it yet"
 add = "Add {name}, the character from image {image}, into the scene from image 1, busy with what happens there."

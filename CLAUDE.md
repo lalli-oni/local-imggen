@@ -101,6 +101,10 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   (`[daily] ref`: one or a list, default each cast character's first ref; `scene_prompt`/`cast_prompt` templates, `cast_prompts()`).
   `wallpaper_ref` (edit-only, #51) still works: the first ref drawn into a scene at 16:9 + 4x upscale, text from `ref_prompt`. Failures leave the wallpaper alone; every attempt
   adds a line to `<output_dir>/daily.log`. `gen daily --show [--date D]` previews.
+  #175: `[places.NAME]` (`text`, `tags`) = where a directed scene happens. A scene with `needs = [...]` names no place and
+  gets a date-picked place whose tags cover them (not a recent one; `[daily] absurd` = chance to ignore needs), worded by
+  `[daily.wording] place`. Scenes without `needs` and plain themes keep their own place. `--place NAME|none` (MCP
+  `daily_test(place=)`) overrides; run.json `daily.place`.
   MCP `daily_test` (also on the tunnel, #182): `test_run`, never sets the wallpaper; run.json `daily.test` keeps it out of the
   no-repeat history, and the app treats it as a plain run (no wallpaper, no theme use).
   #114: `generate()` holds Windows awake (`keep_awake()`: a powershell.exe with SetThreadExecutionState, released when it ends; `keep_awake = false` in config.toml or `IMAGEGEN_KEEP_AWAKE=0` turns it off); `daily-task.sh on --wake` adds -WakeToRun (opt-in).
