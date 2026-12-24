@@ -41,7 +41,7 @@ def test_prompt_suffix_negative_and_overrides(comfy):
     texts = [n["inputs"]["text"] for n in wf.values() if n["class_type"] == "CLIPTextEncode"]
     preset = imagegen.list_presets()["wallpaper_sdxl"]
     assert "fjord" + preset["suffix"] in texts
-    assert "people" in texts  # user negative replaces default_negative
+    assert "people" + preset["negative_extra"] in texts  # user negative replaces default_negative
     latent = _node(wf, "EmptyLatentImage")
     assert (latent["width"], latent["height"]) == (512, 256)
     ks = _node(wf, "KSampler")

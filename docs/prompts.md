@@ -1,7 +1,7 @@
 # How a prompt is built
 
 Words to use in this repo, and the steps from a request to a picture. Agreed 2026-12-23. The parts marked
-**not in the code yet** are agreed, but the code still works as under "Today".
+**not in the code yet** are agreed, but not built.
 
 Writing or changing prompt text for a model? Read its guide in [prompting/](prompting/README.md) as well.
 
@@ -51,8 +51,8 @@ props) and uses `wallpaper_cast`, which draws twice.
 
 | Pass | Order of pieces |
 |---|---|
-| 1, the scene | fixed opening, stand-in creature, main prompt, fixed rules (`daily.py`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
-| 2, the swap | the cast wording only (`daily.py`), with pass 1's picture and tulu's ref image. No suffixes |
+| 1, the scene | fixed opening, stand-in creature, main prompt, fixed rules (`[daily] scene_prompt`), preset suffix, `synthwave` suffix, `retro_digital` suffix (`[daily] style` replaces the preset's default) |
+| 2, the swap | the cast wording only (`[daily] cast_prompt`), with pass 1's picture and tulu's ref image. No suffixes |
 
 `gen daily --show` prints both.
 
@@ -74,21 +74,29 @@ the fixed wording can't be swapped this way (**not in the code yet**).
 3. Position probably matters, so the order is deliberate and the key stays `suffix`. Black Forest Labs advise
    putting what matters most first ([maker guide](https://docs.bfl.ml/guides/prompting_guide_flux2), FLUX.2 pro
    and max). We have not tested it on any of our models.
-4. An edit instruction gets nothing added unless the wording asks for it. **Not in the code yet.**
-5. Negative text belongs to the preset and the request only. **Not in the code yet.** Only the SDXL presets
-   use it: klein ignores it, and Qwen runs at cfg 1, where it has no effect.
+4. An edit instruction gets nothing added unless asked for: `gen edit` adds no preset suffix and no default
+   style, only a `--style` you pass.
+5. Negative text belongs to the preset and the request only. Only the SDXL presets use it: klein ignores it,
+   and Qwen runs at cfg 1, where it has no effect.
+
+## Where the fixed wording lives
+All in `config.toml`, with named `{blanks}`: `[daily]` `scene_prompt`, `cast_prompt`, `ref_prompt` and
+`stand_in`; `[daily.wording]` (stand-in and replace sentences, props); `[stages.*] instruction`;
+`[bakeoff] ref_prompt`; a preset's `cast_prompt`.
+
+## What a run records
+`run.json` and each image's sidecar keep `pieces`: every piece of the final prompt, in order, as
+`{"owner", "from", "text"}` (owner: character, main prompt, preset, style, fixed wording). A scene-then-cast run
+also has `cast_pieces` for the second pass. Negative text is recorded as before (`negative`).
 
 ## Today: where the code differs
 | Area | Today |
 |---|---|
 | Name of the main prompt | `prompt`, `theme`/scene, `snippets` + `extra` (projects), `instruction` (edit, stages) |
-| Fixed wording | `daily.py`, `[stages.*]`, `bakeoff.py`, a preset's `cast_prompt` |
 | A character's words | the character, `wallpaper_klein_lora`'s `suffix` (tulu's tentacles and wings), `[daily] ref_prompt` |
-| Edits | `gen edit` appends the preset's suffix and default style to the instruction (except the cast edit with `--ref`) |
-| Negative text | `default_negative`, `--neg` or a project, preset `negative_extra`, style `negative_extra` |
-| Record | run.json and sidecars keep the prompts, style names and any swapped `parts`, not each piece and its owner |
 
-The joining itself is `dress()` in `imagegen.py`; `prompt_texts()` fills the parts.
+The joining itself is `dress()` in `imagegen.py`; `prompt_texts()` fills the parts, and `pieces.py` keeps track
+of who owns what (`collect_pieces()`).
 
 ## Comparing prompts (A/B)
 | Term | Meaning |

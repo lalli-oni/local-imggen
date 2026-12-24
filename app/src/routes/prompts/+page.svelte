@@ -21,7 +21,7 @@
 			.map(([cat, items]) => ({ cat, items: items.filter((i) => has(i, cat)) }))
 			.filter((p) => p.items.length)
 	);
-	const styles = $derived(data.styles.filter((s) => has(s.name, s.description, s.suffix, s.negative_extra)));
+	const styles = $derived(data.styles.filter((s) => has(s.name, s.description, s.suffix)));
 	const presets = $derived(
 		data.presets.filter((p) => has(p.name, p.description, p.model, p.suffix, p.negative_extra))
 	);
@@ -139,7 +139,6 @@
 					</div>
 					{#if s.description}<p class="small muted">{s.description}</p>{/if}
 					<p class="prompt">{s.suffix}</p>
-					{#if s.negative_extra}<p class="small muted">avoid: {s.negative_extra}</p>{/if}
 					{#if s.presets.length}<p class="small muted">default for {s.presets.join(', ')}</p>{/if}
 				</div>
 			{/each}
@@ -169,13 +168,9 @@
 	<section id="templates" class="section">
 		<h2>Daily templates</h2>
 		{#each [['Scene pass', data.templates.scene_prompt], ['Cast pass', data.templates.cast_prompt], ['Ref prompt', data.templates.ref_prompt]] as [label, t] (label)}
-			{@const tpl = t as { text: string; custom: boolean }}
 			<div class="panel">
-				<div class="row">
-					<h3>{label}</h3>
-					<span class="chip">{tpl.custom ? 'from config.toml' : 'built in'}</span>
-				</div>
-				<p class="prompt">{tpl.text || '(empty)'}</p>
+				<h3>{label}</h3>
+				<p class="prompt">{t || '(empty)'}</p>
 			</div>
 		{/each}
 		<div class="panel">

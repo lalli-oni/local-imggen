@@ -391,10 +391,6 @@ def prompts_overview(index: RunIndex) -> dict:
     presets = conf.get("presets", {})
     styles = imagegen.list_styles(conf)
 
-    def builtin(key: str, default: str) -> dict:
-        custom = str(d.get(key) or "").strip()
-        return {"text": custom or default, "custom": bool(custom)}
-
     daily_preset = d.get("preset", "wallpaper_cast")
     style = str(d.get("style") or "").strip()  # like daily.settings: blank = the preset's styles
     out = {
@@ -407,7 +403,7 @@ def prompts_overview(index: RunIndex) -> dict:
                    "weekdays": {k: _theme_rows(_texts(v), used) for k, v in (d.get("weekdays") or {}).items()}},
         "props": {k: _texts(v) for k, v in (d.get("props") or {}).items()},
         "styles": [{"name": n, "description": s.get("description", ""), "suffix": imagegen.default_text(s, f"style {n}"),
-                    "negative_extra": s.get("negative_extra", ""), "post": s.get("post", []),
+                    "post": s.get("post", []),
                     "presets": sorted(k for k, p in presets.items() if n in imagegen.split_styles(p.get("styles"))),
                     "daily": n in (imagegen.split_styles(style) if style
                                    else imagegen.split_styles(presets.get(daily_preset, {}).get("styles")))}
@@ -419,10 +415,8 @@ def prompts_overview(index: RunIndex) -> dict:
                      "size": f"{p['width']}x{p['height']}" if "width" in p and "height" in p else None,
                      "daily": n == daily_preset}
                     for n, p in presets.items()],
-        "templates": {"scene_prompt": builtin("scene_prompt", daily.SCENE_PROMPT),
-                      "cast_prompt": builtin("cast_prompt", daily.CAST_PROMPT),
-                      "ref_prompt": {"text": str(d.get("ref_prompt") or ""), "custom": bool(d.get("ref_prompt"))},
-                      "stand_in": str(d.get("stand_in", daily.STAND_IN) or ""),  # "" = nobody in the scene
+        "templates": {**{k: str(d.get(k) or "") for k in ("scene_prompt", "cast_prompt", "ref_prompt")},
+                      "stand_in": str(d.get("stand_in") or ""),  # "" = nobody in the scene
                       "stand_ins": {k: str(v) for k, v in (d.get("stand_ins") or {}).items()}},
         "stages": [], "characters": [], "projects": [], "errors": errors,
     }

@@ -185,8 +185,8 @@ def edit(path: str, instruction: str, count: int = 1, seed: int | None = None, s
     "qwen" (Qwen-Image-2.1, follows text most literally but 2-9 min per image).
     Same waiting/job_id behaviour as generate, so poll get_job.
     Needs the preset's opt-in models (doctor shows them as warn if missing).
-    styles: list_styles() looks added to the instruction (default: the preset's own, e.g. synthwave on
-    wallpaper_ref; [] = none).
+    styles: list_styles() looks added to the instruction. By default an edit gets nothing added (no preset
+    text, no style), so put what you want into the instruction.
     refs: with preset "wallpaper_cast", redo only the cast pass on a saved scene (NN-seedS-scene.png): ref
     images of the characters, as image 2, 3...; e.g. "Replace the main character in image 1 with the character
     from image 2." ({images} = "image 2" / "images 2 and 3").
