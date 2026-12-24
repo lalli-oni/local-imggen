@@ -8,7 +8,7 @@ Settings live in config.toml under [daily]:
            project pass. With a ref (wallpaper_ref) the ref shows them and the descriptions are left out
   style    the look added after the theme: a [styles.NAME] (or several, "a, b"), or a phrase of literal
            text; "" = the preset's own `styles`. With a ref the text goes into ref_prompt's {scene};
-           text-only presets get the styles from generate() (with their negative_extra)
+           text-only presets get the styles from generate()
   ref, ref_prompt  for an edit-only preset (wallpaper_ref): the image that shows the cast (CHARACTER:REF or a
            path; default the first cast character's first ref), and the prompt template ({scene}, {name}).
            For a cast preset, ref may be a list: one image per character (default each cast character's first ref)
@@ -299,7 +299,7 @@ def pick_scene(d: dict, day: date, recent: dict[str, date] | None = None) -> dic
 
 def compose(d: dict, theme: str) -> tuple[str, dict]:
     """The prompt (cast descriptions, theme, a literal style; joined like a project pass) and {character: version}.
-    Named styles are left to generate() (plan's gen_styles), so their negative_extra applies too."""
+    Named styles are left to generate() (plan's gen_styles)."""
     import characters
     import projects
     used, cast_text = {}, []
@@ -449,7 +449,7 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
         p = plan(day, conf, parts)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
         run = imagegen.generate(p["prompt"], p["preset"], p["count"], label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
-                                source_image=p["ref"], edit=p["ref"] is not None,
+                                source_image=p["ref"], edit=p["ref"] is not None, draws_scene=p["ref"] is not None,
                                 styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
                                 cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
         if not run["images"]:

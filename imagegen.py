@@ -1517,11 +1517,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
              denoise: float | None = None, edit: bool = False, guidance: float | None = None,
              styles: list[str] | None = None, post: list[str] | None = None,
              prompts: list[str] | None = None, refs: list[str] | None = None,
-             cast_prompt: str | None = None, parts: dict[str, str] | None = None) -> dict:
+             cast_prompt: str | None = None, parts: dict[str, str] | None = None, draws_scene: bool = False) -> dict:
     """txt2img by default. With source_image: img2img (denoise = how much may change, 0-1).
     With source_image + mask: inpaint, only the white part of the mask is repainted.
     With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow, and nothing
-    is added to it (no preset suffix; only the styles you pass).
+    is added to it (no preset suffix; only the styles you pass). draws_scene: the edit workflow draws a whole scene
+    from a ref (gen daily's ref run, the bake-off's ref test), so the preset suffix applies as for any scene.
     styles: [styles.NAME] looks added after the preset suffix (None = the preset's `styles`, [] = none);
     a style's `post` steps run after the preset's. post: more steps after those (gen daily: its styles' posts).
     prompts: one prompt per image instead (image i gets prompts[i % len]; a converge pass gives each
@@ -1542,7 +1543,7 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     styles = check_styles(p.get("styles", []) if styles is None else styles, conf)
     post = style_post(styles, conf, p.get("post", []) + list(post or []))
     parts = dict(parts or {})
-    suffix, looks = style_texts(conf, None if edit else preset, styles, parts)  # no preset suffix on an edit
+    suffix, looks = style_texts(conf, None if edit and not draws_scene else preset, styles, parts)
     look = _join(t for _, t in looks)
     if "crt" in post:
         crt_settings(conf)  # a bad [crt] knob fails now, not after ComfyUI's work
@@ -1857,7 +1858,7 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         if prompt is None:
             raise ValueError(f"no sidecar JSON next to {src.name}; pass a prompt")
         # the sidecar's record of who owns what, without the preset/style text this run adds again
-        if kept := [x for x in meta.get("pieces") or [] if x["text"] in prompt]:
+        if kept := [x for x in meta.get("pieces") or [] if x["text"].strip(" ,\n") in prompt]:
             prompt = pieces.Prompt(prompt, kept)
     if negative is None:
         negative = meta.get("user_negative")

@@ -68,3 +68,13 @@ def test_missing_template_names_the_key(tulu):
     conf["daily"]["scenes_file"] = ""
     with pytest.raises(ValueError, match=r"\[daily.wording\] replace is missing"):
         daily.plan(date(2026, 11, 10), conf)
+
+
+def test_daily_ref_run_keeps_the_preset_suffix(tulu, comfy):
+    """A ref run draws a scene through the edit workflow: not a typed edit instruction, so the suffix stays."""
+    conf = imagegen.load_config()
+    conf["daily"].update(preset="wallpaper_klein_lora", ref="tulu:v1", scenes_file="", style="synthwave")
+    p = daily.plan(date(2026, 11, 10), conf, {"preset": "a poster"})
+    run = imagegen.generate(p["prompt"], p["preset"], source_image=p["ref"], edit=True, styles=[],
+                            parts=p["gen_parts"], draws_scene=True)
+    assert _read(Path(run["run_dir"]) / "run.json")["pieces"][-1]["text"] == "a poster"

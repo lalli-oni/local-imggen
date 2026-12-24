@@ -467,7 +467,7 @@ def t2i_bakeoff(prompts: list[str] | None = None, presets: list[str] | tuple[str
 
     def ref_call(preset, rp, st):  # rp: the preset that draws preset's model with the ref
         return lambda n, text: imagegen.generate(pieces.fill(wording, "[bakeoff] ref_prompt", scene=pieces.of(text)), rp, count, base_seed, source_image=str(src),
-                                                 edit=True, steps=st, styles=[],
+                                                 edit=True, steps=st, styles=[], draws_scene=True,
                                                  label=f"bakeoff-{preset}{f'@{st}' if st else ''}-ref-{n}-{imagegen.slug(text, 20)}")
     text_items = list(enumerate(prompts, 1))
     ref_items = list(enumerate(ref_prompts, len(prompts) + 1))  # numbered after the fresh prompts
@@ -542,7 +542,7 @@ def recover(path: str) -> dict:
         preset = side.get("preset", name)
         prompt = side.get("prompt", "")
         edits &= bool(side.get("edit"))
-        if prompt.startswith(before) and prompt.endswith(after):
+        if (before or after) and prompt.startswith(before) and prompt.endswith(after):
             prompt = "with the ref: " + prompt.removeprefix(before).removesuffix(after)
             src = src or side.get("source_image")
         texts.setdefault(n, prompt)
