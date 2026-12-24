@@ -24,6 +24,10 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   per-cell time/VRAM/RAM, a sheet after every cell, Ctrl-C keeps it). A preset without an input for a setting
   runs it once and skips the rest. >16 images needs `-y` / MCP `confirm`. MCP `sweep` (not in the tunnel allow-list),
   `gen sheet [RUN_DIR|DATE]` to rebuild contact sheets (default: latest run), `gen doctor` for a health check)
+- Command names (agreed with Þór 2026-12-24; old ones keep working): `gen compare` (`compare()` in imagegen.py routes to
+  sweep or bakeoff; `--edit IMG` = edit bake-off), `gen wallpaper today|preview|schedule|set` (over `daily` and
+  `windows/daily-task.sh`; the scheduled task still runs `imagegen.py daily`), `gen edit --box|--mask` (over `vary`),
+  `gen project draw`, `gen project asset add|keep|import` (= gen/promote/keep/import). Say "place" for where a scene happens.
 - Prompt pieces (#180, `pieces.py`): a prompt built from several sources is a `Prompt` (a str with `.pieces`, each
   `{owner, from, text}`; build with `pieces.of/join/fill`, plain str ops lose them). run.json and sidecars record `pieces`
   (+ `cast_pieces`). Fixed wording is templates in config.toml (`[daily]`, `[daily.wording]`, `[bakeoff]`, `[stages.*]`),

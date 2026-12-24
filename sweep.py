@@ -360,9 +360,9 @@ def _steps_arg(tokens: list[str]) -> dict:
     return out
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], prog: str = "gen sweep") -> int:
     ap = argparse.ArgumentParser(
-        prog="gen sweep", description="One prompt over a grid of settings (model, steps, cfg, guidance, style, "
+        prog=prog, description="One prompt over a grid of settings (model, steps, cfg, guidance, style, "
         "seeds), same seeds in every cell, on one labelled contact sheet. Each axis with several values "
         "(comma-separated) is varied; the cells are the product.")
     ap.add_argument("prompt")
@@ -374,7 +374,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--guidance", type=_list(float), metavar="A,B", help="guidance (FLUX)")
     ap.add_argument("--lora-strength", type=_list(float), metavar="A,B", help="LoRA strength, 0-2 (LoRA presets)")
     ap.add_argument("--style", help="comma-separated looks, e.g. synthwave,none (a+b = both; default: each preset's own)")
-    ap.add_argument("--seeds", type=int, default=1, help="seeds per cell: base, base+1, ... (default 1)")
+    ap.add_argument("--seeds", "-n", "--count", type=int, default=1, help="seeds per cell: base, base+1, ... (default 1)")
     ap.add_argument("--seed", type=int, help="base seed (default random)")
     ap.add_argument("--size", type=bakeoff._parse_size, help="WxH for every cell (default each preset's own)")
     imagegen._add_part_arg(ap, "a named part of the style or preset text; give the same name again to compare "

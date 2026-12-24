@@ -10,7 +10,7 @@
   in a viewer: Esc close, arrows step, c pick, i compare with the input image, p copy promote command,
   s side-by-side / w wipe, x swap.
   img2img/inpaint runs show their input image (source.png, saved by generate) as the
-  first card; project runs get a "promote" button that copies the `gen project promote` command.
+  first card; project runs get a "promote" button that copies the `gen project asset add` command.
   gen bakeoff runs tag each image (preset · instruction/prompt #) and show a table of time/VRAM/RAM per preset.
 -->
 <style>
@@ -152,7 +152,7 @@ figure.b .pick { border-color: var(--pick-b); color: var(--pick-b); }
     <button id="swap" title="Swap A and B (x)">Swap</button>
     <button id="view-pick" title="Pick for compare (c)">Pick</button>
     <button id="view-vs" title="Compare with the input image (i)">vs input</button>
-    <button id="view-promote" title="Copy the gen project promote command (p)">Copy promote</button>
+    <button id="view-promote" title="Copy the gen project asset add command (p)">Copy promote</button>
     <a id="view-open" target="_blank"><button tabindex="-1">Open PNG</button></a>
     <button id="view-close" title="Close (Esc)">Close</button>
   </div>
@@ -188,13 +188,13 @@ for (const im of images) {  // what "vs input" compares with: the image's own sc
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";  // POSIX shell single quotes
 function promoteCmd(im) {
   const p = RUN.project;
-  return `gen project promote ${p.slug} ${shq(RUN.run_dir.replace(/\/+$/, "") + "/" + im.file)}` +
-    ` --asset ${p.slug} --note ${shq(`v${p.version}${p.ref ? ` from ${p.ref}` : ""} #${im.n} seed ${im.seed}`)}`;
+  return `gen project asset add ${p.slug} ${shq(RUN.run_dir.replace(/\/+$/, "") + "/" + im.file)}` +
+    ` --as ${p.slug} --note ${shq(`v${p.version}${p.ref ? ` from ${p.ref}` : ""} #${im.n} seed ${im.seed}`)}`;
 }
 const label = (i) => images[i].source ? images[i].caption
   : `${images[i].tag ? images[i].tag + " · " : ""}#${images[i].n} · seed ${images[i].seed}`;
 function copyPromote(im) {
-  copy(promoteCmd(im), `promote command for #${im.n} copied (change --asset if needed)`);
+  copy(promoteCmd(im), `promote command for #${im.n} copied (change --as if needed)`);
 }
 const bgClass = RUN.transparent ? "checker" : "plain";
 const state = {
@@ -295,7 +295,7 @@ const cards = images.map((im, i) => {
       cap.append(vs);
     }
     if (RUN.project) {
-      const pr = el("button", { textContent: "promote", title: "copy the gen project promote command" });
+      const pr = el("button", { textContent: "promote", title: "copy the gen project asset add command" });
       pr.addEventListener("click", () => copyPromote(im));
       cap.append(pr);
     }

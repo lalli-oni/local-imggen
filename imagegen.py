@@ -2245,12 +2245,14 @@ COMMANDS = """\
   set-wallpaper PATH      set a Windows wallpaper
   vary PATH [--mask M]    img2img variations, or inpaint with a mask (--box X,Y,W,H)
   mask PATH --box X,Y,W,H write a box mask for vary
-  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen)
+  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen); --box repaints one box
   cutout PATH [--clean]   remove the background (transparent PNG)
   crt PATH...             the CRT/VHS look on finished images
+  compare "prompt"...     presets or settings side by side; --edit PATH "instr"... compares edits
+  wallpaper CMD           today|preview|schedule|set: the daily wallpaper
   bakeoff PATH "instr"... compare edit models (or --t2i: text-to-image models)
   sweep "prompt" -p A,B   grid over models/settings, one labelled sheet
-  project ...             creative projects: new|list|status|set|gen|promote|keep|import|doc|rate|note|board
+  project ...             creative projects: new|list|status|set|draw|asset|doc|rate|note|board
   char ...                shared characters: new|list|status|set
   board serve [SLUG]      the project board, clickable, on http://127.0.0.1:8190
   app serve               the viewer app on http://127.0.0.1:8191 (--open)
@@ -2262,6 +2264,67 @@ COMMANDS = """\
 
 def help_text() -> str:
     return "usage: gen \"prompt\" [options]  |  gen COMMAND [args]\n\ncommands:\n" + COMMANDS + "\n"
+
+
+def compare(argv: list[str]) -> int:
+    """gen compare: one name over gen sweep and gen bakeoff, picked by what is given."""
+    import argparse
+    import bakeoff
+    if argv in ([], ["-h"], ["--help"]):
+        print(COMPARE_USAGE)
+        return 0 if argv else 2
+    for i, arg in enumerate(argv):
+        if arg == "--edit" or arg.startswith("--edit="):  # its value is the source image: bakeoff's first argument
+            image = [arg.partition("=")[2]] if "=" in arg else argv[i + 1:i + 2]
+            rest = argv[:i] + argv[i + (1 if "=" in arg else 2):]
+            return bakeoff.main([*image, *rest], prog="gen compare --edit")
+    probe = argparse.ArgumentParser(add_help=False)
+    valued = (("-p", "--presets", "--preset"), ("--steps",), ("--cfg",), ("--guidance",), ("--lora-strength",),
+              ("--style",), ("--seeds",), ("--seed",), ("--size",), ("--part",), ("--rows",), ("--label",),
+              ("-n", "--count"), ("--ref",), ("--ref-prompt",), ("--rebuild",))
+    for names in valued:
+        probe.add_argument(*names, action="append")
+    for names in (("-y", "--yes"), ("--no-free",), ("--open",), ("--t2i",), ("-h", "--help")):
+        probe.add_argument(*names, action="store_true")
+    probe.add_argument("prompts", nargs="*")
+    a = probe.parse_intermixed_args(argv)
+    rest = [x for x in argv if x != "--t2i"]
+    if a.rebuild:
+        return bakeoff.main(rest, prog="gen compare")
+    grid = any((a.presets, a.steps, a.cfg, a.guidance, a.lora_strength, a.style, a.seeds, a.part, a.rows))
+    if len(a.prompts) == 1 and grid and not (a.ref or a.ref_prompt):
+        import sweep
+        return sweep.main(rest, prog="gen compare")
+    return bakeoff.main(["--t2i", *rest], prog="gen compare")
+
+
+def wallpaper(argv: list[str]) -> int:
+    """gen wallpaper: today's, its preview, the Windows schedule, or set an image."""
+    cmd, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd in ("today", "preview"):
+        import daily
+        return daily.main(["--show", *rest] if cmd == "preview" else rest)
+    if cmd == "schedule":
+        return subprocess.run(["bash", str(ROOT / "windows" / "daily-task.sh"), *rest]).returncode
+    if cmd == "set" and len(rest) == 1:
+        print("wallpaper set:", set_wallpaper(rest[0]))
+        return 0
+    print(WALLPAPER_USAGE)
+    return 0 if cmd in ("help", "-h", "--help") else 2
+
+
+COMPARE_USAGE = """usage: gen compare "prompt" --preset A,B [--steps 4,8] [--style a,none] [--seeds N]   a grid
+       gen compare "prompt one" "prompt two" [--preset A,B]     the same prompts through several presets
+       gen compare --edit IMAGE "instruction"... [--preset A,B]   the same edits through several presets
+  all take --seed, --open, --label. More options: gen sweep -h (grid), gen bakeoff -h (the others)
+  defaults differ: a grid uses each preset's own size and style, 1 image per cell; several prompts or --edit
+  make 2 images each, with no style, at one size. Per-preset steps: klein=4,8 (grid), klein=4/8 (the others)"""
+
+WALLPAPER_USAGE = """usage: gen wallpaper COMMAND
+  today [--no-set] [--open] ...         make today's wallpaper and set it
+  preview [--date YYYY-MM-DD]           show today's prompt only
+  schedule on [--at HH:MM] [--wake]|off|status|run     the daily Windows task
+  set PATH                              use an image you have"""
 
 
 def main(argv: list[str]) -> int:
@@ -2294,6 +2357,10 @@ def main(argv: list[str]) -> int:
             label = "+".join([r["preset"], *r["styles"]])
             print(f"{label:24} {r['prompt'][:50]:50} {r['run_dir']}")
         return 0
+    if argv and argv[0] == "compare":
+        return compare(argv[1:])
+    if argv and argv[0] == "wallpaper":
+        return wallpaper(argv[1:])
     if argv and argv[0] == "project":
         import projects
         return projects.main(argv[1:])
@@ -2348,18 +2415,33 @@ def main(argv: list[str]) -> int:
         ep.add_argument("path")
         ep.add_argument("instruction")
         ep.add_argument("-n", "--count", type=int, default=1, help="edits to make, one seed each (default 1)")
-        ep.add_argument("-p", "--preset", default=EDIT_PRESET)
+        ep.add_argument("-p", "--preset", help=f"default {EDIT_PRESET}; with --box / --mask: the image's own, else draft")
         ep.add_argument("--seed", type=int)
         ep.add_argument("--steps", type=int, help="default from the preset (kontext 20, klein 4, qwen 25)")
         ep.add_argument("-g", "--guidance", type=float, help="kontext only: how strongly to follow the text (2.5)")
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
-        _add_style_arg(ep, "a [styles.NAME] look to add to the instruction (default: nothing is added)")
+        _add_style_arg(ep, "a [styles.NAME] look to add (default: none; with --box / --mask, the image's own)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
                         help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
                              "klein/klein3 take one, qwen many; small symbols/lettering are only roughly copied; wallpaper_cast re-runs only the cast pass of a daily")
+        ep.add_argument("--box", metavar="X,Y,W,H", help="repaint only this box (pixels, or fractions like "
+                        "0.1,0.2,0.3,0.4); the text then says what the box should show")
+        ep.add_argument("--mask", help="like --box, from a PNG: white = repaint, black = keep")
+        ep.add_argument("-s", "--strength", type=float, help="with --box / --mask: how much may change, 0-1")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
-        run = edit(a.path, a.instruction, a.count, a.preset, a.seed, a.steps, a.guidance, a.label,
+        if a.box is not None or a.mask is not None:
+            if a.refs or a.guidance is not None:
+                ep.error("--ref and --guidance don't go with --box / --mask")
+            run = vary(a.path, a.count, a.strength, a.instruction, None, a.preset, a.mask,
+                       a.seed, a.steps, None, a.label, _style_arg(a.styles), box=a.box)
+            _print_run(run, a.open)
+            if not a.preset and run.get("preset"):  # an edited image has no preset of its own: say what drew
+                print(f"repainted with preset {run['preset']} (-p picks another)")
+            return 0
+        if a.strength is not None:
+            ep.error("--strength needs --box or --mask")
+        run = edit(a.path, a.instruction, a.count, a.preset or EDIT_PRESET, a.seed, a.steps, a.guidance, a.label,
                    _style_arg(a.styles), a.refs)
         _print_run(run, a.open)
         return 0

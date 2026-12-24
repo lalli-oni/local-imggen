@@ -607,9 +607,9 @@ def _parse_steps(v: str) -> dict[str, list[int]]:
     return out
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], prog: str = "gen bakeoff") -> int:
     ap = argparse.ArgumentParser(
-        prog="gen bakeoff", description="The same prompts through several models (same seeds), with time, "
+        prog=prog, description="The same prompts through several models (same seeds), with time, "
         "VRAM and RAM per model, on one contact sheet. Models are unloaded before each preset, so its first "
         "image includes the load. Edit mode: gen bakeoff IMAGE \"instruction\"... Text-to-image: "
         "gen bakeoff --t2i \"prompt\"... [--ref IMAGE].")

@@ -678,7 +678,7 @@ cfg = 1.0
 
 # Character stages (#68, first iteration; docs/character-stages.md). A character is in one stage at a time
 # (gen char set NAME --stage converge); its projects' boards get one Generate button per stage, and
-# `gen project gen SLUG --stage [S]` runs one. Stage passes use the stage's preset (not the project's preset/params).
+# `gen project draw SLUG --stage [S]` runs one. Stage passes use the stage's preset (not the project's preset/params).
 # mode: text = cast descriptions + project prompt; edit = an edit preset changes one image (the selected board
 # image, else the character's first ref); img2img = like edit but with `strength` (needs an img2img preset).
 # instruction: the edit prompt; {text} = what you type on the board, else one of `ideas` per image
