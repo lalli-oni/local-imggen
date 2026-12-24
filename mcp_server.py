@@ -66,8 +66,9 @@ def list_presets() -> dict:
 @mcp.tool()
 def list_styles() -> dict:
     """Looks ([styles.NAME] in config.toml) for generate(styles=[...]) or a project snippet "@NAME":
-    {name: {description, text}}. A preset's own default styles are in list_presets."""
-    return {name: {"description": st.get("description", ""), "text": imagegen.style_text([name])}
+    {name: {description, text, parts?}}. parts: named pieces of the text that generate(parts=) can swap. A preset's own default styles are in list_presets."""
+    return {name: {"description": st.get("description", ""), "text": imagegen.style_text([name]),
+                   **({"parts": st["parts"]} if st.get("parts") else {})}
             for name, st in imagegen.list_styles().items()}
 
 
@@ -113,11 +114,14 @@ def _wait_and_report(job_id: str, wait: float) -> list:
 def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, preview: bool = True, styles: list[str] | None = None,
-             refs: list[str] | None = None, cast_prompt: str | None = None) -> list:
+             refs: list[str] | None = None, cast_prompt: str | None = None,
+             parts: dict[str, str] | None = None) -> list:
     """Generate images with a preset. count 1-8 uses consecutive seeds (seed, seed+1, ...).
 
     styles: looks from list_styles() added to the prompt (default: the preset's own, its "styles" in
     list_presets, e.g. synthwave on the wallpaper presets; [] = none).
+    parts: {name: new text} swaps a named part of a style or preset for this run (names in list_styles;
+    "style" / "preset" swap the whole text). Positive wording: most models ignore "no X".
     refs / cast_prompt: for wallpaper_cast (scene first, then cast): the prompt describes the scene, refs are
     character ref images (Linux or Windows paths) and cast_prompt the edit that puts them in ("image 1" = the
     scene, "image 2".. = the refs; default the preset's). ~6 min an image; the scene is kept as *-scene.png.
@@ -129,7 +133,7 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
     """
     kwargs = dict(prompt=prompt, preset=preset, count=min(max(1, count), MAX_COUNT), seed=seed,
                   negative=negative, width=width, height=height, steps=steps, styles=styles,
-                  refs=refs, cast_prompt=cast_prompt)
+                  refs=refs, cast_prompt=cast_prompt, parts=parts)
     return _start(imagegen.generate, kwargs, preview)
 
 
@@ -196,14 +200,16 @@ def edit(path: str, instruction: str, count: int = 1, seed: int | None = None, s
 def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict[str, list[int]] | None = None,
           cfg: list[float] | None = None, guidance: list[float] | None = None, styles: list[str] | None = None,
           seeds: int = 1, seed: int | None = None, width: int | None = None, height: int | None = None,
-          rows: str | None = None, confirm: bool = False, preview: bool = False) -> list:
+          rows: str | None = None, confirm: bool = False, preview: bool = False,
+          parts: dict[str, list[str]] | None = None) -> list:
     """Compare settings or models: one prompt over a grid, as a labelled contact sheet (#17).
 
     Every argument that gets more than one value is an axis; the images are the product (same prompt and the same
     seeds in every cell). presets = models to compare (e.g. ["klein", "qwen"], default ["draft"]), steps (a list for every model, or {"klein": [4, 8], "qwen": [15, 25]} per model, #94), cfg
     (SDXL/Qwen), guidance (no text-to-image preset takes it yet), styles (list_styles names, "none", "a+b"; default each preset's own look, give
     ["none"] plus one more to compare, or one value "none" to give every model the bare prompt), seeds = how many seeds
-    (base, base+1, ...; rows share one). A setting a model has no input for (klein: cfg) is rendered once and the other
+    (base, base+1, ...; rows share one). parts = {name: [texts]} compares wordings of a named prompt part
+    ("default" = the config's). A setting a model has no input for (klein: cfg) is rendered once and the other
     values are skipped. width and height together fix the size of every cell. rows: the axis down the side (default
     seed if it varies, else the first of model, style, steps, cfg, guidance).
     More than 16 images needs confirm=True (it can take a long time: Qwen is minutes an image).
@@ -215,7 +221,7 @@ def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict
     import sweep as sweep_mod
     kwargs = dict(prompt=prompt, presets=presets or ["draft"], steps=steps, cfg=cfg, guidance=guidance,
                   styles=styles, seeds=seeds, seed=seed, size=(width, height) if width else None, rows=rows,
-                  confirm=confirm)
+                  confirm=confirm, parts=parts)
     return _start(sweep_mod.sweep, kwargs, preview)
 
 
