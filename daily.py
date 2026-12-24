@@ -10,7 +10,7 @@ Settings live in config.toml under [daily]:
            text; "" = the preset's own `styles`. With a ref the text goes into ref_prompt's {scene};
            text-only presets get the styles from generate()
   ref, ref_prompt  for an edit-only preset (wallpaper_ref): the image that shows the cast (CHARACTER:REF or a
-           path; default the first cast character's first ref), and the prompt template ({scene}, {name}).
+           path; default the first cast character's first ref), and the prompt template ({scene}, {name}, {keep}).
            For a cast preset, ref may be a list: one image per character (default each cast character's first ref)
   scene_prompt, stand_in, cast_prompt  for a cast preset (wallpaper_cast): the scene pass draws {stand_ins}
            (one stand_in per character, "on the left", ...) doing the theme, then the cast pass replaces each with
@@ -321,21 +321,25 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
     """The prompt when the ref image shows the character: the scene plus [daily] ref_prompt, without the
     cast's text descriptions (written for text-only models, they say things like "plain white background,
     standing", and with a ref the model then copies the ref's pose and white background).
-    ref_prompt may use {scene} and {name}; without {scene}, the scene goes first."""
+    ref_prompt may use {scene}, {name} and {keep} (the character's keep words); without {scene}, the scene goes first."""
     scene = pieces.join([pieces.of(theme, source="theme"), pieces.of(d["style"], "style", ", ".join(d["styles"]) or "[daily] style")])
     import characters
     first = next(iter(used), None)
     name = pieces.of(characters.load(first).get("title") or first, "character", first) if first else "the character"
+    # what a redraw from the ref tends to lose (tulu's tail), as the character says it
+    words = characters.state_at(characters.load(first)).get("keep", "") if first else ""
+    wording = str(d["wording"].get("keep") or "")
+    keep = pieces.fill(wording, "[daily.wording] keep", keep=pieces.of(words, "character", first)) if words else ""
     tmpl = (d["ref_prompt"] or "").strip()
     if not tmpl:
         return scene
     if "{scene}" not in tmpl:
         tmpl = "{scene}. " + tmpl
     try:
-        return pieces.fill(tmpl, "[daily] ref_prompt", _text=tmpl.format(scene=scene, name=name),
-                           scene=scene, name=name)
+        return pieces.fill(tmpl, "[daily] ref_prompt", _text=tmpl.format(scene=scene, name=name, keep=keep),
+                           scene=scene, name=name, keep=keep)
     except (KeyError, IndexError, ValueError) as e:
-        raise ValueError(f"[daily] ref_prompt: only {{scene}} and {{name}} can be filled in ({e})") from None
+        raise ValueError(f"[daily] ref_prompt: only {{scene}}, {{name}} and {{keep}} can be filled in ({e})") from None
 
 
 PLACES = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
@@ -417,7 +421,10 @@ def plan(day: date | None = None, conf: dict | None = None, parts: dict | None =
     # with a ref the styles are already in the prompt (settings), so generate() only gets the preset's parts
     gen_parts = {k: v for k, v in parts.items() if _preset_part(conf, d["preset"], k)} if ref else parts
     suffix, look = imagegen.prompt_texts(conf, d["preset"], [] if ref else d["styles"], gen_parts)  # fails here
+    preset = conf["presets"][d["preset"]]
+    lead = imagegen.character_lead(preset, d["preset"])  # fails here
     return {"parts": parts, "gen_parts": gen_parts, "suffix": suffix, "look": look,
+            "lead": str(lead("")),
             "date": day.isoformat(), "theme": theme, "from": where, "props": props, "prompt": prompt, "cast": used,
             "styles": d["styles"], "gen_styles": [] if ref else d["styles"],  # with a ref: in the prompt
             "post": imagegen.style_post(d["styles"], conf) if ref else [],  # ...so their post steps come from here
@@ -525,6 +532,8 @@ def main(argv: list[str]) -> int:
             print(f"then:    {p['cast_prompt']}")
         else:
             print(f"prompt:  {p['prompt']}")
+        if p["lead"]:  # what generate() puts in front (a LoRA preset)
+            print(f"lead:    {p['lead']}")
         if p["parts"]:  # what generate() appends, so the swapped wording can be read
             if p["suffix"]:
                 print(f"suffix:  {p['suffix'].lstrip(', ')}")

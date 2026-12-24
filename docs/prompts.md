@@ -13,7 +13,7 @@ Writing or changing prompt text for a model? Read its guide in [prompting/](prom
 | **Final prompt** | What the model receives, after all pieces are joined. One per model pass |
 | **Preset** | `[presets.NAME]`: model, size, steps, passes, post steps, its `suffix` and its default styles |
 | **Style** | `[styles.NAME]`: a look, as a `suffix`, optionally with post steps |
-| **Character** | A shared character (`gen char`): description, ref images |
+| **Character** | A shared character (`gen char`): description, `features`, `keep`, ref images |
 | **Part** | A named piece inside a preset's or style's `suffix`, replaceable for one run |
 | **Fixed wording** | Sentences around the other pieces, such as the daily's opening and rules |
 | **Request** | What is asked of `gen`, by you, by Claude (MCP) or by the schedule |
@@ -56,6 +56,17 @@ props) and uses `wallpaper_cast`, which draws twice.
 
 `gen daily --show` prints both.
 
+## A character's words
+| Field | What it is | Where it goes |
+|---|---|---|
+| `description` | Draws the character from text | In front of the prompt in project passes and text-only daily presets |
+| `features` | What a LoRA preset's prompt must still name | A preset with `character` (and its `trigger`) starts the prompt with `trigger, features` |
+| `keep` | What a redraw from the ref tends to lose | `{keep}` in `[daily] ref_prompt` |
+
+A character without a LoRA leaves `features` empty. Set them with `gen char set NAME --features "..." --keep "..."`;
+changing them stales nothing. A LoRA preset whose character has no features refuses to run. The trigger or the
+features you already typed are not added twice.
+
 ## Swapping a part for one run
 A `suffix` can name a piece of itself, `{sky}`, with its wording in `[styles.NAME.parts]` or `[presets.NAME.parts]`.
 ```
@@ -70,7 +81,7 @@ the fixed wording can't be swapped this way (**not in the code yet**).
 ## Rules
 1. Every piece of text has one owner: the **character** (who), the **main prompt** (what), the **preset** (format and
    model wording) or the **style** (look). Fixed wording only holds them together.
-2. Usual order: character, main prompt, preset, style.
+2. Usual order: character, main prompt, preset, style. A LoRA preset's trigger goes before the character.
 3. Position probably matters, so the order is deliberate and the key stays `suffix`. Black Forest Labs advise
    putting what matters most first ([maker guide](https://docs.bfl.ml/guides/prompting_guide_flux2), FLUX.2 pro
    and max). On klein with the tulu LoRA, the character's
@@ -94,7 +105,7 @@ also has `cast_pieces` for the second pass. Negative text is recorded as before 
 | Area | Today |
 |---|---|
 | Name of the main prompt | `prompt`, `theme`/scene, `snippets` + `extra` (projects), `instruction` (edit, stages) |
-| A character's words | the character, `wallpaper_klein_lora`'s `suffix` (tulu's tentacles and wings), `[daily] ref_prompt` |
+| A character's words | on the character, except "wings" in `[daily] cast_prompt` |
 
 The joining itself is `dress()` in `imagegen.py`; `prompt_texts()` fills the parts, and `pieces.py` keeps track
 of who owns what (`collect_pieces()`).

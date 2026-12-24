@@ -7,12 +7,19 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
+import characters
 import doctor
 import imagegen
 
 
 def _node(wf, class_type):
     return next(n["inputs"] for n in wf.values() if n["class_type"] == class_type)
+
+
+@pytest.fixture
+def lora_tulu(out_dir):
+    """wallpaper_klein_lora leads with tulu's features (#180)."""
+    characters.new("tulu", "lil tulu", features="four tentacles over the mouth")
 
 
 def test_klein_edit_fills_workflow(comfy, make_image):
@@ -333,7 +340,7 @@ def test_hidream_doctor_offers_the_public_download(comfy):
     assert c["status"] == "warn" and "models/hidream-o1.sh" in c["fix"] and "huggingface/token" not in c["fix"]
 
 
-def test_klein_lora_wallpaper_routes_the_model_through_the_lora(comfy, make_image):
+def test_klein_lora_wallpaper_routes_the_model_through_the_lora(lora_tulu, comfy, make_image):
     """the guider takes the LoRA's output, in text-to-image and in the targeted edit pass."""
     imagegen.generate("tulu_lora, a taco truck", "wallpaper_klein_lora", seed=1)
     imagegen.edit(str(make_image(size=(1536, 864))), "tulu_lora waves", preset="wallpaper_klein_lora", seed=1)
@@ -346,7 +353,7 @@ def test_klein_lora_wallpaper_routes_the_model_through_the_lora(comfy, make_imag
     assert _node(t2i, "ImageScale")["width"] == 3840
 
 
-def test_klein_inpaint_repaints_only_the_mask(comfy, make_image, tmp_path):
+def test_klein_inpaint_repaints_only_the_mask(lora_tulu, comfy, make_image, tmp_path):
     """#56: gen vary SCENE --mask on the klein presets: noise mask on the latent, result pasted over the scene."""
     from PIL import Image
     scene = make_image(size=(1536, 864))
@@ -392,7 +399,7 @@ def test_doctor_says_where_a_missing_lora_comes_from(comfy):
     assert check["status"] == "warn" and "models/loras" in check["fix"] and "download" not in check["fix"]
 
 
-def test_vary_box_inpaints_without_a_mask_file(comfy, make_image):
+def test_vary_box_inpaints_without_a_mask_file(lora_tulu, comfy, make_image):
     scene = make_image(size=(1536, 864))
     assert imagegen.main(["vary", str(scene), "--box", "0.4,0.3,0.2,0.4", "-p", "wallpaper_klein_lora",
                           "--style", "none", "--prompt", "tulu_lora", "-n", "1"]) == 0

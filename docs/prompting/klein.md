@@ -18,13 +18,13 @@ Runs 4 steps, cfg 1: the negative prompt does nothing (`workflows/flux2_klein_t2
 ## Whole wallpapers with the tulu LoRA (`wallpaper_klein_lora`)
 Recommended after three rounds on 2026-12-24 (3 scenes x 3 seeds each). It is a starting point, not finished: see "Still open".
 
-- **Character features first** (tested, 3 scenes x 3 seeds): put them right after the trigger, before the scene, and empty the preset's `suffix`. With the features after the scene, tulu merged with a pink flamingo 3/3 and the walrus grew tentacles 3/3; with them first, neither happened. No gain on the taco truck, where an octopus chef looks like tulu anyway.
+- **Character features first** (tested, 3 scenes x 3 seeds): put them right after the trigger, before the scene. The preset does this itself (the trigger and the character's `features`, #180). With the features after the scene, tulu merged with a pink flamingo 3/3 and the walrus grew tentacles 3/3; with them first, neither happened. No gain on the taco truck, where an octopus chef looks like tulu anyway.
 - **8 steps** (tested): 16 redraws small details but fixes nothing.
 - **`synthwave_open`** (tested): `synthwave` put wood panelling and shag carpet in nearly every image, on the moon too.
 - **Describe unusual food by its looks** (seen): "a steaming corn-dough parcel tied in banana leaves" and "a sliced golden bread roll showing swirls of ham, raisins and green olives" were drawn; the parcel's filling is sometimes corn on the cob.
 
 ```
-gen "tulu_lora, four tentacles over the mouth, small bat wings at its sides, lil tulu SCENE" -p wallpaper_klein_lora --part preset="" --count 3 --seed 100
+gen "lil tulu SCENE" -p wallpaper_klein_lora --count 3 --seed 100
 ```
 
 **Still open**
@@ -35,7 +35,7 @@ gen "tulu_lora, four tentacles over the mouth, small bat wings at its sides, lil
 
 **For klein3**: likely to carry over are the feature-first order, the scene texts, the food wording and `synthwave_open`. Test again: steps, LoRA strength, and whether traits leak as much.
 
-**Exact test prompts** (seeds 100, 101, 102; each starts with the features as above, then "lil tulu"):
+**Exact test prompts** (seeds 100, 101, 102; each starts with "lil tulu", the preset adds the trigger and features):
 1. feast: `unwrapping a steaming corn-dough parcel tied in banana leaves at a crowded Christmas Eve table, beside a sliced golden bread roll showing swirls of ham, raisins and green olives, a pink flamingo lawn ornament wearing a paper party hat`
 2. tug: `losing a tug of war over a glowing arcade cabinet with an enormous grumpy walrus in a tiny bellhop uniform, both gripping the joystick cable, sparks and quarters flying, a line of queueing penguins behind, a neon sign reads 'ONE MORE GAME'`
 3. taco: `squeezed into the back of a tiny taco truck on the moon with a stressed octopus chef, handing a taco through the hatch to a line of astronauts in puffy suits, Earth rising behind, a neon sign reads 'OUT OF THIS WORLD TACOS'`
@@ -50,7 +50,7 @@ gen "tulu_lora, four tentacles over the mouth, small bat wings at its sides, lil
 - **Other glowing things get overwritten** (tested, same 4 runs): the wrist screen was replaced too, even with "including the wrist screen" in the keep list.
 
 ## Where the wording lives
-`[styles.*]` and preset `suffix` in config.toml; edit instructions come from the caller.
+`[styles.*]` and preset `suffix` in config.toml; a character's `features` (`gen char`); edit instructions come from the caller.
 
 ## Maker advice
 Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting_guide_flux2) says the model pays more attention to what comes first, so put the most important element at the start (**maker**). The guide is for FLUX.2 pro and max, not klein; read from a search summary (the page is not reachable from the cloud sandbox), and **not tested** by us, except that character features first helped with the tulu LoRA (above).

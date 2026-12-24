@@ -6,6 +6,9 @@ A character lives in <output_dir>/characters/<name>/:
 
 - state: description (the prompt text that draws the character), palette (hex), refs, and the stage
   the character's work is in (#68, stages.py: explore / converge / polish; changing it stales nothing).
+  Also two optional short wordings for when something else already shows who the character is (#180):
+  features (what the prompt must still name for a LoRA preset to draw it) and keep (what a redraw from
+  its ref tends to lose). They are prompt wording, tuned per model, so changing them stales nothing.
 - Every change makes a new character version that snapshots the state, like project versions.
 - Projects cast characters (projects.py, state["cast"]); a pass puts the cast's descriptions in front
   of the project prompt, and records which character versions it used.
@@ -80,7 +83,8 @@ def _commit(ch: dict, changed: list[str], author: str, note: str | None) -> dict
 
 
 def _apply(ch: dict, description: str | None = None, palette: list[str] | None = None,
-           refs: dict | None = None, drop_refs: list[str] | None = None, stage: str | None = None) -> list[str]:
+           refs: dict | None = None, drop_refs: list[str] | None = None, stage: str | None = None,
+           features: str | None = None, keep: str | None = None) -> list[str]:
     """Change ch["state"] in place; returns the state keys that actually changed.
     refs is {name: path or {"path", "role"}}; a None/"" path removes that ref."""
     import stages
@@ -92,6 +96,9 @@ def _apply(ch: dict, description: str | None = None, palette: list[str] | None =
         st["stage"] = stage  # a character from before #68 gets the key even for "explore" (a real change)
     if description is not None:
         st["description"] = description.strip()
+    for key, words in (("features", features), ("keep", keep)):
+        if words is not None:
+            st[key] = words.strip().strip(",").strip()
     if palette is not None:
         bad = [c for c in palette if not _HEX.match(c)]
         if bad:
@@ -243,13 +250,14 @@ def from_project(slug: str, name: str | None = None, author: str = "human", titl
 # ---------------------------------------------------------------- CLI
 
 USAGE = """usage: gen char COMMAND ...
-  new NAME [--title T] [--desc TEXT] [--palette '#hex,...'] [--ref NAME=PATH] [--stage S]
+  new NAME [--title T] [--desc TEXT] [--features TEXT] [--keep TEXT] [--palette '#hex,...'] [--ref NAME=PATH] [--stage S]
                                      create a character (v1)
   new NAME --from-project SLUG       move a project's prompt/refs/palette into a character it casts
   list                               list characters
   status NAME                        state, refs, which projects cast it, history
-  set NAME [--desc ...] [--palette ...] [--ref NAME=PATH] [--drop-ref NAME] [--note N]
+  set NAME [--desc ...] [--features ...] [--keep ...] [--palette ...] [--ref NAME=PATH] [--drop-ref NAME] [--note N]
                                      change it -> new version; assets that show it go stale
+                                     --features / --keep: words for LoRA and ref runs ("" clears); stale nothing
   set NAME --stage explore|converge|polish
                                      move it to a stage (#68): what the board's Generate runs;
                                      stales nothing (docs/character-stages.md)
@@ -261,6 +269,9 @@ def _print(s: dict) -> None:
     print(f"{s['title']} ({s['name']})  v{s['version']}  stage: {s['stage']}")
     print(f"  folder:  {s['dir_windows'] or s['dir']}")
     print(f"  desc:    {st['description'] or '(none yet)'}")
+    for key in ("features", "keep"):
+        if st.get(key):
+            print(f"  {key + ':':9}{st[key]}")
     if st["palette"]:
         print(f"  palette: {' '.join(st['palette'])}")
     for n, r in st["refs"].items():
@@ -294,6 +305,8 @@ def main(argv: list[str]) -> int:
     if cmd in ("new", "set"):
         ap.add_argument("name")
         ap.add_argument("--desc", dest="description")
+        ap.add_argument("--features", help="what a LoRA preset's prompt must name to draw them")
+        ap.add_argument("--keep", help="what a redraw from their ref tends to lose (gen daily's ref_prompt)")
         ap.add_argument("--palette", help="comma-separated hex colours, replaces the palette")
         ap.add_argument("--ref", action="append", metavar="NAME=PATH", help="NAME= removes it (repeatable)")
         import stages
@@ -307,14 +320,14 @@ def main(argv: list[str]) -> int:
             ap.add_argument("--drop-ref", action="append", dest="drop_refs")
             ap.add_argument("--note")
         a = ap.parse_args(rest)
-        kw = {"description": a.description, "refs": projects._kv(a.ref, "--ref") or None,
+        kw = {"description": a.description, "features": a.features, "keep": a.keep, "refs": projects._kv(a.ref, "--ref") or None,
               "palette": [c.strip() for c in a.palette.split(",") if c.strip()] if a.palette is not None else None,
               "stage": a.stage}
         kw = {k: v for k, v in kw.items() if v is not None}
         if cmd == "new":
             if a.from_project:
                 if kw:
-                    ap.error("--from-project takes the description, refs and palette from the project")
+                    ap.error("--from-project takes the description, refs and palette from the project (add --features/--keep with gen char set)")
                 from_project(a.from_project, a.name, a.author, a.title)
                 print(f"{a.from_project}: now casts {a.name}")
             else:
