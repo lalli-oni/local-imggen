@@ -37,5 +37,6 @@ gen vary SCENE.png --box 0.55,0.30,0.20,0.45 -p wallpaper_klein_lora --style non
 ```
 The preset suffix (tentacles, wings) is added to the prompt. The box is x,y,w,h in pixels or as fractions of the image; `gen vary --mask M.png` takes any white-on-black PNG instead (`gen mask` writes a box one). `-p klein3` uses the same graph without a LoRA
 (its LoRA is not trained yet). The graph encodes the scene, sets a latent noise mask, and samples at `inpaint_denoise` (1.0: the
-masked part is redrawn from noise, the kept part stays). It runs at ~1 MP, like all `gen vary`. Untested on the GPU: whether the FLUX.2 graph
-honours the noise mask; if the edge shows a seam, lower `-s` or widen the box.
+masked part is redrawn from noise, the kept part stays). It runs at ~1 MP, like all `gen vary`. Tested on tulu (2026-12-24, one scene, 4 seeds, ~100 s): the FLUX.2 graph honours the mask
+and tulu came out on-model in all four. A box tight around the stand-in gives a hard straight edge where tulu is wider than it
+(wings, arms): leave a generous margin.
