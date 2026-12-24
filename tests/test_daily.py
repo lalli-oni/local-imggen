@@ -700,9 +700,10 @@ def test_recent_setting_is_not_repeated(tulu, places, make_run):
 
 
 def test_unknown_need_is_an_error(tulu, places):
-    places(needs='needs = ["underground"]')
-    with pytest.raises(ValueError, match="underground"):
-        daily.plan(date(2026, 11, 3))
+    for needs in ('["underground"]', '["indoor", "outdoor"]'):  # unknown, or no one setting has both
+        places(needs=f"needs = {needs}")
+        with pytest.raises(ValueError, match="no \\[settings\\] has all the tags"):
+            daily.plan(date(2026, 11, 3))
 
 
 def test_show_and_run_record_the_setting(tulu, places, comfy, stub_calls, capsys):

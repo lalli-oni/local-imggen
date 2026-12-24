@@ -73,11 +73,10 @@ def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
          "wording": {}, "absurd": 0.1, **conf.get("daily", {})}
     d["scenes"] = load_scenes(d["scenes_file"])
     d["settings"] = load_settings(conf)
-    offered = {t for s in d["settings"].values() for t in s["tags"]}
     for sc in d["scenes"]:
-        unknown = set(sc["needs"] or []) - offered
-        if d["settings"] and unknown:
-            raise ValueError(f"{d['scenes_file']}: no [settings] has the tag {', '.join(sorted(unknown))}")
+        needs = set(sc["needs"] or [])
+        if d["settings"] and not any(needs <= set(s["tags"]) for s in d["settings"].values()):
+            raise ValueError(f"{d['scenes_file']}: no [settings] has all the tags {', '.join(sorted(needs))}")
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
     for key, names in (("months", MONTHS), ("weekdays", DAYS)):
