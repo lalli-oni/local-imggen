@@ -222,6 +222,7 @@ $("prompt").textContent = RUN.prompt;
   if (p0.width && p0.height) parts.push([null, `${p0.width}×${p0.height}`]);
   if (p0.steps != null) parts.push(["steps", p0.steps]);
   if (p0.cfg != null) parts.push(["cfg", p0.cfg]);
+  if (p0.lora_strength != null) parts.push(["lora strength", p0.lora_strength]);
   if (RUN.bakeoff && RUN.bakeoff.ref) parts.push(["+ref columns use", RUN.source_image]);
   else if (RUN.source_image) parts.push(RUN.edit ? ["edit of", RUN.source_image]
     : [RUN.mask ? "inpaint from" : "img2img from", `${RUN.source_image} @ ${RUN.denoise}`]);

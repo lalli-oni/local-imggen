@@ -1,5 +1,6 @@
 """gen sweep (#17): a grid of settings/models for one prompt: plan, run (fake ComfyUI), sheet layout, guardrail."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -307,3 +308,12 @@ def test_sweep_over_lora_strength(comfy, capsys):
 def test_cli_lora_strength(comfy):
     assert imagegen.main(["tulu_lora, a beach", "-p", "wallpaper_klein_lora", "--lora-strength", "0.7"]) == 0
     assert _strengths(comfy) == [0.7]
+
+
+def test_lora_strength_shows_on_the_sheet_and_reads_well_when_skipped(comfy):
+    run = imagegen.generate("tulu_lora, a beach", "wallpaper_klein_lora", seed=1, lora_strength=0.6)
+    sheet = Path(run["contact_sheet"]).read_text()
+    assert re.search(r'"lora_strength":\s*0\.6', sheet) and '["lora strength", p0.lora_strength]' in sheet
+    pl = sweep.plan("x", ["klein", "wallpaper_klein_lora"], _conf(), lora_strength=[0.6, 1.0])
+    text = " ".join(c["label"] + " " + (c["skip"] or "") for c in pl["cells"])
+    assert "lora strength n/a" in text and "lora_strength" not in text

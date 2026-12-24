@@ -197,7 +197,7 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
                 text = f"#{vals[axis].index(v) + 1} {text}"
             return f"{_axis_name(axis)}: {text}"
         if v is None:  # steps None = the model's own default (a preset without steps input is rare)
-            return "steps preset default" if axis == "steps" else f"{axis} n/a"
+            return "steps preset default" if axis == "steps" else f"{_axis_name(axis)} n/a"
         return f"{_axis_name(axis)} {_num(v)}"
 
     def lab(axes, combo):
@@ -235,8 +235,8 @@ def plan(prompt: str, presets: list[str], conf: dict, steps=None, cfg=None, guid
                 if combo[k] is not None and not texts[p][k]:
                     eff[k] = None
                     if combo[k] != own(k, p)[0]:
-                        skip = skip or (f"{pconf[p]['workflow']} has no {k} input: "
-                                        f"same image as {k} {_sv(own(k, p)[0])}")
+                        skip = skip or (f"{pconf[p]['workflow']} has no {_axis_name(k)} input: "
+                                        f"same image as {_axis_name(k)} {_sv(own(k, p)[0])}")
                     else:
                         combo[k] = None  # shown as "n/a"
             look = combo["style"] if combo["style"] is not None else \
