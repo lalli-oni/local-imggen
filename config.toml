@@ -119,8 +119,15 @@ post = ["remove_bg", "keep_largest", "trim"]
 # doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, {interior}, glowing pink, magenta and cyan neon accents from signs and lamps, {sky}, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
 negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
+
+# A/B against synthwave: the same look without the 80s interior props (shag carpet, wood panelling, rattan), which every
+# wallpaper picked up (Þór, 2026-12-23). The setting is left to the scene text; the 80s comes from light, colour and objects.
+[styles.synthwave_open]
+description = "synthwave, no interior props: the setting comes from the scene text (indoors, outdoors, landscapes, streets, skies)"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and {grid}, cinematic lighting, rich saturated colours"
+negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting, shag carpet, wood panelling"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
 # where anything is possible. The screen look itself (scanlines, softness, colour bleed, warmth) is the crt post
@@ -152,6 +159,15 @@ edge_blur = 2.5    # the edges go soft, px of blur in the corners (none in the c
 [styles.storybook]
 description = "The old daily look: cosy, soft, whimsical"
 suffix = "cosy whimsical storybook scene, soft light"
+
+# Named parts (#175): {name} in a style's or preset's suffix, its wording here. gen --part sky="..." swaps one
+# for a run (gen sweep --part sky=default --part sky="..." compares); --part style= / preset= swap the whole text.
+[styles.synthwave.parts]
+interior = "a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them"
+sky = "retro 80s sunset colours"
+
+[styles.synthwave_open.parts]
+grid = "glowing grids"
 
 # gen daily (#3): one new wallpaper a day, set as the desktop background (old ones stay in output_dir).
 # Schedule it: windows/daily-task.sh on [--at 06:00]. Preview a day: gen daily --show [--date 2026-12-24].
@@ -375,6 +391,8 @@ workflow = "flux3_klein_t2i.json"
 edit_workflow = "flux3_klein_edit.json"
 edit_ref_workflow = "flux3_klein_edit_ref.json"
 edit_ref_max = 1
+inpaint_workflow = "flux3_klein_inpaint.json"   # #56: gen vary SCENE --mask M -p klein3 (no LoRA yet)
+inpaint_denoise = 1.0
 download = "flux3-klein.sh"
 unet = "flux3-image-klein-bf16.safetensors"
 text_encoder = "qwen3vl_4b_bf16.safetensors"
@@ -530,6 +548,34 @@ vae = "flux2-vae.safetensors"
 out_width = 1536                # exactly 16:9 (and multiples of 16), so the 4K scale crops nothing
 out_height = 864
 steps = 16                      # klein is tuned for 4, but 16 gave far fewer quirks on tulu (8: many small ones)
+upscale_model = "RealESRGAN_x4plus.pth"
+target_width = 3840
+target_height = 2160
+
+# Test: the klein 4B tulu LoRA (trained on the Base model, #134 v7 @ 2000) on the distilled klein. Copy the file into
+# ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA, so put `tulu_lora` in the prompt;
+# Experimental. It also has an edit graph (use --style none; about 1 MP, no upscale); a hero swap with it did not work in one test.
+[presets.wallpaper_klein_lora]
+description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora), experimental"
+styles = ["synthwave_open"]
+# the v7 captions name these; a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
+# Framing is left to the prompt ("wide shot, small in the frame" made tulu too small to recognise in the 2026-12-23 A/B).
+suffix = ", four tentacles over the mouth, small bat wings at its sides"
+model = "FLUX.2 klein 4B + tulu LoRA"
+workflow = "flux2_klein_lora_upscale.json"
+edit_workflow = "flux2_klein_lora_edit.json"
+# #56: gen vary SCENE --box X,Y,W,H -p wallpaper_klein_lora --prompt "tulu_lora, ..." repaints only the box (or --mask PNG)
+inpaint_workflow = "flux2_klein_lora_inpaint.json"
+inpaint_denoise = 1.0
+download = "flux2-klein.sh"
+unet = "flux-2-klein-4b-fp8.safetensors"
+text_encoder = "qwen_3_4b.safetensors"
+vae = "flux2-vae.safetensors"
+lora = "tulu_klein4b_v7.safetensors"
+lora_strength = 1.0
+width = 1536                    # exactly 16:9 (multiples of 16), so the 4K scale crops nothing
+height = 864
+steps = 8
 upscale_model = "RealESRGAN_x4plus.pth"
 target_width = 3840
 target_height = 2160

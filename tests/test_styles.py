@@ -518,7 +518,7 @@ def test_scenes_file_errors(daily_conf, tmp_path):
 
 def test_house_style_does_not_fix_the_room():
     """#150: the synthwave suffix once forced wood-panelled indoor rooms onto every theme."""
-    suffix = imagegen.load_config()["styles"]["synthwave"]["suffix"]
+    suffix = imagegen.style_text(["synthwave"])  # with its named parts (#175) filled
     assert "indoor rooms" not in suffix and "only where the setting calls for them" in suffix
 
 

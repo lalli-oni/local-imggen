@@ -3,11 +3,15 @@
 Local image generation: ComfyUI (systemd service `comfyui`, http://127.0.0.1:8188) on an AMD RX 9070 XT
 via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's HTTP API.
 
+## Terms
+Use the words in `docs/prompts.md` (prompt, main prompt, final prompt, preset, style, character; baseline and candidate
+for A/B; "part" is the named piece below). Read it before adding prompt text or a new name for it, and keep it true when prompt assembly changes.
+
 ## Layout
 - `config.toml`: ComfyUI URL, `output_dir` (Windows side, `/mnt/c/Users/lalli/Pictures/imagegen`), presets
 - `workflows/*.json`: ComfyUI **API-format** workflows; string values `"{{key}}"` are filled from preset/args
 - `imagegen.py`: core + `gen` CLI (`gen --help`, `gen presets`, `gen recent`, `gen set-wallpaper PATH`,
-  `gen vary PATH [--mask M] [-s 0.4]` for img2img/inpaint, `gen edit PATH "instruction"` for instruction edits
+  `gen vary PATH [--mask M] [-s 0.4]` for img2img/inpaint, `--box x,y,w,h` = mask without a file (`gen mask` only writes it); `-p wallpaper_klein_lora|klein3` inpaint with klein (`inpaint_workflow`, `inpaint_denoise`; #56: repaint a scene's stand-in as tulu), `gen edit PATH "instruction"` for instruction edits
   (FLUX.2 klein by default since the #40 bake-off, `EDIT_PRESET`; `-p kontext` / `-p qwen`), #169: `--ref IMG` (MCP `refs`) gives the edit a second image (a prop, rune, outfit, pose): the source is image 1, the refs images 2.., named in the instruction (`{images}` = "image 2"); a preset's `edit_ref_workflow` (klein, klein3: one ref, `edit_ref_max`; qwen: up to 15; others error) is used only when refs are given, `gen cutout PATH [--clean]` for background removal,
   `gen bakeoff PATH "instr"...` (bakeoff.py: same edits through several edit presets, time/VRAM/RAM, one sheet;
   `--steps klein=4/8/16,qwen=25` (#107, edit and `--t2i` alike: a column per step count, `klein@8`);
@@ -28,6 +32,11 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
   passes and gen bakeoff pass `styles=[]`. `[daily] style`: style names ("" = the preset's) or a phrase of literal
   text; with a ref it goes into ref_prompt's {scene} (and `styles=[]`, its styles' post steps via `post=`), text-only
   presets get it from generate(). A style's `post = [...]` steps run after the preset's (`style_post`).
+- Named parts (#175): `{name}` in a style's or preset's suffix, wording in `[styles.NAME.parts]` / `[presets.NAME.parts]`
+  (synthwave: `interior`, `sky`; synthwave_open: `grid`). `gen`/`gen daily --part name="text"`, MCP `generate(parts=)` swap it for one run; `style` /
+  `preset` swap the whole text; `gen sweep --part sky=default --part sky="..."` compares. A name two active pieces share
+  needs `synthwave.sky`; unknown names fail before queueing. Sidecars/run.json record `parts`, `gen vary` reuses them
+  with the image's styles. Read suffixes through `style_text`/`default_text`/`prompt_texts`, never `["suffix"]` raw.
 - `crt` post step: the CRT/VHS look on a finished image, Pillow only (soft scanlines, blur, colour bleed, glow, warmth,
   vignette, #74: lines that follow brightness (`beam`), VHS `wobble`, `roll` bands, `noise` grain, lines bowed (`curve`)
   and stronger at the edges (`edge`), soft corners (`edge_blur`); knobs in `[crt]`, `CRT_DEFAULTS`, sizes per 1080 lines). Writes `<stem>-crt.png` and keeps the clean PNG;
@@ -120,6 +129,10 @@ via ROCm 7.2 in WSL2 (Ubuntu 24.04). This repo is a thin driver around ComfyUI's
 - `.claude/agents/image-judge.md` + `docs/judging.md` (#113): a read-only Sonnet subagent that scores generated images
   (artifacts with severity 1-3, instruction following, character and style match) as JSON. Advisory only, nothing automatic
   uses it. Ask "judge these images" and give paths, prompt, style and ref; it has only `Read` and is told to judge only the paths given (private runs; scoping is by instruction).
+- `docs/prompting/` (#113): per-model prompt guides (klein, klein3, qwen, boogu, lora) with an evidence label per line
+  (tested/seen/unconfirmed/maker) and an A/B log. **Before writing or changing a prompt, style, suffix or edit instruction, read the guide
+  for the preset's model; before you finish, add what you learned** (one wording change at a time, same seeds, one log row; see its README).
+  `tests/test_prompt_guides.py` checks the guides name real presets.
 - `setup.sh`: idempotent setup (venv `~/venvs/imagegen`, `gen` wrapper, upscaler + rembg models)
 
 ## Rules

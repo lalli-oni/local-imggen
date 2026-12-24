@@ -17,6 +17,18 @@ gen doctor                                     # health check: ComfyUI, GPU, mod
 gen "misty fjord at sunrise" -p wallpaper --open
 ```
 
+## Docs
+| Doc | What it covers |
+|---|---|
+| [docs/prompts.md](docs/prompts.md) | The terms (prompt, preset, style, ...), how a request becomes the final prompt, A/B terms |
+| [docs/prompting/](docs/prompting/README.md) | What we learned about prompting each model |
+| [docs/character-stages.md](docs/character-stages.md) | Developing a character: explore, converge, polish |
+| [docs/lora-wallpapers.md](docs/lora-wallpapers.md) | The experimental tulu LoRA preset |
+| [docs/model-comparison.md](docs/model-comparison.md) | Model comparison results |
+| [docs/judging.md](docs/judging.md) | How generated images are scored |
+| [docs/dream-realm.md](docs/dream-realm.md) | The viewer app's design |
+| [docs/tunnel.md](docs/tunnel.md) | The temporary tunnel for project threads |
+
 ## `gen` CLI
 
 | Command | What it does |
@@ -24,7 +36,8 @@ gen "misty fjord at sunrise" -p wallpaper --open
 | `gen "prompt" [-p PRESET] [-n 4] [--open]` | Text to image with a preset (`gen presets` lists them) |
 | `gen "prompt" --style NAME` / `gen styles` | A named look from `[styles]` in `config.toml` (repeatable; `--style none` = plain). The wallpaper presets default to `synthwave`, the house style |
 | `gen crt PATH... [--lines 360] [--scanline 0.22] ...` | The CRT/VHS look on finished images (`NAME-crt.png`, the clean one stays): try knobs here, keep them in `[crt]` |
-| `gen vary PATH [--mask M] [-s 0.4]` | img2img variations, or inpaint with a mask |
+| `gen vary PATH [--mask M \| --box X,Y,W,H] [-s 0.4]` | img2img variations, or inpaint with a mask or box |
+| `gen mask PATH --box X,Y,W,H` | write a box mask for `gen vary --mask` |
 | `gen cutout PATH [--clean]` | Remove the background (transparent PNG); `--clean` also drops stray shapes and centres it on a square |
 | `gen edit PATH "instruction" [-p klein\|kontext\|qwen]` | Edit with a plain-language instruction; FLUX.2 klein by default, opt-in models (`models/*.sh`) |
 | `gen bakeoff PATH "instr" ["instr"...] [-p kontext,klein,qwen] [-n 2]` | The same edits through several edit models (same seeds), time/VRAM/RAM per model, one contact sheet |
@@ -46,7 +59,7 @@ While a run works, `gen` shows what runs and how far it is (#61). First a line w
 steps and sizes, then (in a terminal) a live block:
 
 ```
-wallpaper: sd_xl_base_1.0 · 1 pass, 30 steps · 1344x768 -> 3840x2160 (RealESRGAN_x4plus) · 4 images
+wallpaper_sdxl: sd_xl_base_1.0 · 1 pass, 30 steps · 1344x768 -> 3840x2160 (RealESRGAN_x4plus) · 4 images
 image 2/4  ✓ load  ✓ encode  ▶ sample 18/30  ○ decode  ○ upscale  ○ save
   ████████████░░░░░░░░  58%  1:52 elapsed · ~1:21 left
   VRAM ▓▓▓▓▓▓▓░░░ 11.2/16.0 GiB · RAM ▓▓▓▓▓░░░░░ 12.0/24.0 GiB
@@ -69,7 +82,8 @@ the prompt first, then a Qwen edit puts the characters from `--ref` images into 
 `gen daily` uses it), `icon` (SDXL, centered object, background removed). The wallpapers moved to Qwen after the #51 bake-off: about 3 minutes an image, so keep
 the resource limits on (`comfy/limits.sh on`; `gen doctor` warns otherwise). The fast SDXL/klein versions are still
 there: `wallpaper_sdxl`, `wallpaper_ultrawide_sdxl`, `wallpaper_ref_klein`. Also: `kontext` (edit only), `klein`,
-`qwen`, `qwen_lite` (text-to-image and `gen edit -p ...`; no `gen vary`).
+`qwen`, `qwen_lite` (text-to-image and `gen edit -p ...`; no `gen vary`). Experimental: `wallpaper_klein_lora` (klein with the tulu
+LoRA, which you copy in yourself: docs/lora-wallpapers.md).
 
 ### Characters in a scene (wallpaper_cast)
 
@@ -97,8 +111,8 @@ background rewrites the file without that data (the run's non-transparent PNG st
 
 ## MCP tools (Claude desktop app)
 
-`mcp_server.py` exposes: `generate`, `get_job`, `vary`, `cutout`, `doctor`, `list_presets`, `recent_runs`,
-`view_image`, `set_wallpaper`, `open_contact_sheet`, `project_*` and `character_*`. `generate` waits up to 45s, then returns
+`mcp_server.py` exposes: `generate`, `get_job`, `vary`, `edit`, `sweep`, `cutout`, `doctor`, `list_presets`,
+`list_styles`, `recent_runs`, `run_info`, `view_image`, `set_wallpaper`, `open_contact_sheet`, `project_*` and `character_*`. `generate` waits up to 45s, then returns
 a `job_id` to poll with `get_job` (the remote bridge times out at about 60s). Restart the Claude app after
 `mcp_server.py` changes. The config entry is printed at the end of `setup.sh`.
 
@@ -146,13 +160,13 @@ No GPU, ComfyUI or tulu needed: it uses a fake ComfyUI server and stubs. CI runs
 | ↳ FLUX.1 VAE (`ae.safetensors`) | Boogu latent decode (shared with Kontext) | same | `vae` | 0.33 GB | small | Apache 2.0 | Aug 2024 | same script |
 | **Boogu-Image-0.1 Turbo Q4_0 GGUF** (`boogu-turbo-dit-Q4_0.gguf`, community quant) | Text-to-image, 4 steps, 4-bit | `boogu_q4` preset (#127) | `diffusion_models` | 6.84 GB | to measure | Apache 2.0 | Jun 2026 | `models/boogu-gguf.sh` (opt-in; needs the ComfyUI-GGUF node, a manual `git clone`) |
 | **Boogu-Image-0.1 Edit-Turbo Q4_0 GGUF** (`boogu-edit-turbo-dit-Q4_0.gguf`, community quant) | Instruction edit, one ref, 4 steps | `boogu_edit_q4` preset (#127) | `diffusion_models` | 6.78 GB | to measure | Apache 2.0 | Jun 2026 | same script |
-| **HiDream-O1-Image 8B fp8_scaled** (`hidream_o1_image_fp8_scaled.safetensors`) | Text-to-image + editing with refs, 40 steps, cfg 5; a pixel-space model, so one file (no VAE, no text encoder) | `hidream` preset (#125, comparison only) | `checkpoints` | 8.07 GB | to measure | MIT | May 2026 | `models/hidream-o1.sh` (opt-in, asks y/N) |
+| **HiDream-O1-Image 8B fp8_scaled** (`hidream_o1_image_fp8_scaled.safetensors`) | Text-to-image + editing with refs, 60 steps, cfg 5; a pixel-space model, so one file (no VAE, no text encoder) | `hidream` preset (#125, comparison only) | `checkpoints` | 8.07 GB | to measure | MIT | May 2026 | `models/hidream-o1.sh` (opt-in, asks y/N) |
 | **Qwen-Image-2.1** bf16, loaded as fp8 (`qwen_image_2.1_bf16.safetensors`) | Text-to-image + editing | `qwen` preset, `gen bakeoff` | `diffusion_models` | 13.25 GB | to measure | Qwen Research (non-commercial) | Sep 2026 | `models/qwen-image-2.1.sh` (opt-in, asks y/N) |
 | **Qwen3-VL-8B text encoder** fp8 (`qwen3vl_8b_fp8_scaled.safetensors`) | Qwen-Image's text encoder at half the size | `qwen_lite` preset (#51) | `text_encoders` | 10.6 GB | ~6 GB less RAM than bf16 | Apache 2.0 | | `models/qwen3vl-8b-fp8.sh` (opt-in, asks y/N) |
 | ↳ Qwen3-VL-8B encoder bf16 (`qwen3vl_8b_bf16.safetensors`) | Qwen text/image encoder | same | `text_encoders` | 16.33 GB | the RAM risk, to measure | Apache 2.0 | 2025 | same script |
 | ↳ Qwen-Image-2.1 VAE (`qwen_image_2.1_vae_bf16.safetensors`) | Qwen latent decode | same | `vae` | 0.64 GB | small | Qwen Research | Sep 2026 | same script |
 
-So yes, editing uses a different model: SDXL makes and varies images, klein (default since the #40 bake-off) follows instructions
+Editing uses its own model: the wallpapers are drawn by Qwen-Image, SDXL does `draft`, `icon` and `gen vary`, and klein (default since the #40 bake-off) follows instructions
 ("make it wave a tentacle") while keeping the rest of the picture. The Kontext set is ~17.7 GB and is
 never downloaded automatically. `gen doctor` shows which models are present (missing Kontext files
 are only a warning, since they are opt-in).

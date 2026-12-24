@@ -331,3 +331,72 @@ def test_hidream_doctor_offers_the_public_download(comfy):
     checks = {c["name"]: c for c in doctor.check_models(imagegen.load_config(), api_up=True)}
     c = checks["model hidream_o1_image_fp8_scaled.safetensors"]
     assert c["status"] == "warn" and "models/hidream-o1.sh" in c["fix"] and "huggingface/token" not in c["fix"]
+
+
+def test_klein_lora_wallpaper_routes_the_model_through_the_lora(comfy, make_image):
+    """the guider takes the LoRA's output, in text-to-image and in the targeted edit pass."""
+    imagegen.generate("tulu_lora, a taco truck", "wallpaper_klein_lora", seed=1)
+    imagegen.edit(str(make_image(size=(1536, 864))), "tulu_lora waves", preset="wallpaper_klein_lora", seed=1)
+    for wf in comfy.workflows():
+        lora = next(k for k, n in wf.items() if n["class_type"] == "LoraLoaderModelOnly")
+        assert wf[lora]["inputs"] == {"model": ["1", 0], "lora_name": "tulu_klein4b_v7.safetensors", "strength_model": 1.0}
+        assert _node(wf, "CFGGuider")["model"] == [lora, 0]
+    t2i = comfy.workflows()[0]
+    assert _node(t2i, "Flux2Scheduler") == {"steps": 8, "width": 1536, "height": 864}
+    assert _node(t2i, "ImageScale")["width"] == 3840
+
+
+def test_klein_inpaint_repaints_only_the_mask(comfy, make_image, tmp_path):
+    """#56: gen vary SCENE --mask on the klein presets: noise mask on the latent, result pasted over the scene."""
+    from PIL import Image
+    scene = make_image(size=(1536, 864))
+    mask = imagegen.box_mask((1536, 864), "0.4,0.3,0.2,0.4", tmp_path / "m.png")
+    imagegen.vary(str(scene), count=1, prompt="tulu_lora, lil tulu", preset="wallpaper_klein_lora",
+                  mask=str(mask), seed=3, styles=[])
+    imagegen.vary(str(scene), count=1, prompt="lil tulu", preset="klein3", mask=str(mask), seed=3, styles=[])
+    lora, k3 = comfy.workflows()
+    for wf in (lora, k3):
+        assert _node(wf, "SetLatentNoiseMask")["mask"] == [next(k for k, n in wf.items()
+                                                                if n["class_type"] == "LoadImageMask"), 0]
+        assert _node(wf, "ImageCompositeMasked")["destination"][0] == next(
+            k for k, n in wf.items() if n["class_type"] == "LoadImage")
+        assert not any(n["class_type"] == "ReferenceLatent" for n in wf.values())  # the scene is context, not a ref
+    assert _node(lora, "SplitSigmasDenoise")["denoise"] == 1.0  # the preset's inpaint_denoise, not SDXL's 0.85
+    assert _node(lora, "LoraLoaderModelOnly")["lora_name"] == "tulu_klein4b_v7.safetensors"
+    assert _node(k3, "KSampler")["denoise"] == 1.0
+    assert _node(lora, "Flux2Scheduler")["width"] % 16 == 0
+
+
+def test_box_mask(tmp_path):
+    from PIL import Image
+    m = imagegen.box_mask((100, 50), "0.5,0,0.5,1", tmp_path / "a.png")
+    im = Image.open(m)
+    assert im.size == (100, 50) and im.getpixel((75, 25)) == 255 and im.getpixel((25, 25)) == 0
+    assert Image.open(imagegen.box_mask((100, 50), "10,10,20,20", tmp_path / "b.png")).getpixel((15, 15)) == 255
+    for bad in ("1,2,3", "90,0,20,10", "0,0,0,5", "a,b,c,d", "0.5,0.3,30,20", "0.5,0.5,0.001,0.001", "nan,0,5,5"):
+        with pytest.raises(ValueError):
+            imagegen.box_mask((100, 50), bad, tmp_path / "c.png")
+
+
+def test_gen_mask_cli(make_image, capsys):
+    img = make_image(size=(320, 180))
+    assert imagegen.main(["mask", str(img), "--box", "0.1,0.1,0.3,0.3"]) == 0
+    assert (img.parent / (img.stem + "-mask.png")).is_file()
+    assert imagegen.main(["mask", str(img), "--box", "0.2,0.2,0.3,0.3"]) == 1  # keeps the existing mask
+    assert imagegen.main(["mask", str(img), "--box", "5,5,900,9", "-o", str(img.parent / "x.png")]) == 1
+
+
+def test_doctor_says_where_a_missing_lora_comes_from(comfy):
+    comfy.models["loras"] = []
+    check = next(c for c in doctor.check_models(imagegen.load_config(), True) if "tulu_klein4b" in c["name"])
+    assert check["status"] == "warn" and "models/loras" in check["fix"] and "download" not in check["fix"]
+
+
+def test_vary_box_inpaints_without_a_mask_file(comfy, make_image):
+    scene = make_image(size=(1536, 864))
+    assert imagegen.main(["vary", str(scene), "--box", "0.4,0.3,0.2,0.4", "-p", "wallpaper_klein_lora",
+                          "--style", "none", "--prompt", "tulu_lora", "-n", "1"]) == 0
+    assert _node(comfy.workflows()[0], "SetLatentNoiseMask")
+    assert list(scene.parent.glob(scene.stem + "-boxmask-*.png"))
+    with pytest.raises(ValueError, match="not both"):
+        imagegen.vary(str(scene), prompt="x", mask=str(scene), box="0,0,1,1")
