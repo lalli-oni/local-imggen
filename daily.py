@@ -56,6 +56,7 @@ import standin
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+REPAINT_PRESET = "wallpaper_klein_lora"  # what gen daily --repaint turns on
 DEFAULT_WAIT = 600  # seconds for ComfyUI to come up: a scheduled run may have just started WSL
 REPAINT = {"preset": "", "character": "tulu", "margin": 0.06, "model": "sonnet", "claude": "", "timeout": 180,
            "prompt": "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"}
@@ -390,12 +391,15 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     return out[0], out[1]
 
 
-def plan(day: date | None = None, conf: dict | None = None, parts: dict | None = None) -> dict:
+def plan(day: date | None = None, conf: dict | None = None, parts: dict | None = None,
+         repaint_on: bool = False) -> dict:
     """parts (#175): named prompt parts swapped for this run, as generate(parts=) takes them."""
     day = day or date.today()
     conf = conf or imagegen.load_config()
     parts = dict(parts or {})
     d = settings(conf, parts)
+    if repaint_on and not d["repaint"]["preset"]:  # gen daily --repaint: for this run, without editing config.toml
+        d["repaint"]["preset"] = REPAINT_PRESET
     recent = recent_themes(conf, day, max(1, int(d["no_repeat_days"])) - 1)
     directed = pick_scene(d, day, recent)
     if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
@@ -499,12 +503,12 @@ def _log(line: str, conf: dict | None) -> None:
 
 
 def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool = True,
-        parts: dict | None = None) -> dict:
+        parts: dict | None = None, repaint_on: bool = False) -> dict:
     """Make today's wallpaper and set it. Raises (wallpaper untouched) on any failure; logs either way."""
     conf = None
     try:
         conf = imagegen.load_config()
-        p = plan(day, conf, parts)
+        p = plan(day, conf, parts, repaint_on)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
         label = f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}"
         p["seed"] = random.randrange(imagegen.MAX_SEED)  # the fallback swap draws the same scene
@@ -560,10 +564,12 @@ def main(argv: list[str]) -> int:
                     help=f"seconds to wait for ComfyUI to come up (default {DEFAULT_WAIT})")
     ap.add_argument("--open", action="store_true", help="open the contact sheet in the Windows browser")
     imagegen._add_part_arg(ap)
+    ap.add_argument("--repaint", action="store_true",
+                    help="try the repaint of the stand-in (#56) on this run: Claude traces it, the LoRA redraws it")
     a = ap.parse_args(argv)
     parts = imagegen.parse_parts(a.parts)
     if a.show:
-        p = plan(a.date, parts=parts)
+        p = plan(a.date, parts=parts, repaint_on=a.repaint)
         print(f"{p['date']}: {p['theme']}  (from {p['from']})")
         print(f"preset:  {p['preset']} x{p['count']}" + (f", style {', '.join(p['styles'])}" if p["styles"] else ""))
         if p["props"]:
@@ -589,7 +595,7 @@ def main(argv: list[str]) -> int:
                 print(f"look:    {p['look']}")
         return 0
     try:
-        r = run(a.date, a.wait, not a.no_set, parts)
+        r = run(a.date, a.wait, not a.no_set, parts, a.repaint)
     except Exception:
         return 1  # already logged with the reason
     imagegen._print_run(r, a.open)

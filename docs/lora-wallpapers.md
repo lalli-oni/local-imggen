@@ -43,7 +43,8 @@ and tulu came out on-model in all four. A box tight around the stand-in gives a 
 (wings, arms): leave a generous margin.
 
 ## In `gen daily`
-`[daily.repaint]` in config.toml, **off by default** (`preset = "wallpaper_klein_lora"` turns it on). The scene pass of `wallpaper_cast` runs alone, `claude -p` (the Windows install,
+`[daily.repaint]` in config.toml, **off by default** (`preset = "wallpaper_klein_lora"` turns it on, or
+`gen daily --repaint` for one run). The scene pass of `wallpaper_cast` runs alone, `claude -p` (the Windows install,
 see `standin.py`) traces the stand-in and says what it is doing, the shape grows by `margin`, and this
 preset repaints it. The day's post steps (CRT) go on the finished image. Any failure falls back to the Qwen swap with
 the same seed. `run.json` `daily.repaint` has the outline, or `fell_back` with the reason. It only runs for one image whose

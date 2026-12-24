@@ -138,6 +138,13 @@ def test_off_in_the_shipped_config(tulu, claude, daily_conf):
     assert daily.plan()["repaint"] is None
 
 
+def test_the_repaint_flag_turns_it_on_for_one_run(tulu, claude, daily_conf, comfy, on_c_drive):
+    daily_conf(themes=["on a beach"], months={}, weekdays={})
+    assert imagegen.main(["daily", "--repaint", "--wait", "5"]) == 0
+    assert len(comfy.workflows()) == 2 and len(claude.calls()) == 1
+    assert _meta()[1]["preset"] == "wallpaper_klein_lora"
+
+
 def test_unknown_repaint_key(tulu, daily_conf):
     daily_conf(repaint={"presett": "x"})
     with pytest.raises(ValueError, match="presett"):
