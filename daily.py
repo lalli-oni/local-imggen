@@ -8,7 +8,7 @@ Settings live in config.toml under [daily]:
            project pass. With a ref (wallpaper_ref) the ref shows them and the descriptions are left out
   style    the look added after the theme: a [styles.NAME] (or several, "a, b"), or a phrase of literal
            text; "" = the preset's own `styles`. With a ref the text goes into ref_prompt's {scene};
-           text-only presets get the styles from generate() (with their negative_extra)
+           text-only presets get the styles from generate()
   ref, ref_prompt  for an edit-only preset (wallpaper_ref): the image that shows the cast (CHARACTER:REF or a
            path; default the first cast character's first ref), and the prompt template ({scene}, {name}).
            For a cast preset, ref may be a list: one image per character (default each cast character's first ref)
@@ -54,6 +54,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import imagegen
+import pieces
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -64,8 +65,8 @@ def settings(conf: dict | None = None, parts: dict | None = None) -> dict:
     conf = conf or imagegen.load_config()
     d = {"preset": "wallpaper_cast", "count": 1, "cast": [], "style": "", "no_repeat_days": 7, "themes": [],
          "dates": {}, "months": {}, "weekdays": {}, "ref": "", "ref_prompt": "", "scene_prompt": "",
-         "stand_in": STAND_IN, "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
-         **conf.get("daily", {})}
+         "stand_in": "", "stand_ins": {}, "cast_prompt": "", "props": {}, "props_per_day": 0, "scenes_file": "", "hero": "small round cartoon hero",
+         "wording": {}, **conf.get("daily", {})}
     d["scenes"] = load_scenes(d["scenes_file"])
     if not isinstance(d["props"], dict) or not all(isinstance(v, list) for v in d["props"].values()):
         raise ValueError("[daily.props]: use category = [\"item\", ...]")
@@ -240,12 +241,32 @@ def pick_props(d: dict, day: date) -> list[str]:
     return [rng.choice(sorted(d["props"][c])) for c in rng.sample(cats, n)]
 
 
-def with_props(theme: str, props: list[str]) -> str:
+def _fill(d: dict, key: str, **blanks) -> pieces.Prompt:
+    """A [daily] template (scene_prompt, cast_prompt) or [daily.wording] one, its {blanks} filled."""
+    top = key in ("scene_prompt", "cast_prompt")
+    name = f"[daily] {key}" if top else f"[daily.wording] {key}"
+    tmpl = str((d if top else d["wording"]).get(key) or "").strip()
+    if not tmpl:
+        raise ValueError(f"{name} is missing from config.toml")
+    try:
+        text = tmpl.format(**blanks)
+    except (KeyError, IndexError, ValueError) as e:
+        raise ValueError(f"{name}: only {', '.join('{' + k + '}' for k in blanks)} can be filled in ({e})") from None
+    return pieces.fill(tmpl, name, _text=text, **{k: v if isinstance(v, pieces.Prompt) else str(v)
+                                                  for k, v in blanks.items()})
+
+
+def with_props(d: dict, theme: str, props: list[str], source: str = "theme") -> pieces.Prompt:
     if not props:
-        return theme
+        return pieces.of(theme, source=source)
     items = props[0] if len(props) == 1 else ", ".join(props[:-1]) + " and " + props[-1]
-    # "worked into", not "in the scene" (#150): the model drew a list of objects parked in the middle of the floor
-    return f"{theme.rstrip().rstrip(',')}, with {items} worked naturally into the scene"
+    return _fill(d, "props", scene=pieces.of(theme.rstrip().rstrip(","), source=source),
+                 items=pieces.of(items, source="props"))
+
+
+def _literal_style(d: dict) -> pieces.Prompt:
+    """[daily] style as literal text ("" when it names [styles], which generate() adds)."""
+    return pieces.of("" if d["styles"] else d["style"], "style", "[daily] style")
 
 
 def load_scenes(path: str) -> list[dict]:
@@ -282,7 +303,7 @@ def pick_scene(d: dict, day: date, recent: dict[str, date] | None = None) -> dic
 
 def compose(d: dict, theme: str) -> tuple[str, dict]:
     """The prompt (cast descriptions, theme, a literal style; joined like a project pass) and {character: version}.
-    Named styles are left to generate() (plan's gen_styles), so their negative_extra applies too."""
+    Named styles are left to generate() (plan's gen_styles)."""
     import characters
     import projects
     used, cast_text = {}, []
@@ -292,9 +313,8 @@ def compose(d: dict, theme: str) -> tuple[str, dict]:
         if not desc.strip():
             raise ValueError(f"character '{name}' has no description yet: gen char set {name} --desc '...'")
         used[name] = ch["version"]
-        cast_text.append(desc)
-    literal = "" if d["styles"] else d["style"]
-    return projects.full_prompt({"prompt": theme, "snippets": {}}, literal, cast_text), used
+        cast_text.append(pieces.of(desc, "character", name))
+    return pieces.join([*cast_text, pieces.of(theme, source="theme"), _literal_style(d)]), used
 
 
 def ref_prompt(d: dict, theme: str, used: dict) -> str:
@@ -302,36 +322,23 @@ def ref_prompt(d: dict, theme: str, used: dict) -> str:
     cast's text descriptions (written for text-only models, they say things like "plain white background,
     standing", and with a ref the model then copies the ref's pose and white background).
     ref_prompt may use {scene} and {name}; without {scene}, the scene goes first."""
-    scene = ", ".join(t.strip().strip(",") for t in (theme, d["style"]) if t and t.strip())
+    scene = pieces.join([pieces.of(theme, source="theme"), pieces.of(d["style"], "style", ", ".join(d["styles"]) or "[daily] style")])
     import characters
-    name = characters.load(next(iter(used))).get("title") or next(iter(used)) if used else "the character"
+    first = next(iter(used), None)
+    name = pieces.of(characters.load(first).get("title") or first, "character", first) if first else "the character"
     tmpl = (d["ref_prompt"] or "").strip()
     if not tmpl:
         return scene
     if "{scene}" not in tmpl:
         tmpl = "{scene}. " + tmpl
     try:
-        return tmpl.format(scene=scene, name=name)
+        return pieces.fill(tmpl, "[daily] ref_prompt", _text=tmpl.format(scene=scene, name=name),
+                           scene=scene, name=name)
     except (KeyError, IndexError, ValueError) as e:
         raise ValueError(f"[daily] ref_prompt: only {{scene}} and {{name}} can be filled in ({e})") from None
 
 
-STAND_IN = "a small cute cartoon creature"
-# A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
-# replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
-HERO_STAND_IN = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
 PLACES = ("on the left", "on the right", "in the middle", "in the foreground", "in the background")
-SCENE_PROMPT = ("A wide, finished wallpaper image that fills the whole frame: {stand_ins}, {scene}. The only text "
-                "in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels "
-                "or writing. Detailed background, scenery and lighting everywhere, no white or empty background, "
-                "no border")  # no full stop: generate() adds the preset's suffix and the style after it
-# The wording of the cast-only retry that put tulu in on-model (#52), but the whole body: "keep the clothes" kept
-# the stand-in's jeans and sneakers. The lighting line came back once the seed bug (cast_seed) was fixed: tulu
-# came out flat-lit with a dark outline, like a sticker.
-CAST_PROMPT = ("{replace} Each one keeps the same place, pose and action and anything it holds, but its whole body "
-               "from head to feet, face, colours and wings look exactly like its reference image, with no clothes, "
-               "legs or shoes left over from image 1. It is lit and shaded by the scene's own lights, with no outline, "
-               "so it looks like part of image 1. Keep everything else in image 1 the same.")
 
 
 def _name(name: str | None) -> str:
@@ -343,7 +350,7 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     """(scene prompt, cast prompt) for a cast preset: the scene pass draws a stand-in per character (unless
     stand_in is ""), the cast pass replaces each with its character from image 2, 3, ...; {scene} = theme plus
     a literal style (named styles come from generate())."""
-    scene = ", ".join(t.strip().strip(",") for t in (theme, "" if d["styles"] else d["style"]) if t and t.strip())
+    scene = pieces.join([pieces.of(theme, source="theme"), _literal_style(d)])
     stand_in = str(d["stand_in"] or "").strip()
     own = d.get("stand_ins") or {}
     if not isinstance(own, dict):
@@ -354,33 +361,26 @@ def cast_prompts(d: dict, theme: str, names: list[str | None]) -> tuple[str, str
     looks = [str(own.get(nm) or stand_in).strip() if nm else stand_in for nm in names]
     hero = str(d.get("hero") or "").strip() if n == 1 and stand_in else ""  # one character only
     if hero:
-        stand_ins = HERO_STAND_IN.format(hero=hero)
-        replace = f"Replace the {hero} in image 1 with the character from image 2."
+        stand_ins = _fill(d, "hero_stand_in", hero=hero)
+        replace = _fill(d, "hero_replace", hero=hero)
     elif stand_in:  # "" = nobody in the scene, the edit adds them (stand_ins too are then unused)
+        def placed(look: str, place: str) -> pieces.Prompt:
+            return pieces.of(f"{look}{place}", "fixed wording", "[daily] stand_in")
         if all(lk == looks[0] for lk in looks):
-            stand_ins = f"{looks[0]}{places[0]}" + "".join(f", another one{pl}" for pl in places[1:])
+            stand_ins = pieces.join([placed(looks[0], places[0]),
+                                     *(_fill(d, "another", place=pl) for pl in places[1:])])
         else:
-            stand_ins = ", ".join(f"{lk}{pl}" for lk, pl in zip(looks, places))
-        # by role, not looks: the scene never draws exactly the stand-in asked for (a man in a mascot head), and an
-        # edit told to replace "the small cute cartoon creature" then changed nothing; naming what is really there
-        # worked (#52). No character names either: a name the model doesn't know (lil tulu) gives it nothing.
-        who = ["the main character"] if n == 1 else [f"the character{places[k]}" for k in range(n)]
-        replace = " ".join(f"Replace {who[k]} in image 1 with the character from image {k + 2}." for k in range(n))
-    if not hero and not stand_in:
-        stand_ins = "nobody in it yet"
-        replace = " ".join(f"Add {_name(nm)}, the character from image {k + 2}, into the scene from image 1, "
-                           f"busy with what happens there." for k, nm in enumerate(names))
-    out = []
-    for key, default, fills in (("scene_prompt", SCENE_PROMPT, {"scene": scene, "stand_ins": stand_ins}),
-                                ("cast_prompt", CAST_PROMPT, {"replace": replace, "scene": scene,
-                                                                "images": imagegen.image_list(n)})):
-        tmpl = str(d[key] or "").strip() or default
-        try:
-            out.append(tmpl.format(**fills))
-        except (KeyError, IndexError, ValueError) as e:
-            raise ValueError(f"[daily] {key}: only {', '.join('{' + k + '}' for k in fills)} can be filled in "
-                             f"({e})") from None
-    return out[0], out[1]
+            stand_ins = pieces.join([placed(lk, pl) for lk, pl in zip(looks, places)])
+        if n == 1:
+            replace = _fill(d, "replace")
+        else:
+            replace = pieces.join([_fill(d, "replace_each", place=places[k], image=k + 2) for k in range(n)], " ")
+    else:
+        stand_ins = _fill(d, "empty")
+        replace = pieces.join([_fill(d, "add", name=pieces.of(_name(nm), "character", nm), image=k + 2)
+                               for k, nm in enumerate(names)], " ")
+    return (_fill(d, "scene_prompt", scene=scene, stand_ins=stand_ins),
+            _fill(d, "cast_prompt", replace=replace, scene=scene, images=imagegen.image_list(n)))
 
 
 def plan(day: date | None = None, conf: dict | None = None, parts: dict | None = None) -> dict:
@@ -394,12 +394,12 @@ def plan(day: date | None = None, conf: dict | None = None, parts: dict | None =
     if directed:  # a whole tableau: its props and creatures are already in the text, and it may name its cast
         theme, where, props = directed["text"], "scenes", []
         d = {**d, "cast": directed["cast"] or d["cast"], "hero": directed["hero"] or d["hero"]}
-        scene = theme
+        scene = pieces.of(theme, source="scene")
     else:
         theme, where = pick_theme(d, day, recent)
         d = {**d, "hero": ""}  # the generic stand-in works for the plain themes
         props = pick_props(d, day)
-        scene = with_props(theme, props)
+        scene = with_props(d, theme, props)
     ref, refs, cast_prompt = None, [], None
     import characters
     if d["casting"]:  # the refs are the cast: no descriptions needed, and only the characters with a ref show
@@ -456,7 +456,7 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
         p = plan(day, conf, parts)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
         run = imagegen.generate(p["prompt"], p["preset"], p["count"], seed, label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
-                                source_image=p["ref"], edit=p["ref"] is not None,
+                                source_image=p["ref"], edit=p["ref"] is not None, draws_scene=p["ref"] is not None,
                                 styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
                                 cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
         if not run["images"]:

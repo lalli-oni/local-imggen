@@ -281,8 +281,7 @@ def test_prompts_overview(world, server):
     assert next(p for p in d["presets"] if p["name"] == "wallpaper_cast")["daily"]
     assert next(p for p in d["presets"] if p["name"] == "klein")["kind"] == "image"
     assert next(p for p in d["presets"] if p["name"] == "kontext")["kind"] == "edit"
-    # templates: the built-in text when config leaves them empty
-    assert d["templates"]["scene_prompt"]["text"] and d["templates"]["scene_prompt"]["custom"] is False
+    assert d["templates"]["scene_prompt"] == conf["daily"]["scene_prompt"]
     assert [s["stage"] for s in d["stages"]] == ["explore", "converge", "polish"]
     # characters and projects, with their prompt text
     [c] = d["characters"]

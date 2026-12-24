@@ -23,7 +23,7 @@ Source: [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image) (maker, 
 - Their sample uses a single space as the negative, and shows an English quality suffix (", Ultra HD, 4K, cinematic composition"). We have not A/B tested that suffix.
 
 ## Where the wording lives
-`gen daily`: `SCENE_PROMPT`, `CAST_PROMPT` and `HERO_STAND_IN` in `daily.py` (`[daily] scene_prompt` / `cast_prompt` in config.toml override them only when not empty), `[daily] stand_in` / `hero`, `ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes. `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
+`gen daily`: `[daily] scene_prompt` / `cast_prompt` / `stand_in`, the sentences in `[daily.wording]` (hero stand-in, replace), `[daily] ref_prompt` (wallpaper_ref), and `scenes.toml` for directed scenes (`hero`). `gen edit -p wallpaper_cast` uses the preset's own `cast_prompt`.
 
 ## A/B log
 | Date | Change | Seeds | Result |

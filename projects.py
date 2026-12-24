@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 
 import imagegen
+import pieces
 
 SCHEMA = 1
 # changes to these make assets from older versions stale; preset/params changes do not
@@ -310,8 +311,10 @@ def set_state(slug: str, note: str | None = None, author: str = "human", **chang
 
 def full_prompt(state: dict, extra: str | None = None, cast_text: list[str] = ()) -> str:
     """Cast descriptions first (the subject), then the project prompt, snippets and extra."""
-    parts = [*cast_text, state["prompt"], *state["snippets"].values(), extra or ""]
-    return ", ".join(p.strip().strip(",") for p in parts if p and p.strip())
+    return pieces.join([*(pieces.of(t, "character") for t in cast_text),
+                        pieces.of(state["prompt"], source="project"),
+                        *(pieces.of(t, source=f"snippet {n}") for n, t in state["snippets"].items()),
+                        pieces.of(extra or "", source="extra")])
 
 
 def cast_versions(state: dict, strict: bool = True) -> dict:
@@ -384,7 +387,8 @@ def run_pass(slug: str, count: int = 4, extra: str | None = None, seed: int | No
     st, v = proj["state"], proj["version"]
     used = _pick_chars(st, chars)
     loaded = {c: characters.load(c) for c in used}
-    cast_text = [characters.state_at(loaded[c], ver)["description"] for c, ver in used.items()]
+    cast_text = [pieces.of(characters.state_at(loaded[c], ver)["description"], "character", c)
+                 for c, ver in used.items()]
     prompt = full_prompt(st, extra, cast_text)
     if not prompt:
         raise ValueError(f"project '{slug}' has no prompt yet: gen project set {slug} --prompt '...'")
