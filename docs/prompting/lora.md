@@ -36,4 +36,6 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 | 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image; intended, keep |
 | 2026-12-24 | masked inpaint of a Qwen scene's hero (box 0.31,0.25,0.27,0.50), `--style none`, "a small lil tulu ... matching the scene's lighting and style" | 100-103 | 4/4 on-model; box too tight on the right in 2 (hard edge), one wing hidden |
 | 2026-12-24 | daily repaint, sparse room, one seed: denoise 1.0 / big box (39% x 93%), 1.0 / tight box, 0.85 and 0.7 / big box | 2700811593 | big box at 1.0 and 0.85: pale rectangle; tight: mostly blends, edge at the head; 0.7: blends but takes the stand-in's yellow |
+| 2026-12-24 | same room, mask shaped like the stand-in (holes filled, a bit fatter; made with a klein edit), 1.0 | 2700811593-5 | 3/3 blend, no rectangle; wings mostly hidden, a pale patch in one. With the mask's eye and nose holes left in, the bear's face stayed |
+| 2026-12-24 | busy scene (pizza delivery), klein-edit mask that did not line up with the stand-in | 100-102 | 0/3: no usable tulu. Not a fair test of shaped masks |
 | 2026-12-24 | same, wider box 0.25,0.22,0.37,0.56 | 100-103 | hard edge gone, full tail, both wings show; still brighter and smoother than the scene |
