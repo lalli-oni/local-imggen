@@ -102,8 +102,9 @@ def _wait_and_report(job_id: str, wait: float) -> list:
     summary = {"job_id": job_id, "status": "done", "elapsed_s": round(time.time() - job["started"]),
                "run_dir_windows": run["run_dir_windows"], "contact_sheet_windows": run["contact_sheet_windows"],
                "base_seed": run["base_seed"], "timing": (run.get("timing") or {}).get("summary"),
-               "images": [{"path": im["path"], "windows_path": im.get("windows_path"), "seed": im["seed"]}
-                          for im in run["images"]]}
+               "images": [{"path": im["path"], "windows_path": im.get("windows_path"), "seed": im["seed"],
+                           **{k: im[k] for k in ("scene", "blank") if im.get(k)}} for im in run["images"]],
+               **({"daily": run["daily"]} if run.get("daily") else {})}
     out: list = [summary]
     if job["preview"]:
         out += [_thumb(im["path"]) for im in run["images"]]
@@ -135,6 +136,22 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
                   negative=negative, width=width, height=height, steps=steps, styles=styles,
                   refs=refs, cast_prompt=cast_prompt, parts=parts)
     return _start(imagegen.generate, kwargs, preview)
+
+
+@mcp.tool()
+def daily_test(date: str | None = None, parts: dict[str, str] | None = None, seed: int | None = None,
+               preview: bool = True) -> list:
+    """Make the daily wallpaper as a test, with [daily] in config.toml (theme, cast, style, preset).
+
+    It never sets the wallpaper, and the run doesn't count in the no-repeat history, so it uses up no theme.
+    date: "YYYY-MM-DD" to make another day's (default today). The date picks the theme, so the same date and
+    seed give the same prompt for comparing a change (unless a real daily ran in between).
+    parts: {name: new text} swaps a named part of the style or preset, as in generate.
+    The result's "daily" has the theme; a cast preset's images also list the "scene" before the cast pass.
+    Same waiting/job_id behaviour as generate (the default preset takes ~6 min an image): poll get_job.
+    """
+    import daily
+    return _start(daily.test_run, dict(day=date, parts=parts, seed=seed), preview)
 
 
 def _start(fn, kwargs: dict, preview: bool) -> list:

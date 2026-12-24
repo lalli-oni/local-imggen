@@ -111,7 +111,7 @@ background rewrites the file without that data (the run's non-transparent PNG st
 
 ## MCP tools (Claude desktop app)
 
-`mcp_server.py` exposes: `generate`, `get_job`, `vary`, `edit`, `sweep`, `cutout`, `doctor`, `list_presets`,
+`mcp_server.py` exposes: `generate`, `get_job`, `vary`, `edit`, `sweep`, `daily_test` (the daily as a test: never sets the wallpaper), `cutout`, `doctor`, `list_presets`,
 `list_styles`, `recent_runs`, `run_info`, `view_image`, `set_wallpaper`, `open_contact_sheet`, `project_*` and `character_*`. `generate` waits up to 45s, then returns
 a `job_id` to poll with `get_job` (the remote bridge times out at about 60s). Restart the Claude app after
 `mcp_server.py` changes. The config entry is printed at the end of `setup.sh`.

@@ -36,6 +36,10 @@ run.json gets a "daily" entry (date, theme, character versions). Every attempt a
 <output_dir>/daily.log. On any failure (ComfyUI down, a cast character missing, ...) the wallpaper is left
 alone, the reason goes to the log and stderr, and the exit code is 1.
 
+Test runs (test_run, the MCP `daily_test` tool, also on gen tunnel): the same run for a chosen day, but the
+wallpaper is never set, run.json's daily entry has "test": true so the run doesn't count in the no-repeat
+history, and its daily.log line starts with "test: ".
+
 Scheduling (Windows Task Scheduler, starts WSL if needed): windows/daily-task.sh on [--at HH:MM].
 """
 from __future__ import annotations
@@ -193,7 +197,7 @@ def recent_themes(conf: dict, day: date, days: int) -> dict[str, date]:
         for f in sorted(folder.glob(f"*-{DAILY_LABEL}*/run.json")):
             try:
                 meta = (json.loads(f.read_text()).get("daily") or {})
-                theme, used = meta.get("theme"), fdate
+                theme, used = None if meta.get("test") else meta.get("theme"), fdate
                 if isinstance(meta.get("date"), str):
                     used = date.fromisoformat(meta["date"])
             except (OSError, ValueError, AttributeError):
@@ -441,14 +445,17 @@ def _log(line: str, conf: dict | None) -> None:
 
 
 def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool = True,
-        parts: dict | None = None) -> dict:
-    """Make today's wallpaper and set it. Raises (wallpaper untouched) on any failure; logs either way."""
+        parts: dict | None = None, seed: int | None = None, test: bool = False) -> dict:
+    """Make today's wallpaper and set it. Raises (wallpaper untouched) on any failure; logs either way.
+    test: see test_run; it overrides set_wallpaper."""
     conf = None
+    set_wallpaper = set_wallpaper and not test
+    tag = "test: " if test else ""
     try:
         conf = imagegen.load_config()
         p = plan(day, conf, parts)
         imagegen.Comfy(conf["comfy_url"]).wait_ready(timeout=wait)  # generate() then finds it up
-        run = imagegen.generate(p["prompt"], p["preset"], p["count"], label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
+        run = imagegen.generate(p["prompt"], p["preset"], p["count"], seed, label=f"{DAILY_LABEL}{imagegen.slug(p['theme'], 30)}",
                                 source_image=p["ref"], edit=p["ref"] is not None,
                                 styles=p["gen_styles"], post=p["post"], refs=p["refs"] or None,
                                 cast_prompt=p["cast_prompt"], parts=p["gen_parts"])
@@ -460,6 +467,8 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
                                                           "styles")}
         if p["parts"]:  # with a ref, generate() never sees the style's parts (they are in the prompt)
             meta["daily"]["parts"] = p["parts"]
+        if test:  # recent_themes and the app's theme counts skip it
+            meta["daily"]["test"] = run["daily"]["test"] = True
         rf.write_text(json.dumps(meta, indent=2))
         good = [im for im in run["images"] if not im.get("blank")]
         if not good:  # a black wallpaper is worse than yesterday's
@@ -467,10 +476,18 @@ def run(day: date | None = None, wait: float = DEFAULT_WAIT, set_wallpaper: bool
         image = good[0]["path"]
         run["wallpaper"] = imagegen.set_wallpaper(image) if set_wallpaper else None
     except Exception as e:
-        _log(f"FAILED, wallpaper unchanged: {type(e).__name__}: {e}", conf)
+        _log(f"{tag}FAILED, wallpaper unchanged: {type(e).__name__}: {e}", conf)
         raise
-    _log(f"ok: {p['theme']!r} -> {run['wallpaper'] or image}" + ("" if set_wallpaper else " (not set)"), conf)
+    _log(f"{tag}ok: {p['theme']!r} -> {run['wallpaper'] or image}" + ("" if set_wallpaper else " (not set)"), conf)
     return run
+
+
+TEST_WAIT = 30  # seconds: a caller is waiting, and ComfyUI is normally already up
+
+
+def test_run(day: str | None = None, parts: dict | None = None, seed: int | None = None) -> dict:
+    """A daily run to try a change (MCP `daily_test`, #182): never sets the wallpaper, doesn't use up its theme."""
+    return run(date.fromisoformat(day) if day else None, TEST_WAIT, False, parts, seed, test=True)
 
 
 USAGE_EPILOG = """Settings: [daily] in config.toml. Log: <output_dir>/daily.log.

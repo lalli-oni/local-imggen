@@ -589,3 +589,50 @@ def test_directed_scene_names_a_hero_for_the_swap(tulu, daily_conf, tmp_path):
     daily_conf(themes=["on a beach"], scenes_file="", no_repeat_days=1)
     plain = daily.plan(date(2026, 11, 20))
     assert "hero" not in plain["prompt"] and plain["cast_prompt"].startswith("Replace the main character")
+
+
+# ---------------------------------------------------------------- test runs (#182): MCP daily_test
+
+def test_test_run_never_sets_the_wallpaper_and_keeps_its_theme_free(comfy, out_dir, daily_conf, on_c_drive,
+                                                                   stub_calls, tulu):
+    daily_conf(preset="wallpaper", cast=["tulu"], themes=["a", "b"], months={}, weekdays={})
+    r = daily.test_run("2026-11-05", seed=7)
+    assert r["wallpaper"] is None and not _wallpaper_calls(stub_calls)
+    assert r["base_seed"] == 7 and r["daily"]["test"] and r["daily"]["date"] == "2026-11-05"
+    meta = json.loads((Path(r["run_dir"]) / "run.json").read_text())
+    assert meta["daily"]["test"]
+    assert daily.recent_themes(imagegen.load_config(), date(2026, 11, 6), 7) == {}
+    assert " test: ok: " in _log_lines(out_dir)[-1]
+    # a real run of the same day does count, and gets the same theme as the test did
+    real = daily.run(date(2026, 11, 5), set_wallpaper=False)
+    assert real["daily"]["theme"] == r["daily"]["theme"] and "test" not in real["daily"]
+    assert list(daily.recent_themes(imagegen.load_config(), date(2026, 11, 6), 7)) == [real["daily"]["theme"]]
+
+
+def test_test_run_overrides_set_wallpaper(comfy, daily_conf, on_c_drive, stub_calls, tulu):
+    daily_conf(preset="wallpaper", cast=["tulu"])
+    assert daily.run(set_wallpaper=True, test=True)["wallpaper"] is None
+    assert not _wallpaper_calls(stub_calls)
+
+
+def test_test_run_failure_is_marked_in_the_log(comfy, out_dir, daily_conf, tulu):
+    daily_conf(preset="wallpaper", cast=["tulu"])
+    comfy.fail_jobs = True
+    with pytest.raises(Exception):
+        daily.test_run()
+    assert " test: FAILED" in _log_lines(out_dir)[-1]
+
+
+def test_daily_test_tool(comfy, daily_conf, on_c_drive, stub_calls, tulu, monkeypatch):
+    import inspect
+
+    import mcp_server
+    monkeypatch.setattr(mcp_server, "JOBS", {})
+    assert set(inspect.signature(mcp_server.daily_test).parameters) == {"date", "parts", "seed", "preview"}
+    daily_conf(preset="wallpaper", cast=["tulu"])
+    summary = mcp_server.daily_test(date="2026-11-05", preview=False)[0]
+    assert summary["status"] == "done", summary
+    assert summary["daily"]["test"] and summary["daily"]["theme"]
+    assert not _wallpaper_calls(stub_calls)
+    bad = mcp_server.daily_test(date="yesterday", preview=False)[0]
+    assert bad["status"] == "error" and "yesterday" in bad["error"]
