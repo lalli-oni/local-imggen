@@ -1,8 +1,11 @@
-"""#56: ask Claude where the stand-in is in a finished scene, so gen daily can repaint only that box.
+"""#56: ask Claude to trace the stand-in in a finished scene, so gen daily can repaint only that shape.
 
 Uses the Claude Code already installed on Windows, called from WSL through interop (`claude.exe -p`), on the
 Claude subscription login: no API key, nothing to install in WSL. Claude gets a folder that holds only a copy of
 the scene, and only the Read tool. Every failure raises; gen daily then falls back to the Qwen swap.
+
+To see what Claude traces without repainting anything (writes NAME-outline.png and NAME-standin-mask.png beside
+each scene):  python standin.py SCENE.png [SCENE2.png ...]
 """
 from __future__ import annotations
 
@@ -12,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -29,12 +33,13 @@ wallpaper. One creature in it is a stand-in that another character will be paint
 drawn from this description, where that stand-in is the one doing the main action: "{scene}"
 
 Answer with one JSON object and nothing else:
-{{"box": [left, top, right, bottom], "doing": "..."}}
-box: pixel coordinates around the whole stand-in, including its head, body, arms, legs, wings, tail and anything \
-it holds.
+{{"outline": [[x, y], [x, y], ...], "doing": "..."}}
+outline: 20 to 60 points in pixel coordinates, in order, tracing the edge of the whole stand-in: head, body, arms, \
+legs, ears, wings, tail and what it wears. Follow its shape closely. Leave out other characters and objects, also \
+ones it holds or that are in front of it.
 doing: under 20 words on its pose, action, expression and what it holds. Do not say what kind of creature it is \
 or what it looks like.
-If you cannot tell which one is the stand-in, answer {{"box": null}}."""
+If you cannot tell which one is the stand-in, answer {{"outline": null}}."""
 
 
 def find_claude(configured: str = "") -> str | None:
@@ -85,27 +90,54 @@ def _answer(stdout: str) -> dict:
     return found
 
 
-def with_margin(box: list, size: tuple[int, int], margin: float) -> str:
-    """[left, top, right, bottom] pixels, grown by `margin` of its own size on every side (a tight box leaves a
-    hard edge, #56) and kept inside the image, as box_mask's "x,y,w,h"."""
+def check_outline(points, size: tuple[int, int]) -> list[tuple[float, float]]:
+    """Claude's outline as (x, y) pixels inside the image; raises unless it is a believable shape."""
     W, H = size
     try:
-        left, top, right, bottom = (float(v) for v in box)
+        pts = [(float(x), float(y)) for x, y in points]
     except (TypeError, ValueError):
-        raise ValueError(f"claude's box is not four numbers: {box!r}") from None
-    if not (0 <= left < right <= W * 1.02 and 0 <= top < bottom <= H * 1.02):  # also catches nan
-        raise ValueError(f"claude's box {box} is not inside the {W}x{H} image")
-    area = (right - left) * (bottom - top) / (W * H)
+        raise ValueError(f"claude's outline is not a list of [x, y] points: {str(points)[:100]}") from None
+    if len(pts) < 3:
+        raise ValueError(f"claude's outline has only {len(pts)} points")
+    if not all(0 <= x <= W * 1.02 and 0 <= y <= H * 1.02 for x, y in pts):  # also catches nan
+        raise ValueError(f"claude's outline is not inside the {W}x{H} image")
+    area = abs(sum(x * v - u * y for (x, y), (u, v) in zip(pts, pts[1:] + pts[:1]))) / 2 / (W * H)
     if not MIN_AREA <= area <= MAX_AREA:
-        raise ValueError(f"claude's box {box} covers {area:.1%} of the image: not believable")
-    dx, dy = (right - left) * margin, (bottom - top) * margin
-    x, y = max(0, round(left - dx)), max(0, round(top - dy))
-    return f"{x},{y},{min(W, round(right + dx)) - x},{min(H, round(bottom + dy)) - y}"
+        raise ValueError(f"claude's outline covers {area:.1%} of the image: not believable")
+    return pts
 
 
-def locate(claude: str, scene: Path, who: str, description: str, model: str = "", margin: float = 0.2,
-           timeout: float = 180) -> tuple[str, str]:
-    """(box "x,y,w,h" with margin, what the stand-in is doing) for the stand-in in the scene image."""
+def draw_mask(size: tuple[int, int], points: list, margin: float, out: Path) -> Path:
+    """White inside the outline, grown all round by `margin` of the stand-in's longer side (room for wings and a
+    tail, and for a trace that is a bit tight), black elsewhere."""
+    from PIL import Image, ImageDraw
+    xs, ys = [x for x, _ in points], [y for _, y in points]
+    grow = round(max(max(xs) - min(xs), max(ys) - min(ys)) * max(0.0, margin))
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    draw.polygon(points, fill=255)
+    if grow:
+        draw.line(points + points[:2], fill=255, width=2 * grow, joint="curve")
+        for x, y in points:
+            draw.ellipse([x - grow, y - grow, x + grow, y + grow], fill=255)
+    mask.save(out)
+    return out
+
+
+def draw_overlay(scene: Path, mask: Path, out: Path) -> Path:
+    """The scene with the masked area tinted, to check by eye that the outline lines up."""
+    from PIL import Image
+    with Image.open(scene) as s, Image.open(mask) as m:
+        rgb = s.convert("RGB")
+        tint = Image.blend(rgb, Image.new("RGB", rgb.size, (0, 255, 0)), 0.45)
+        rgb.paste(tint, mask=m.convert("L"))
+        rgb.save(out)
+    return out
+
+
+def locate(claude: str, scene: Path, who: str, description: str, model: str = "",
+           timeout: float = 180) -> tuple[list, str]:
+    """(outline points, what the stand-in is doing) for the stand-in in the scene image."""
     from PIL import Image
     with Image.open(scene) as im:
         size = im.size
@@ -119,7 +151,41 @@ def locate(claude: str, scene: Path, who: str, description: str, model: str = ""
     if done.returncode != 0 and not done.stdout.strip():
         raise RuntimeError(f"claude exited {done.returncode}: {done.stderr.strip()[:200]}")
     found = _answer(done.stdout)
-    if not found.get("box"):
+    if not found.get("outline"):
         raise ValueError("claude could not tell which one is the stand-in")
     doing = " ".join(str(found.get("doing") or "").split())[:200].strip(" .,")
-    return with_margin(found["box"], size, margin), doing
+    return check_outline(found["outline"], size), doing
+
+
+def main(argv: list[str]) -> int:
+    """Trace the stand-in in each scene and write the mask and an overlay beside it (no repaint)."""
+    if not argv:
+        print("usage: python standin.py SCENE.png [SCENE2.png ...]")
+        return 2
+    cfg = imagegen.load_config().get("daily", {}).get("repaint", {})
+    claude = find_claude(cfg.get("claude", ""))
+    if not claude:
+        print("claude not found", file=sys.stderr)
+        return 1
+    failed = 0
+    for arg in argv:
+        try:
+            scene = imagegen.to_linux_path(arg)
+            said = (imagegen.find_sidecar(scene) or {}).get("prompt") or "a cartoon scene"
+            points, doing = locate(claude, scene, "the small cartoon character that does the main action", said,
+                                   cfg.get("model", "sonnet"), float(cfg.get("timeout", 180)))
+            from PIL import Image
+            with Image.open(scene) as im:
+                size = im.size
+            mask = draw_mask(size, points, float(cfg.get("margin", 0.06)),
+                             scene.with_name(f"{scene.stem}-standin-mask.png"))
+            over = draw_overlay(scene, mask, scene.with_name(f"{scene.stem}-outline.png"))
+            print(f"{over}\n  {doing}")
+        except Exception as e:  # noqa: BLE001 - one bad scene must not stop the next
+            failed += 1
+            print(f"{arg}: {type(e).__name__}: {e}", file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -100,7 +100,7 @@ cartoon creature") that the edit replaces gives the character a place, pose and 
 this (`[daily] stand_in`, `scene_prompt`, `cast_prompt`).
 
 With `[daily.repaint]` on (off by default: it can leave a visible rectangle), `gen daily` first tries something narrower than that edit: it draws the scene,
-asks Claude Code where the stand-in is, repaints only that box with the tulu LoRA, and upscales to 4K. It runs the
+asks Claude Code to trace the stand-in, repaints only that shape with the tulu LoRA, and upscales to 4K. It runs the
 `claude` installed on Windows (your subscription login; nothing to install in WSL), which gets a folder holding only
 that scene image and may only read it. If anything fails (no `claude`, no answer, no LoRA file) you get the edit swap,
 and `daily.log` says why. `preset = "wallpaper_klein_lora"` turns it on. See [docs/lora-wallpapers.md](docs/lora-wallpapers.md).

@@ -253,8 +253,8 @@ setting = ["a glowing wireframe grid floor stretching to the horizon", "palm tre
 # and the edit then left it as it was. The generic cute creature was swapped for tulu fine.
 [daily.stand_ins]
 
-# #56, wallpaper_cast only: draw the scene, ask Claude (the Windows install, on your subscription) where the
-# stand-in is, and repaint just that box with the character's LoRA, then upscale to 4K. Anything going wrong (no
+# #56, wallpaper_cast only: draw the scene, ask Claude (the Windows install, on your subscription) to trace the
+# stand-in, and repaint just that shape with the character's LoRA, then upscale to 4K. Anything going wrong (no
 # claude, no answer, no LoRA file) falls back to the Qwen swap. OFF by default: on the first real daily it drew a pale
 # rectangle around tulu (docs/lora-wallpapers.md). preset = "wallpaper_klein_lora" turns it on. Only for a day whose
 # cast is exactly `character`, and count = 1.
@@ -262,8 +262,8 @@ setting = ["a glowing wireframe grid floor stretching to the horizon", "palm tre
 preset = ""
 character = "tulu"            # whose LoRA the preset loads
 prompt = "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"
-margin = 0.2                  # the box grows by this share of its size on every side
-model = "sonnet"              # claude --model; "" = your default. Haiku sees a smaller image: boxes would be off
+margin = 0.06                 # the traced shape grows all round by this share of its longer side (wings, tail)
+model = "sonnet"              # claude --model; "" = your default. Haiku sees a smaller image: outlines would be off
 claude = ""                   # path to claude.exe; "" = find it (PATH, then the usual Windows places)
 timeout = 180                 # seconds for Claude's answer
 

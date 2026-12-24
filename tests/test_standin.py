@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 import appserve
 import daily
@@ -13,7 +14,7 @@ import imagegen
 import standin
 from test_daily import _wallpaper_calls, daily_conf, on_c_drive, tulu  # noqa: F401 - fixtures
 
-BOX = [20, 10, 40, 30]
+OUTLINE = [[20, 10], [40, 10], [40, 30], [20, 30]]
 ON = {"preset": "wallpaper_klein_lora"}  # off in config.toml
 
 
@@ -40,7 +41,7 @@ sys.exit({code})
             return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
 
     stub = Stub()
-    stub(reply=json.dumps({"box": BOX, "doing": "leaping over a rope."}))
+    stub(reply=json.dumps({"outline": OUTLINE, "doing": "leaping over a rope."}))
     monkeypatch.setenv("IMAGEGEN_CLAUDE", str(exe))
     return stub
 
@@ -79,7 +80,7 @@ def test_repaints_the_stand_in(tulu, plain, claude, comfy, on_c_drive, stub_call
     assert not list(out_dir.rglob(".standin-*"))
 
     run_dir, meta = _meta()
-    assert meta["preset"] == "wallpaper_klein_lora" and meta["daily"]["repaint"]["box"] == "16,6,28,28"
+    assert meta["preset"] == "wallpaper_klein_lora" and len(meta["daily"]["repaint"]["outline"]) == 4
     [im] = meta["images"]
     assert im["path"].endswith("-crt.png")  # the day's post steps go on the finished image...
     assert not list(Path(meta["daily"]["repaint"]["scene_run"]).glob("*-crt.png"))  # ...not on the scene
@@ -90,17 +91,18 @@ def test_repaints_the_stand_in(tulu, plain, claude, comfy, on_c_drive, stub_call
 
 
 def test_scene_is_the_one_the_swap_would_draw(tulu, plain, claude, comfy, on_c_drive):
-    claude(reply='{"box": null}')
+    claude(reply='{"outline": null}')
     assert imagegen.main(["daily", "--wait", "5"]) == 0
     scene, swap = comfy.workflows()
     assert all(swap[nid]["inputs"] == node["inputs"] for nid, node in scene.items() if node["class_type"] != "SaveImage")
 
 
 @pytest.mark.parametrize("stub, reason", [
-    ({"reply": '{"box": null}'}, "could not tell"),
+    ({"reply": '{"outline": null}'}, "could not tell"),
     ({"reply": "sorry, no"}, "not the JSON"),
-    ({"reply": '{"box": [0, 0, 64, 48]}'}, "not believable"),
-    ({"reply": '{"box": [5, 5, 900, 900]}'}, "not inside"),
+    ({"reply": '{"outline": [[0, 0], [64, 0], [64, 48], [0, 48]]}'}, "not believable"),
+    ({"reply": '{"outline": [[5, 5], [900, 5], [900, 900]]}'}, "not inside"),
+    ({"reply": '{"outline": [[5, 5], [30, 30]]}'}, "only 2 points"),
     ({"stdout": json.dumps({"is_error": True, "result": "Please run /login"})}, "/login"),
     ({"stdout": "", "code": 1}, "exited 1"),
 ])
@@ -142,9 +144,22 @@ def test_unknown_repaint_key(tulu, daily_conf):
         daily.settings()
 
 
-def test_margin_stays_inside_the_image():
-    assert standin.with_margin([0, 0, 50, 50], (100, 100), 0.2) == "0,0,60,60"
-    assert standin.with_margin([50, 50, 100, 100], (100, 100), 0.2) == "40,40,60,60"
+def test_mask_is_the_outline_grown(tmp_path):
+    triangle = [(30, 20), (70, 20), (50, 60)]
+    bare = Image.open(standin.draw_mask((100, 100), triangle, 0, tmp_path / "a.png"))
+    grown = Image.open(standin.draw_mask((100, 100), triangle, 0.1, tmp_path / "b.png"))  # 4 px all round
+    assert bare.getpixel((50, 30)) == grown.getpixel((50, 30)) == 255
+    assert bare.getpixel((32, 45)) == 0  # inside the bounding box, outside the shape
+    for outside in ((50, 17), (27, 20), (50, 63)):
+        assert bare.getpixel(outside) == 0 and grown.getpixel(outside) == 255
+    assert grown.getpixel((5, 5)) == 0 and grown.getpixel((32, 55)) == 0
+
+
+def test_command_writes_an_overlay(claude, make_image, out_dir, capsys):
+    scene = make_image(out_dir / "scene.png")  # 64x48 or larger
+    assert standin.main([str(scene), str(out_dir / "nope.png")]) == 1  # one bad path does not stop the other
+    assert (out_dir / "scene-outline.png").is_file() and (out_dir / "scene-standin-mask.png").is_file()
+    assert "scene-outline.png" in capsys.readouterr().out
 
 
 def test_npm_shim_runs_through_cmd():

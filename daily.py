@@ -57,7 +57,7 @@ import standin
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 DEFAULT_WAIT = 600  # seconds for ComfyUI to come up: a scheduled run may have just started WSL
-REPAINT = {"preset": "", "character": "tulu", "margin": 0.2, "model": "sonnet", "claude": "", "timeout": 180,
+REPAINT = {"preset": "", "character": "tulu", "margin": 0.06, "model": "sonnet", "claude": "", "timeout": 180,
            "prompt": "tulu_lora, a small lil tulu, {doing}, matching the scene's lighting and style"}
 
 
@@ -448,7 +448,7 @@ def repaint_plan(d: dict, scene: str, cast_size: int) -> dict | None:
 
 
 def repaint(p: dict, label: str) -> dict:
-    """#56: the scene alone, Claude's box around the stand-in, then the LoRA preset repaints only that box.
+    """#56: the scene alone, Claude's outline of the stand-in, then the LoRA preset repaints only that shape.
     Raises on anything that goes wrong; run() then does the Qwen swap with the same seed (ComfyUI still has
     the scene cached if nothing else ran in between)."""
     r = p["repaint"]
@@ -460,24 +460,22 @@ def repaint(p: dict, label: str) -> dict:
     if not first["images"] or first["images"][0].get("blank"):
         raise RuntimeError(f"the scene came out blank ({first['run_dir']})")
     scene = Path(first["images"][0]["path"])
-    box, doing = standin.locate(claude, scene, r["who"], r["scene"], r["model"], float(r["margin"]),
-                                float(r["timeout"]))
+    outline, doing = standin.locate(claude, scene, r["who"], r["scene"], r["model"], float(r["timeout"]))
     from PIL import Image
     with Image.open(scene) as im:
         size = im.size
-    mask = imagegen.box_mask(size, box, scene.with_name(f"{scene.stem}-boxmask.png"))
+    mask = standin.draw_mask(size, outline, float(r["margin"]), scene.with_name(f"{scene.stem}-standin-mask.png"))
     try:
         prompt = str(r["prompt"]).format(doing=doing or "standing in the scene")
     except (KeyError, IndexError, ValueError) as e:
         raise ValueError(f"[daily.repaint] prompt: only {{doing}} can be filled in ({e})") from None
-    log_line = f"repaint: stand-in at {box}, {doing!r}"
-    imagegen.log(log_line)
+    imagegen.log(f"repaint: traced the stand-in ({len(outline)} points), {doing!r}")
     # no style text (it describes a whole scene), but the day's post steps (CRT) go on the finished image
     run = imagegen.generate(prompt, r["preset"], 1, p["seed"], label=label, source_image=str(scene),
                             mask=str(mask), styles=[], post=imagegen.style_post(p["styles"]))
     if not run["images"] or run["images"][0].get("blank"):
         raise RuntimeError(f"the repaint came out blank ({run['run_dir']})")
-    run["repaint"] = {"box": box, "doing": doing, "scene_run": first["run_dir"], "prompt": prompt}
+    run["repaint"] = {"mask": str(mask), "outline": outline, "doing": doing, "scene_run": first["run_dir"], "prompt": prompt}
     return run
 
 
