@@ -189,7 +189,7 @@
   "inputs": {
    "filename_prefix": "imagegen",
    "images": [
-    "22",
+    "32",
     0
    ]
   }
@@ -203,6 +203,38 @@
    ],
    "lora_name": "{{lora}}",
    "strength_model": "{{lora_strength}}"
+  }
+ },
+ "30": {
+  "class_type": "UpscaleModelLoader",
+  "inputs": {
+   "model_name": "{{upscale_model}}"
+  }
+ },
+ "31": {
+  "class_type": "ImageUpscaleWithModel",
+  "inputs": {
+   "upscale_model": [
+    "30",
+    0
+   ],
+   "image": [
+    "22",
+    0
+   ]
+  }
+ },
+ "32": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "31",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": "{{target_width}}",
+   "height": "{{target_height}}",
+   "crop": "center"
   }
  }
 }

@@ -96,6 +96,10 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   #114: `generate()` holds Windows awake (`keep_awake()`: a powershell.exe with SetThreadExecutionState, released when it ends; `keep_awake = false` in config.toml or `IMAGEGEN_KEEP_AWAKE=0` turns it off); `daily-task.sh on --wake` adds -WakeToRun (opt-in).
   `windows/daily-task.sh on [--at HH:MM] [--wake]|off|status|run`: the Windows scheduled task (user-level, logged-on only,
   start-when-available) that runs it via `conhost --headless wsl.exe ... imagegen.py daily`.
+- `standin.py` (#56): `[daily.repaint]` (off by default, visible rectangle): `gen daily` draws the cast preset's scene alone (`generate(scene_only=True)`),
+  asks the Windows Claude Code (`claude.exe -p` through interop, `--safe-mode`, Read only, a temp folder with just the
+  scene) to trace the stand-in, grows that shape and inpaints it with `wallpaper_klein_lora` (4K); any failure falls back
+  to the Qwen swap with the same seed. Tests never call a real claude (`IMAGEGEN_CLAUDE=none` in conftest.py).
 - `progress.py`: live progress for `generate()` (#61): `describe` (the preset header line: models, passes, steps,
   sizes), and on a TTY (`IMAGEGEN_PROGRESS=0|1` overrides) `Progress`, a block redrawn in place from `Events.listeners`
   (stages done/running/pending, sampler step, ETA from the preset's past run.json timings, VRAM/RAM bars from

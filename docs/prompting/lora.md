@@ -23,6 +23,8 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 - An **edit pass with the LoRA on a Qwen scene** kept the hero's human body or moved the tentacles onto another creature (seen, 2 seeds, with the default style and suffix appended to the instruction, so not a clean test). A masked inpaint works instead (seen, 2026-12-24, 4 seeds): all on-model, scene kept, slightly flatter and brighter than the room's light. Give the box a generous margin or tulu is cut off at a straight edge.
 - Tentacles read as one clump rather than four, and arms get thick at the beach (v7 @2000, #134).
 
+- **In `gen daily`** the inpaint prompt is `[daily.repaint] prompt`, with `{doing}` filled with Claude's note on the stand-in's pose and action (seen, 2026-12-24, one scene: see the log).
+
 ## A/B log
 | Date | Change | Seeds | Result |
 |---|---|---|---|
@@ -33,4 +35,7 @@ A LoRA works for one model family only; klein3, Qwen and Boogu LoRAs are not tra
 | 2026-12-23 | old synthwave style vs `synthwave_open` (DeLorean in desert) | 100, 101 | old: neon shop with shag rugs and panelling; open: real desert road |
 | 2026-12-23 | `synthwave_open` "glowing grids" | 100, 101 | grid lines on beach sand in every image; intended, keep |
 | 2026-12-24 | masked inpaint of a Qwen scene's hero (box 0.31,0.25,0.27,0.50), `--style none`, "a small lil tulu ... matching the scene's lighting and style" | 100-103 | 4/4 on-model; box too tight on the right in 2 (hard edge), one wing hidden |
+| 2026-12-24 | daily repaint, sparse room, one seed: denoise 1.0 / big box (39% x 93%), 1.0 / tight box, 0.85 and 0.7 / big box | 2700811593 | big box at 1.0 and 0.85: pale rectangle; tight: mostly blends, edge at the head; 0.7: blends but takes the stand-in's yellow |
+| 2026-12-24 | same room, mask shaped like the stand-in (holes filled, a bit fatter; made with a klein edit), 1.0 | 2700811593-5 | 3/3 blend, no rectangle; wings mostly hidden, a pale patch in one. With the mask's eye and nose holes left in, the bear's face stayed |
+| 2026-12-24 | busy scene (pizza delivery), klein-edit mask that did not line up with the stand-in | 100-102 | 0/3: no usable tulu. Not a fair test of shaped masks |
 | 2026-12-24 | same, wider box 0.25,0.22,0.37,0.56 | 100-103 | hard edge gone, full tail, both wings show; still brighter and smoother than the scene |

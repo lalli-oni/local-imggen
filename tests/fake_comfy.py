@@ -173,6 +173,8 @@ class FakeComfy:
         outputs = {"9": {"images": [
             *extra, {"filename": f"imagegen_{pid}.png", "subfolder": "", "type": "output"},
             {"filename": f"preview_{pid}.png", "subfolder": "", "type": "temp"}]}}
+        if "9" not in job["workflow"] and any(n.get("class_type") == "SaveImage" for n in job["workflow"].values()):
+            del outputs["9"]  # a graph whose only SaveImage is elsewhere (a cast preset's scene on its own, #56)
         for nid, node in job["workflow"].items():  # other SaveImage nodes (a cast run's scene): prefix_<pid>.png
             if nid != "9" and node.get("class_type") == "SaveImage":
                 outputs[nid] = {"images": [{"filename": f"{node['inputs'].get('filename_prefix', 'x')}_{pid}.png",
