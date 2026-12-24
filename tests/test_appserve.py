@@ -355,3 +355,13 @@ def test_tunnel_lock_box_refuses_anything_not_the_local_page(world, server):
     assert req(server, "POST", "/api/projects/../lock", body={"unlocked": True}, headers=own)[0] in (404, 405)
     assert not tunlocks.is_unlocked("character", "tulu")
     assert not tunlocks.unlocked()["project"] and not tunlocks.unlocked()["character"]
+
+
+def test_theme_usage_skips_daily_test_runs():
+    """#182: a daily_test run doesn't count as a use of its theme."""
+    class Index:
+        def all(self):
+            return [{"date": "2026-11-01", "daily": {"theme": "a"}},
+                    {"date": "2026-11-02", "daily": {"theme": "a", "test": True}},
+                    {"date": "2026-11-03", "daily": {"theme": "b", "test": True}}]
+    assert appserve.theme_usage(Index()) == {"a": {"uses": 1, "last": "2026-11-01"}}

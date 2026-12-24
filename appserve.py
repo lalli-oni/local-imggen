@@ -334,11 +334,11 @@ def _theme_rows(texts: list[str], used: dict[str, dict]) -> list[dict]:
 
 
 def theme_usage(index: RunIndex) -> dict[str, dict]:
-    """{theme: {uses, last}} over every daily run (its day: daily.date, else the folder's date)."""
+    """{theme: {uses, last}} over every daily run but test runs (its day: daily.date, else the folder's date)."""
     used: dict[str, dict] = {}
     for r in index.all():
         d = r.get("daily") or {}
-        if not isinstance(d.get("theme"), str):
+        if d.get("test") or not isinstance(d.get("theme"), str):
             continue
         day = d.get("date") or r["date"]
         e = used.setdefault(d["theme"], {"uses": 0, "last": day})
