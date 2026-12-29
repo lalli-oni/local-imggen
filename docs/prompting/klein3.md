@@ -19,19 +19,20 @@ LoRA `tulu_klein3_v2` (step 4000) on distilled klein3, one overnight test on 202
 and edits). Claude's reads; Þór has not reviewed them in detail. Rules shared with klein 4B are in [lora.md](lora.md). Sheets: `/mnt/project-files/lora-eval/klein3-*.jpg`.
 
 **Text-to-image**
-- **Say what the head, hands and feet look like**: "smooth bald round green head, green webbed hands and feet" (tested, 7 costume scenes, 1 seed each:
-  without it hair or a human body, with it 7/7 right). Not part of tulu's character features: Þór has not decided, so type it into the prompt.
+- **Say what the head, hands and feet look like**: "smooth bald round green head, green webbed hands and feet" (7 costume scenes, only 1 seed each, so short of the
+  2-seed rule, but the same way every time: seen. Without it hair or a human body, with it neither in 7/7). Not part of tulu's character features: Þór has not decided, so type it into the prompt.
 - Lowering the LoRA strength gave more hair (seen). Keep 1.0.
 - "sitting on a chair behind a desk" put tulu behind the desk instead of on it (seen).
 - "short stubby tentacles" did little (seen). An edit does it better.
 - A back view grew tentacles on the back of the head (seen). The preset adds "four tentacles over the mouth" to every view, which may be why (unconfirmed).
 
 **Edits** (edit of an existing image, `gen edit`)
-- **Outfit on the main ref** (Santa, sweater, robe, astronaut suit) stays very on-model; plain `klein3` did about as well as with the LoRA (seen, 4
-  outfits, 1 seed). The astronaut suit's collar covered the tentacles in both.
+- **Outfit on the main ref** (Santa, sweater, robe, astronaut suit) stayed on-model in 3 of 4; plain `klein3` did about as well as with the LoRA (seen, 4
+  outfits, 1 seed). The sweater spread onto the head in both (worse without the LoRA, which knitted the face too). The astronaut suit's
+  collar covered the tentacles in both.
 - **Then into a scene**: a second edit moved the dressed tulu into a scene well (seen, 4 outfits). The result is only about 1 MP, in the ref's shape.
 - **Remove hair**: worked 6 of 6 (tested, 6 scenes).
-- **Shorter, stubbier tentacles**: fine with the LoRA; plain `klein3` turned them into finger-like stubs (seen).
+- **Shorter, stubbier tentacles**: with the LoRA they got shorter, but the visible arm was dropped; plain `klein3` turned them into finger-like stubs (seen, 1 image).
 - **Fixing a human body** removed the tentacles (seen, 1 run). Reword and draw again instead.
 
 ## Second image (`--ref`, #169)
@@ -50,5 +51,5 @@ Black Forest Labs' [FLUX.2 prompting guide](https://docs.bfl.ml/guides/prompting
 | 2026-11-28 | edit steps 16/24/32 | 1 | no visible gain, chose 16 (#107) |
 | 2026-12-24 | `--ref` thorn: add "the upright line sticks out above and below the triangle" | 1, 2 | worse: a broken stem and a near-unchanged old rune (runs 155053 baseline, 161133) |
 | 2026-12-27 | tulu LoRA strength 0 vs 1, same seed | 1 seed | the LoRA loads on distilled klein3 |
-| 2026-12-27 | costume scenes, add "smooth bald round green head, green webbed hands and feet" | 1 per scene, 7 scenes | added wins 7/7: no hair, no human body (`klein3-costume-words.jpg`) |
+| 2026-12-27 | costume scenes, add "smooth bald round green head, green webbed hands and feet" | 1 per scene, 7 scenes | added wins 7/7: no hair, no human body; other details can change too (the pirate's duck lost its head) (`klein3-costume-words.jpg`) |
 | 2026-12-27 | edit "remove the hair" on scenes that had it | 6 images | 6/6 removed, rest kept (`klein3-polish-hair.jpg`) |

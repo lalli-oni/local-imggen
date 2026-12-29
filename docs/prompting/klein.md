@@ -34,7 +34,7 @@ gen "lil tulu SCENE" -p wallpaper_klein_lora --count 3 --seed 100
 - Tulu comes out large and centred when alone in the action (feast).
 - LoRA strength is untested (1.0 everywhere). Try others with `gen sweep --lora-strength 0.6,0.8,1`.
 
-**For klein3**: likely to carry over are the feature-first order, the scene texts, the food wording and `synthwave_open`. Test again: steps, LoRA strength, and whether traits leak as much.
+**For klein3**: likely to carry over are the feature-first order, the scene texts, the food wording and `synthwave_open`. Test again: steps, LoRA strength (first look in [klein3.md](klein3.md#with-the-tulu-lora-wallpaper_klein3_lora): lower gave more hair), and whether traits leak as much.
 
 **Exact test prompts** (seeds 100, 101, 102; each starts with "lil tulu", the preset adds the trigger and features):
 1. feast: `unwrapping a steaming corn-dough parcel tied in banana leaves at a crowded Christmas Eve table, beside a sliced golden bread roll showing swirls of ham, raisins and green olives, a pink flamingo lawn ornament wearing a paper party hat`

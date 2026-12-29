@@ -22,7 +22,7 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 Same prompts, seeds (1, 2) and size (1344x768) for every model, all in one session so timings compare.
 Each model runs at its own steps (klein 4 and 16, klein3 16, qwen 25).
 
-**Not like for like** (Þór, 2026-12-26): `klein` and `klein3` are **distilled** builds (extra training so they need fewer steps), while `qwen` is the
+**Not like for like** (noted 2026-12-26): `klein` and `klein3` are **distilled** builds (extra training so they need fewer steps), while `qwen` is the
 standard Qwen-Image 2.1, not its Turbo build. Read the speed numbers with that in mind; quality shows each model as it is set up here. The comparison
 stays on this same `qwen` (Þór, 2026-12-29): switch only for a clear successor, and Qwen variants come later, each with the same full tests.
 
@@ -341,7 +341,7 @@ Training samples at the chosen steps, five fixed prompts, from the **base** mode
   mouth sliver in one shot (Þór: fine), shading flatter than the references (Claude's read).
 - On distilled `klein3` (about 80 images, 2026-12-27, mostly 1 or 2 seeds, Claude's reads; Þór has not reviewed them in detail): the LoRA loads (strength 0
   and 1 clearly differ). New scenes often give tulu hair or a human body unless the prompt describes head, hands and feet. Edits of the main ref into
-  outfits stay very on-model, with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
+  outfits mostly stay on-model (3 of 4), with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
 
 ## Decision
 Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,

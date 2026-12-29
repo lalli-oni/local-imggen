@@ -1,7 +1,7 @@
 # LoRA training per model family (#134)
 
 Why: a character LoRA only works in the family it was trained for, so trainability weighs on the model-family decision
-(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) is unproven.
+(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) works for klein 4B and klein3; Qwen and Boogu are untried.
 Decisions (Þór, 2026-12-03): no rented GPU, everything trains on tulu; every model in the comparison is tested
 (klein 4B, klein3, Qwen-Image 2.1, Boogu; HiDream-O1 is skipped, it is Obsolete in #75); quality counts far more than speed,
 so slow training or generation never counts against a model; lil tulu only (one character keeps the comparison clean). Windows may become unusable during training: runs are rare and can go overnight, so the resource limits (`comfy/limits.sh`) stay off and need no tuning for it. A model that cannot train
