@@ -53,9 +53,10 @@ and tulu came out on-model in all four. A box tight around the stand-in gives a 
 
 ## klein3 (`wallpaper_klein3_lora`)
 The same preset on FLUX 3 klein 5.6B (16 steps) with the klein3 tulu LoRA (`training/configs/klein3-v2.yaml`, PR #171). It needs
-the `klein3` model files (`models/flux3-klein.sh`) and the same character words. **Untested:** the LoRA was trained on
-klein3 Base with ai-toolkit, and whether ComfyUI loads it on the distilled klein3 has not been checked. ComfyUI does not
-fail on a LoRA whose keys it can't match; it logs `lora key not loaded` and draws without it.
+the `klein3` model files (`models/flux3-klein.sh`) and the same character words. The LoRA was trained on klein3 Base with
+ai-toolkit and **does load** on the distilled klein3 (tested 2026-12-27: strength 0 and 1 differ). Add "smooth bald round green
+head, green webbed hands and feet" to the prompt, or new scenes often give tulu hair or a human body; see
+[prompting/klein3.md](prompting/klein3.md#with-the-tulu-lora-wallpaper_klein3_lora).
 
 ```
 cp ~/lora-runs/tulu_klein3_v2/tulu_klein3_v2.safetensors ~/comfyui/models/loras/
@@ -63,7 +64,8 @@ cp ~/lora-runs/tulu_klein3_v2/tulu_klein3_v2.safetensors ~/comfyui/models/loras/
 ```
 sudo systemctl restart comfyui
 ```
-Compare without and with the LoRA on the same seed. Identical images mean it did not load:
+ComfyUI does not fail on a LoRA whose keys it can't match; it logs `lora key not loaded` and draws without it. To check a new
+file, compare without and with the LoRA on the same seed. Identical images mean it did not load:
 ```
 gen sweep "standing on a beach at sunset" -p wallpaper_klein3_lora --lora-strength 0,1 --seed 100
 ```

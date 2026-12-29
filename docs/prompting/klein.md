@@ -28,6 +28,7 @@ gen "lil tulu SCENE" -p wallpaper_klein_lora --count 3 --seed 100
 ```
 
 **Still open**
+- On-model is weak: of the first nine images (features after the scene), Þór judged that only taco seed 101 follows the LoRA properly (2026-12-25; the "before" rows in `round1-word-order.jpg`). Use it as the bar.
 - Traits leak to other characters: the walrus keeps tulu's wings and blush, other faces in the taco truck turn into tulu. Untested idea: describe the other character's own look, and avoid tentacled co-stars.
 - Long sign texts are mostly garbled at 8 and 16 steps.
 - Tulu comes out large and centred when alone in the action (feast).
