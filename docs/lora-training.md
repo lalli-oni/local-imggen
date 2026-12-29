@@ -33,7 +33,7 @@ The folder is not model-specific: a model switch later costs training time, not 
 |---|---|---|---|---|
 | klein 4B | ai-toolkit (Base) | Official support; smoke-run target | | |
 | klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | | |
-| Qwen-Image 2.1 | musubi-tuner (dev branch) | Reports of quality loss and no effect in ComfyUI (musubi-tuner #1163) | | |
+| Qwen-Image 2.1 | ai-toolkit (`qwen_image_2`) | Trains and samples on the same model as the `qwen` preset. Others report quality loss with more steps and no effect in ComfyUI ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163), a different trainer) | Fit check pending | |
 | Boogu 0.1 | DiffSynth-Studio / ai-toolkit | Community quants; check trainer supports the checkpoint | | |
 | HiDream-O1 | | Skipped (Obsolete in #75) | n/a | n/a |
 
@@ -59,6 +59,21 @@ loudly if a requirement wants another torch; then stop and report. Not installed
 Before training: `sudo systemctl stop comfyui` (it holds the GPU), and start it again afterwards. The smoke config for
 klein 4B is written after the install, from the example configs in the clone (the README lists the models but I could
 not read the exact config keys from here).
+
+## Qwen-Image 2.1: does it fit 16 GB?
+Read from ai-toolkit's code (commit 512459554f, the one used for klein) and its real layer sizes, 2026-12-29. **Calculated, not measured on tulu yet.**
+
+| Part | bf16 | qfloat8 | On the GPU |
+|---|---|---|---|
+| Qwen3-VL-8B text encoder | 16.3 GiB (more than the card) | 8.7 GiB | alone, while captions are cached; then dropped |
+| 7B image model | 13.3 GiB | 6.8 GiB | training, with about 1.2 GiB for the LoRA and its optimizer, plus activations |
+
+In WSL's RAM the two sit side by side for a while as qfloat8 (about 15.5 GiB), so ComfyUI must be stopped. ai-toolkit's default for this model is the int8
+convrot build; the configs use qfloat8 from the bf16 files the `qwen` preset already downloaded, because int8 convrot renders black on gfx1201 in ComfyUI.
+
+1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Run it first.
+2. `training/configs/qwen21-v1.yaml`: klein3-v2's recipe (4000 steps). Differences: `timestep_type: shift` (ai-toolkit's setting for this model), samples at
+   cfg 1 like the `qwen` preset, and all eight saves are kept, because of the reports above.
 
 ## Results
 Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.
