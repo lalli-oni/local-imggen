@@ -22,6 +22,10 @@ Windows 11 + WSL2 (Ubuntu 24.04), AMD RX 9070 XT 16 GB (gfx1201), ROCm 7.2, Comf
 Same prompts, seeds (1, 2) and size (1344x768) for every model, all in one session so timings compare.
 Each model runs at its own steps (klein 4 and 16, klein3 16, qwen 25).
 
+**Not like for like** (noted 2026-12-26): `klein` and `klein3` are **distilled** builds (extra training so they need fewer steps), while `qwen` is the
+standard Qwen-Image 2.1, not its Turbo build. Read the speed numbers with that in mind; quality shows each model as it is set up here. The comparison
+stays on this same `qwen` (Þór, 2026-12-29): switch only for a clear successor, and Qwen variants come later, each with the same full tests.
+
 | # | Prompt | Style | What it tests |
 |---|---|---|---|
 | 1 | `a cozy cabin by a misty fjord at dusk` | none | The baseline from the first klein vs qwen sweep (2026-11-24); plain scene, mood, light |
@@ -309,15 +313,35 @@ bar (generation and edit both noticeably better) it does not justify a family ch
 **Verdict (#125):** HiDream-O1 text-to-image is good at its native size but not clearly better than klein3 or qwen, and its edit is no better than theirs and
 the slowest (7 min per image). By Þór's bar it does not justify changing model family. It stays as a comparison preset.
 
-## LoRA support and tooling
-A LoRA works for one model family only, so this can outweigh a small quality gap. Plan: a character LoRA used in
-masked inpaint/edit passes (#56), maybe a style LoRA for the scene (not a replacement for the CRT post step).
+## Character LoRAs (lil tulu, #134)
+One character LoRA per family, all from the same dataset and captions, trained on tulu. **No model-against-model verdict yet** (Þór, 2026-12-24): each
+model is first set up as well as it can be in each flow (generation, edit, wallpaper), and compared after that. Qwen-Image 2.1 and Boogu LoRAs are not
+trained yet. Recipe and run-by-run results: [lora-training.md](lora-training.md). Prompt rules: [prompting/lora.md](prompting/lora.md).
 
-| Family | Loads in ComfyUI | Training on a 16 GB RX 9070 XT (WSL2, ROCm 7.2) | Existing LoRAs |
-|---|---|---|---|
-| FLUX.2 klein 4B | `LoraLoaderModelOnly` (to verify) | ai-toolkit guide for RX 9070 in WSL2 exists, Flux "maybe"; musubi-tuner klein LoRAs shown on AMD Strix Halo | to check |
-| FLUX 3 klein 5.6B | to verify | none found yet (see #75) | to check |
-| Qwen-Image 2.1 | to verify | guides assume 24 GB+; option: train on a rented GPU, run locally | to check |
+| Family | Trains on tulu | Loads in ComfyUI (distilled model) | LoRA in use | State |
+|---|---|---|---|---|
+| FLUX.2 klein 4B | yes (ai-toolkit) | yes | run v7, step 2000 | Accepted by Þór as good enough; wallpaper flow tuned, generation and edit rounds skipped |
+| FLUX 3 klein 5.6B | yes (ai-toolkit) | yes | run v2, step 4000 | Trained and tried on `klein3`; no flow tuned yet |
+| Qwen-Image 2.1 | not tried | not tried | | Next |
+| Boogu 0.1 | not tried | not tried | | |
+
+Training samples at the chosen steps, five fixed prompts, from the **base** models (top: klein 4B step 2000, bottom: klein3 step 4000):
+
+![tulu LoRA base samples](model-comparison/lora-base-samples.jpg)
+
+### klein 4B (v7, step 2000)
+- Wings, tail and chubby body hold on every view of the training samples; the tentacles read as one clump, not four (Claude's read).
+- In wallpapers: see [prompting/klein.md](prompting/klein.md). Þór on the first nine images (tulu's features after the scene, 2026-12-25): "doesnt look
+  too good", only taco seed 101 follows the LoRA properly.
+
+### klein3 (v2, step 4000)
+- The 2000-step run (v1) looked undertrained. Þór's review: tulu sat on the desk instead of at it, legs without feet, a mouth above the tentacles when
+  waving. Claude also saw a short stub of a tail from behind and paler colours.
+- 4000 steps fixed the feet, the waving mouth, the tail and the wing size. Left: still on the desk, side-view tentacles a bit long (Þór agrees), a red
+  mouth sliver in one shot (Þór: fine), shading flatter than the references (Claude's read).
+- On distilled `klein3` (about 80 images, 2026-12-27, mostly 1 or 2 seeds, Claude's reads; Þór has not reviewed them in detail): the LoRA loads (strength 0
+  and 1 clearly differ). New scenes often give tulu hair or a human body unless the prompt describes head, hands and feet. Edits of the main ref into
+  outfits mostly stay on-model (3 of 4), with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
 
 ## Decision
 Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,

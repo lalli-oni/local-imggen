@@ -1,7 +1,7 @@
 # LoRA training per model family (#134)
 
 Why: a character LoRA only works in the family it was trained for, so trainability weighs on the model-family decision
-(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) is unproven.
+(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) works for klein 4B and klein3; Qwen and Boogu are untried.
 Decisions (Þór, 2026-12-03): no rented GPU, everything trains on tulu; every model in the comparison is tested
 (klein 4B, klein3, Qwen-Image 2.1, Boogu; HiDream-O1 is skipped, it is Obsolete in #75); quality counts far more than speed,
 so slow training or generation never counts against a model; lil tulu only (one character keeps the comparison clean). Windows may become unusable during training: runs are rare and can go overnight, so the resource limits (`comfy/limits.sh`) stay off and need no tuning for it. A model that cannot train
@@ -28,11 +28,11 @@ training. `--ratings pick,maybe` adds more, `--captions trigger` writes the trig
 More variety from another model: `gen project gen tulu --stage converge -p qwen -n 4 --text "..."` runs one pass with Qwen (slow, more faithful; the pass records the preset). A mixed-model dataset teaches the LoRA both looks, so note which images came from which model.
 The folder is not model-specific: a model switch later costs training time, not a new dataset.
 
-## Per-model notes (web sources, not tested on tulu; the table is filled in as runs finish)
+## Per-model notes (notes from web sources; the last two columns are what tulu showed)
 | Model | Trainer | Notes | Trains on tulu? | LoRA works in ComfyUI? |
 |---|---|---|---|---|
-| klein 4B | ai-toolkit (Base) | Official support; smoke-run target | | |
-| klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | | |
+| klein 4B | ai-toolkit (Base) | Official support; smoke-run target | yes | yes, on distilled fp8 |
+| klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | yes | yes, on distilled bf16 |
 | Qwen-Image 2.1 | musubi-tuner (dev branch) | Reports of quality loss and no effect in ComfyUI (musubi-tuner #1163) | | |
 | Boogu 0.1 | DiffSynth-Studio / ai-toolkit | Community quants; check trainer supports the checkpoint | | |
 | HiDream-O1 | | Skipped (Obsolete in #75) | n/a | n/a |
@@ -83,7 +83,23 @@ Under-represented views (4 of 27 were back views) need repeats. Lower LR or more
 Remaining flaws at v7 @ 2000: the tentacles read as one clump (four are not countable), the beach image has thick arms.
 Expect run-to-run variation with 27 images: the finished images still want a detailer or edit pass (#56).
 Not yet judged: scenes at strength 0.75 vs 1.0, edits, stacking, and the comparison with the ref-only cast pass.
-Next: klein3 (`flux3`, gated), Qwen-Image 2.1 (`qwen_image_2`), Boogu (`boogu_image`), each with the same dataset and captions.
+Next: Qwen-Image 2.1 (`qwen_image_2`), then Boogu (`boogu_image`), each with the same dataset and captions.
+
+### klein3 (FLUX 3 Image Klein base 5.6B), tulu, 2026-12-24 to 26: done, use v2 @ 4000
+
+The klein 4B v7 recipe with only the model and `arch: flux3` changed: same images, captions, sample prompts and seeds, rank 32, lr 1e-4 cosine.
+Configs: `training/configs/klein3-v*.yaml`. Transformer in qfloat8, text encoder in plain bf16.
+
+| run | change | result |
+|---|---|---|
+| 1 | v7 recipe, 2000 steps | looked undertrained. Þór: sits on the desk instead of at it, legs without feet, a mouth above the tentacles when waving. Claude: short stub of a tail from behind, paler colours |
+| 2 | 4000 steps | **in use**: feet, mouth, tail and wing size fixed. Left: still on the desk, side-view tentacles a bit long (Þór agrees), a red mouth sliver in one shot (Þór: fine), shading flatter than the references |
+
+- The base weights are gated on their own (`black-forest-labs/flux-3-image-klein-base`), apart from the repo the `klein3` preset downloads from.
+  Run with `MODELS_PATH=$HOME/comfyui/models` to reuse the VAE and text encoder.
+- A bare `Killed` at the start was WSL running out of RAM with `comfyui` still running. Stop the service first.
+- Samples come from the **base** model. On distilled klein3 the LoRA loads, but new scenes can add hair or a human body: see
+  [prompting/klein3.md](prompting/klein3.md#with-the-tulu-lora-wallpaper_klein3_lora).
 
 ## Trigger word
 
