@@ -57,6 +57,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import pieces
+
 ROOT = Path(__file__).resolve().parent
 MAX_SEED = 2**32
 
@@ -91,9 +93,10 @@ def load_config() -> dict:
 
 
 # Preset keys that are not workflow values (generate() drops them before filling the workflow).
-NOT_PARAMS = {"workflow", "img2img_workflow", "inpaint_workflow", "edit_workflow", "description",
+NOT_PARAMS = {"workflow", "parts", "img2img_workflow", "inpaint_workflow", "edit_workflow", "edit_ref_workflow", "edit_ref_max", "description",
               "suffix", "negative_extra", "post", "download", "model", "ref_preset", "ref_canvas", "styles",
-              "no_default_modes", "edit_multiple", "edit_megapixels"}
+              "no_default_modes", "edit_multiple", "edit_megapixels", "inpaint_denoise",
+              "character", "trigger"}
 
 # Default img2img/inpaint graphs (SDXL). Presets that load a diffusion model (`unet`: Flux, Qwen), or set
 # `no_default_modes` (HiDream: a non-SDXL checkpoint), get none.
@@ -109,12 +112,26 @@ def mode_workflow(p: dict, key: str) -> str | None:
     return None
 
 
+def lora_presets(presets: dict, key: str = "workflow") -> list[str]:
+    """The presets whose `key` workflow has a LoRA strength input (#186)."""
+    return [n for n, q in presets.items()
+            if key in q and "{{lora_strength}}" in (ROOT / "workflows" / q[key]).read_text()]
+
+
+LORA_STRENGTH_MAX = 2.0
+
+
+def check_lora_strength(v: float) -> None:
+    if not 0 <= v <= LORA_STRENGTH_MAX:  # also refuses NaN
+        raise ValueError(f"LoRA strength must be 0-{LORA_STRENGTH_MAX:g} (got {v:g})")
+
+
 def list_presets() -> dict[str, dict]:
     return load_config()["presets"]
 
 
 # ---------------------------------------------------------------- styles (#10)
-# [styles.NAME] in config.toml: a look (suffix, optional negative_extra) that any preset or prompt can use.
+# [styles.NAME] in config.toml: a look (suffix) that any preset or prompt can use.
 # A preset's `styles = [...]` are its defaults; generate(styles=[...]) / gen --style NAME replace them.
 
 def list_styles(conf: dict | None = None) -> dict[str, dict]:
@@ -151,12 +168,159 @@ def style_post(names, conf: dict | None = None, before: list[str] = ()) -> list[
     return sorted(out, key=list(POST).index)  # the order they must run in: remove_bg before trim, crt last
 
 
-def style_text(names, conf: dict | None = None, key: str = "suffix") -> str:
-    """The styles' text (suffix, or negative_extra) joined with ", ", without a leading comma."""
+def style_text(names, conf: dict | None = None) -> str:
+    """The styles' text (their suffixes) joined with ", ", without a leading comma."""
     conf = conf or load_config()
     known = list_styles(conf)
-    parts = (str(known[n].get(key, "")).strip().strip(",").strip() for n in check_styles(names, conf))
-    return ", ".join(p for p in parts if p)
+    texts = [default_text(known[n], f"style {n}") for n in check_styles(names, conf)]
+    return _join(texts)
+
+
+def _join(texts) -> str:
+    texts = (t.strip().strip(",").strip() for t in texts)
+    return ", ".join(t for t in texts if t)
+
+
+# ---------------------------------------------------------------- named parts (#175)
+# A part is a named piece of a style's or preset's suffix: "{sky}" in the text, its wording in
+# [styles.NAME.parts] / [presets.NAME.parts]. generate(parts={"sky": "..."}) / gen --part sky="..." replaces it
+# for one run. "style" and "preset" stand for the whole style text and the whole preset suffix.
+
+WHOLE_PARTS = ("style", "preset")
+_PART = re.compile(r"(?<!\{)\{([A-Za-z_]\w*)\}(?!\})")
+
+
+class UnknownPart(ValueError):
+    """A part name that nothing in this run has."""
+
+
+def piece_parts(piece: dict, what: str) -> dict[str, str]:
+    """A style's or preset's {part: wording}, checked against the {names} its suffix uses."""
+    parts = piece.get("parts", {})
+    used = set(_PART.findall(str(piece.get("suffix", ""))))
+    if bad := sorted(used - set(parts)):
+        raise ValueError(f"{what}: suffix uses {{{bad[0]}}} but parts has no {bad[0]}")
+    if bad := sorted(set(parts) - used):
+        raise ValueError(f"{what}: part {bad[0]} is not in the suffix as {{{bad[0]}}}")
+    if bad := sorted(set(parts) & set(WHOLE_PARTS)):
+        raise ValueError(f"{what}: a part can't be called {bad[0]}")
+    return {k: str(v) for k, v in parts.items()}
+
+
+def default_text(piece: dict, what: str, key: str = "suffix", over: dict | None = None) -> str:
+    """piece[key]; for the suffix, with each {part} filled: `over`'s wording, else the config's."""
+    text = str(piece.get(key, ""))
+    if key != "suffix":
+        return text
+    values = {**piece_parts(piece, what), **(over or {})}
+    if not values:
+        return text
+    out = _PART.sub(lambda m: values[m.group(1)], text)
+    if any(not v.strip() for v in (over or {}).values()):  # a part swapped for nothing: no ", ," left behind
+        out = re.sub(r"(\s*,){2,}", ",", out).rstrip().rstrip(",")
+    return out
+
+
+def parse_parts(values: list[str] | None, many: bool = False) -> dict:
+    """gen --part values ["sky=a neon grid", ...] -> {"sky": "a neon grid"}; many (gen sweep): {name: [texts]}."""
+    out: dict = {}
+    for v in values or []:
+        name, sep, text = v.partition("=")
+        name = name.strip()
+        if not sep or not name:
+            raise ValueError(f"--part takes NAME=TEXT, not {v!r}")
+        if many:
+            out.setdefault(name, []).append(text.strip())
+        elif name in out:
+            raise ValueError(f"--part {name} is given twice")
+        else:
+            out[name] = text.strip()
+    return out
+
+
+def prompt_texts(conf: dict, preset: str | None, styles: list[str], parts: dict | None = None) -> tuple[str, str]:
+    """(preset suffix, style text) as they join the prompt, with `parts` swapped in. preset None = its suffix
+    isn't used (a cast-only edit). A name is "sky", or "synthwave.sky" when two active pieces have a sky.
+    UnknownPart for a name none of them has; ValueError for an ambiguous or contradictory one."""
+    suffix, looks = style_texts(conf, preset, styles, parts)
+    return suffix, _join(t for _, t in looks)
+
+
+def style_texts(conf: dict, preset: str | None, styles: list[str],
+                parts: dict | None = None) -> tuple[str, list[tuple[str, str]]]:
+    """prompt_texts() with the style text kept per style: (preset suffix, [(style name, text)])."""
+    pieces = {} if preset is None else {("preset", preset): conf["presets"][preset]}
+    pieces.update({("style", n): list_styles(conf)[n] for n in styles})
+    have = {key: piece_parts(piece, " ".join(key)) for key, piece in pieces.items()}
+    names = [n for n in WHOLE_PARTS if any(kind == n for kind, _ in pieces)]
+    for (kind, owner), found in have.items():
+        names += [f"{owner}.{n}" if sum(n in q for q in have.values()) > 1 else n for n in found]
+    over: dict = {key: {} for key in pieces}
+    whole: dict[str, str] = {}
+    for name, text in (parts or {}).items():
+        text = str(text)
+        if name in WHOLE_PARTS:
+            if name not in names:
+                raise UnknownPart(f"unknown part {name}: this run has no {name} text "
+                                  f"(parts: {', '.join(names) or 'none'})")
+            whole[name] = text.strip().strip(",").strip()
+            continue
+        owner, dot, short = name.rpartition(".")
+        hits = [key for key, found in have.items() if short in found and (not dot or key[1] == owner)]
+        if not hits:
+            raise UnknownPart(f"unknown part {name} (parts in this run: {', '.join(names) or 'none'})")
+        if len(hits) > 1:
+            raise ValueError(f"part {name} is in {' and '.join(' '.join(k) for k in hits)}: say "
+                             + " or ".join(f"{k[1]}.{short}" for k in hits))
+        if short in over[hits[0]]:
+            raise ValueError(f"part {short} of {' '.join(hits[0])} is given twice")
+        over[hits[0]][short] = text
+    for name in whole:
+        if any(v for key, v in over.items() if key[0] == name):
+            raise ValueError(f"--part {name}=... replaces the whole {name} text, so its parts can't be swapped too")
+    filled = {key: default_text(piece, " ".join(key), over=over[key]) for key, piece in pieces.items()}
+    suffix = next((t for key, t in filled.items() if key[0] == "preset"), "")
+    if "preset" in whole:
+        suffix = f", {whole['preset']}" if whole["preset"] else ""
+    looks = [("--part style", whole["style"])] if "style" in whole \
+        else [(key[1], t) for key, t in filled.items() if key[0] == "style"]
+    return suffix, looks
+
+
+def collect_pieces(prompt: str, preset: str, suffix: str, looks: list[tuple[str, str]]) -> list[dict]:
+    """Every piece of a final prompt with its owner, in order: the prompt's own (character, main prompt, fixed
+    wording: see pieces.py), then the preset's and each style's text."""
+    out = pieces.found(prompt)
+    out.append(pieces.piece("preset", suffix.strip().strip(",").strip(), preset))
+    out += [pieces.piece("style", t.strip().strip(",").strip(), name) for name, t in looks]
+    return [p for p in out if p["text"].strip(" ,")]
+
+
+def character_lead(p: dict, preset: str):
+    """#180: a preset that names a `character` (a LoRA preset) puts its `trigger` and that character's features
+    in front of the prompt, where klein draws them best (docs/prompting/klein.md). Returns q -> (the prompt
+    with that lead). What the prompt already says isn't added again. Fails before anything is queued."""
+    name = p.get("character")
+    if not name:
+        return lambda q: q
+    import characters
+    features = characters.state_at(characters.load(name)).get("features", "")
+    if not features:
+        raise ValueError(f"preset '{preset}' draws {name}, who has no features yet: "
+                         f"gen char set {name} --features \"what the prompt must name\"")
+    trigger = str(p.get("trigger") or "")
+
+    def lead(q: str):
+        head = []
+        if trigger:
+            rest = re.sub(rf"^\s*{re.escape(trigger)}\s*(?:,[\s,]*|$)", "", q)
+            if not re.search(rf"(?<!\w){re.escape(trigger)}(?!\w)", rest):
+                head.append(pieces.of(trigger, "preset", preset))
+                q = pieces.trim_start(q, len(q) - len(rest))
+        if features.lower() not in q.lower():
+            head.append(pieces.of(features, "character", name))
+        return pieces.join([*head, q]) if head else q
+    return lead
 
 
 # ---------------------------------------------------------------- workflow templating
@@ -1005,10 +1169,11 @@ def _on_canvas(im, canvas: tuple[int, int]):
 
 
 def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
-                   canvas: tuple[int, int] | None = None) -> tuple[bytes, bytes | None, tuple[int, int]]:
+                   canvas: tuple[int, int] | None = None,
+                   background: tuple[int, int, int] = (255, 255, 255)) -> tuple[bytes, bytes | None, tuple[int, int]]:
     """Load the source (and optional mask) as PNG bytes at an SDXL-friendly size.
 
-    Transparency is flattened onto white, so icons and cut-outs work as sources.
+    Transparency is flattened onto `background` (white), so icons and cut-outs work as sources.
     Mask: white = repaint, black = keep. It is resized to the source's size and its edge is
     feathered by MASK_FEATHER px, so pixels just outside the white area blend a little.
     Output is at this ~1 MP size, not the source's resolution. size_fn(w, h) picks another size
@@ -1026,7 +1191,7 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
     im = ImageOps.exif_transpose(Image.open(path))  # phone photos: apply the EXIF rotation
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
-        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg = Image.new("RGB", im.size, background)
         bg.paste(im, mask=im.getchannel("A"))
         im = bg
     if canvas is not None:
@@ -1041,6 +1206,45 @@ def prepare_source(path: Path, mask: Path | None = None, size_fn=None,
         m = png(mk.convert("L").resize(size, Image.LANCZOS)
                 .filter(ImageFilter.GaussianBlur(MASK_FEATHER)).convert("RGB"))
     return src, m, size
+
+
+def prepare_ref(path: Path) -> bytes:
+    """A second image for an edit (#169) as PNG bytes. Its shape is the point, so it is padded onto the
+    closest edit size, never stretched; a light cut-out (a white logo on transparency) goes on black, not white."""
+    from PIL import Image, ImageOps, ImageStat
+    im = ImageOps.exif_transpose(Image.open(path))
+    background = (255, 255, 255)
+    if im.mode in ("RGBA", "LA", "P"):
+        rgba = im.convert("RGBA")
+        opaque = rgba.getchannel("A").point(lambda a: 255 if a > 128 else 0)
+        clear = rgba.getchannel("A").getextrema()[0] < 128
+        if clear and opaque.getbbox() and ImageStat.Stat(rgba.convert("L"), opaque).mean[0] > 200:
+            background = (0, 0, 0)
+    return prepare_source(path, canvas=kontext_size(*im.size), background=background)[0]
+
+
+def box_mask(size: tuple[int, int], box: str, out: Path):
+    """Write a black PNG of `size` with a white rectangle: the hand-marked mask for `gen vary --mask` (#56).
+    box = "x,y,w,h": all four in pixels, or all four 1 or less = fractions of the image (0.1,0.2,0.3,0.4)."""
+    from PIL import Image, ImageDraw
+    try:
+        x, y, w, h = (float(v) for v in box.split(","))
+    except ValueError:
+        raise ValueError(f"box must be x,y,w,h (pixels, or fractions of the image), got '{box}'") from None
+    W, H = size
+    if max(x, y, w, h) <= 1:
+        x, y, w, h = x * W, y * H, w * W, h * H
+    elif any(0 < v < 1 for v in (x, y, w, h)):
+        raise ValueError(f"box {box} mixes pixels and fractions: use one for all four numbers")
+    if not (round(x + w) > round(x) and round(y + h) > round(y)):  # also catches nan
+        raise ValueError("box needs a width and height of at least one pixel")
+    if x < 0 or y < 0 or x + w > W + 0.5 or y + h > H + 0.5:
+        raise ValueError(f"box {box} leaves the {W}x{H} image")
+    im = Image.new("L", size, 0)
+    ImageDraw.Draw(im).rectangle([round(x), round(y), round(x + w) - 1, round(y + h) - 1], fill=255)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    im.save(out)
+    return out
 
 
 POST_SUFFIXES = ("-crt", "-transparent")  # what post steps add to an image's name, outermost first
@@ -1289,6 +1493,9 @@ def expand_refs(template: dict, n: int) -> dict:
                     if k and slot in inputs:
                         raise ValueError(f"cast workflow: {slot} is taken, the refs need image_{first}..")
                     inputs[slot] = [cid, v[1]]
+    linked = {v[0] for node in wf.values() for v in node.get("inputs", {}).values() if isinstance(v, list)}
+    if unused := [cid for cid in ids[1:] if cid not in linked]:
+        raise ValueError(f"this workflow takes one ref image, got {n} ({len(unused)} would be ignored)")
     return wf
 
 
@@ -1371,16 +1578,21 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
              denoise: float | None = None, edit: bool = False, guidance: float | None = None,
              styles: list[str] | None = None, post: list[str] | None = None,
              prompts: list[str] | None = None, refs: list[str] | None = None,
-             cast_prompt: str | None = None) -> dict:
+             cast_prompt: str | None = None, parts: dict[str, str] | None = None, draws_scene: bool = False,
+             lora_strength: float | None = None) -> dict:
     """txt2img by default. With source_image: img2img (denoise = how much may change, 0-1).
     With source_image + mask: inpaint, only the white part of the mask is repainted.
-    With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow.
+    With source_image + edit=True: the prompt is an edit instruction for the preset's edit_workflow, and nothing
+    is added to it (no preset suffix; only the styles you pass). draws_scene: the edit workflow draws a whole scene
+    from a ref (gen daily's ref run, the bake-off's ref test), so the preset suffix applies as for any scene.
     styles: [styles.NAME] looks added after the preset suffix (None = the preset's `styles`, [] = none);
     a style's `post` steps run after the preset's. post: more steps after those (gen daily: its styles' posts).
     prompts: one prompt per image instead (image i gets prompts[i % len]; a converge pass gives each
     image its own idea, #68); `prompt` stays the run's label prompt.
     refs (#52): for a cast preset (its workflow has "{{ref}}", e.g. wallpaper_cast): the prompt draws the scene,
-    then cast_prompt (default: the preset's, "{images}" = "image 2"..) puts the ref images' characters into it."""
+    then cast_prompt (default: the preset's, "{images}" = "image 2"..) puts the ref images' characters into it.
+    parts (#175): {name: text} swaps named parts of the preset's and styles' text for this run (prompt_texts).
+    lora_strength (#186): replaces the preset's for this run (0-2); an error if the workflow has no LoRA."""
     t_start = time.time()
     conf = load_config()
     presets = conf["presets"]
@@ -1389,10 +1601,15 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     p = dict(presets[preset])
     count = max(1, int(count))
     styles_arg = styles
-    if styles is None and edit and refs:
-        styles = []  # gen edit SCENE "Replace ..." --ref (#52): an instruction, not a scene: no look, no style post
+    if styles is None and edit:
+        styles = []  # an edit instruction gets nothing added unless asked for (--style): no look, no style post
     styles = check_styles(p.get("styles", []) if styles is None else styles, conf)
     post = style_post(styles, conf, p.get("post", []) + list(post or []))
+    parts = dict(parts or {})
+    suffix, looks = style_texts(conf, None if edit and not draws_scene else preset, styles, parts)
+    look = _join(t for _, t in looks)
+    # like the preset suffix, only where a scene is drawn
+    lead = character_lead({} if edit and not draws_scene else p, preset)
     if "crt" in post:
         crt_settings(conf)  # a bad [crt] knob fails now, not after ComfyUI's work
     if mask is not None and source_image is None:
@@ -1418,8 +1635,13 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
         src_path = to_linux_path(source_image)
         if not src_path.is_file():
             raise FileNotFoundError(src_path)
+    max_refs = MAX_REFS
+    refs = [r for r in (refs or []) if r]  # an empty --ref "$UNSET" is no ref
     if edit:
         workflow = p["edit_workflow"]
+        if refs and p.get("edit_ref_workflow"):  # #169: a second image (a prop, rune, outfit) for the edit
+            workflow = p["edit_ref_workflow"]
+            max_refs = int(p.get("edit_ref_max", MAX_REFS))
         canvas = tuple(int(v) for v in p["ref_canvas"]) if p.get("ref_canvas") else None
         src_png, mask_png, src_size = prepare_source(src_path, size_fn=size_fn_for(p), canvas=canvas)
     elif src_path is not None:
@@ -1435,21 +1657,20 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             raise ValueError(f"preset '{preset}' has no {key.split('_')[0]} (gen vary)"
                              + (f"; for this model use gen edit IMAGE \"instruction\" -p {preset}"
                                 if "edit_workflow" in p else ""))
-        denoise = float(denoise if denoise is not None else (0.85 if mask_path else 0.4))
+        denoise = float(denoise if denoise is not None else (float(p.get("inpaint_denoise", 0.85)) if mask_path else 0.4))
         if not 0 < denoise <= 1:
             raise ValueError("strength/denoise must be in (0, 1]")
         src_png, mask_png, src_size = prepare_source(src_path, mask_path)
     template_text = (ROOT / "workflows" / workflow).read_text()
     template = json.loads(template_text)
-    refs = [r for r in (refs or []) if r]
     ref_paths: list[Path] = []
     if takes_refs(template_text):
         if src_path is not None and not edit:
             raise ValueError(f"preset '{preset}' draws a new scene: it takes refs, not a source image")
         if not refs:
             raise ValueError(f"preset '{preset}' puts characters into the scene: give it ref images (--ref)")
-        if len(refs) > MAX_REFS:
-            raise ValueError(f"at most {MAX_REFS} refs (got {len(refs)})")
+        if len(refs) > max_refs:
+            raise ValueError(f"preset '{preset}' takes at most {max_refs} ref{'s' * (max_refs != 1)} (got {len(refs)})")
         for r in refs:
             path = to_linux_path(r)
             if not path.is_file():
@@ -1457,8 +1678,13 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             ref_paths.append(path)
         template = expand_refs(template, len(ref_paths))
     elif refs or cast_prompt:
-        raise ValueError(f"preset '{preset}' takes no refs; cast presets: "
-                         + (", ".join(n for n, q in presets.items() if is_cast_preset(q)) or "none"))
+        ok = [n for n, q in presets.items() if is_cast_preset(q) or (edit and q.get("edit_ref_workflow"))]
+        raise ValueError(f"preset '{preset}' takes no refs; presets that do: {', '.join(ok) or 'none'}")
+    if lora_strength is not None:  # not ignored like the settings below: a comparison would be of equal images
+        check_lora_strength(lora_strength)
+        if "{{lora_strength}}" not in template_text:
+            raise ValueError(f"preset '{preset}' has no LoRA in {workflow}; presets with one: "
+                             f"{', '.join(lora_presets(presets)) or 'none'}")
     unused = [k for k, v in (("steps", steps), ("cfg", cfg), ("guidance", guidance), ("negative", negative))
               if v is not None and "{{" + k + "}}" not in template_text]
     if unused:  # e.g. -g on klein, or a project's cfg after switching it to klein: say so, then go on
@@ -1466,11 +1692,10 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     base_seed = seed if seed is not None else random.randrange(MAX_SEED)
     cast_edit = edit and bool(ref_paths)  # gen edit SCENE "Replace ..." --ref: only the cast pass (#52)
     if cast_edit:
-        prompt = prompt.replace("{images}", image_list(len(ref_paths)))  # (styles: [] already, unless given)
-    look = style_text(styles, conf)
+        prompt = pieces.replace(prompt, "{images}", image_list(len(ref_paths)))  # (styles: [] already, unless given)
 
-    def dress(q: str) -> str:  # the preset suffix, then the styles
-        full = q + ("" if cast_edit else p.get("suffix", ""))
+    def dress(q: str) -> str:  # the character's lead, the prompt, the preset suffix, then the styles
+        full = lead(q) + suffix
         return f"{full.rstrip().rstrip(',')}, {look}" if look else full
     full_prompt = dress(prompt)
     per_image = [q for q in (prompts or []) if q and q.strip()]
@@ -1479,22 +1704,26 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
     per_image = [per_image[i % len(per_image)] for i in range(count)] if per_image else [prompt] * count
     full_negative = "" if edit else (negative if negative is not None else conf.get("default_negative", "")) \
         + p.get("negative_extra", "")  # edit workflows (Kontext, cfg 1) have no negative
-    if not edit and (style_neg := style_text(styles, conf, "negative_extra")):
-        full_negative = f"{full_negative.rstrip().rstrip(',')}, {style_neg}" if full_negative.strip() else style_neg
 
     params = {k: v for k, v in p.items() if k not in NOT_PARAMS}
     params.update(prompt=full_prompt, negative=full_negative)
     if not edit:
         params["checkpoint"] = p.get("checkpoint", conf["checkpoint"])
-    for k, v in (("width", width), ("height", height), ("steps", steps), ("cfg", cfg), ("guidance", guidance)):
+    for k, v in (("width", width), ("height", height), ("steps", steps), ("cfg", cfg), ("guidance", guidance),
+                 ("lora_strength", lora_strength)):
         if v is not None:
             params[k] = v
+    # for run.json: the LoRA this run really loaded, at the strength it got
+    lora = {k: params[k] for k in ("lora", "lora_strength")} if "{{lora_strength}}" in template_text else {}
     if ref_paths:
-        tmpl = cast_prompt if cast_prompt is not None else str(p.get("cast_prompt") or "")
+        tmpl = pieces.of(cast_prompt, source="cast prompt") if cast_prompt is not None else \
+            pieces.of(str(p.get("cast_prompt") or ""), "fixed wording", f"[presets.{preset}] cast_prompt")
         if not tmpl.strip() and not edit:
             raise ValueError(f"preset '{preset}' has no cast_prompt: pass one")
-        params["cast_prompt"] = tmpl.replace("{images}", image_list(len(ref_paths)))
-        ref_pngs = [prepare_source(r, size_fn=kontext_size)[0] for r in ref_paths]
+        tmpl = pieces.replace(tmpl, "{images}", image_list(len(ref_paths)))
+        params["cast_prompt"], cast_pieces = str(tmpl), tmpl.pieces
+        ref_pngs = [prepare_ref(r) if edit and not is_cast_preset(p) else prepare_source(r, size_fn=kontext_size)[0]
+                    for r in ref_paths]
 
     now = datetime.now()
     run_dir = Path(conf["output_dir"]).expanduser() / now.strftime("%Y-%m-%d") / \
@@ -1531,8 +1760,9 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             except OSError as e:
                 log(f"warning: could not save {SHEET_SOURCE}: {e}")
         if ref_paths:
-            source = {**(source or {}), "refs": [],
-                      "cast_prompt": full_prompt if cast_edit else params["cast_prompt"]}
+            source = {**(source or {}), "refs": [],  # a ref edit that is no cast pass has no cast_prompt (#169)
+                      "cast_prompt": (full_prompt if is_cast_preset(p) else None) if cast_edit
+                      else params["cast_prompt"]}
             for k, (path, data) in enumerate(zip(ref_paths, ref_pngs), 1):
                 params[f"ref_{k}"] = comfy.upload(data, f"imagegen-ref-{hashlib.sha1(data).hexdigest()[:16]}.png")
                 ref = {"path": str(path), "file": f"ref-{k}.png"}
@@ -1616,9 +1846,12 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
                     own = [v for k, v in timing.items() if k not in ("queue_s", "comfy_s") + COMFY_STAGES]
                     timing["total_s"] = round(sum(own) + (jt.get("comfy_s", 0) if j == 0 else 0), 2)
                     meta = {"prompt": per_image[i - 1], "full_prompt": dress(per_image[i - 1]),
+                            "pieces": collect_pieces(lead(per_image[i - 1]), preset, suffix, looks),
+                            **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                             "negative": full_negative,
                             "user_negative": negative,
-                            "preset": preset, "styles": styles, "seed": s, "params": {k: v for k, v in params.items()
+                            "preset": preset, "styles": styles, **({"parts": parts} if parts else {}),
+                            "seed": s, "params": {k: v for k, v in params.items()
                                                                     if k not in ("prompt", "negative")},
                             "file": final.name, "raw_file": path.name, "created": now.isoformat(timespec="seconds"),
                             "timing": {**timing, **{k: jt[k] for k in ("nodes", "cached") if k in jt}},
@@ -1628,9 +1861,9 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
                                    "seconds": secs if j == 0 else None,  # per job, not per output (gen bakeoff)
                                    "timing": timing, **flag, **({"scene": str(scene)} if scene else {}),
                                    **({"prompt": per_image[i - 1]} if prompts else {})})
-                parts = _stage_parts(images[-1]["timing"] if outs else jt)
+                stages = _stage_parts(images[-1]["timing"] if outs else jt)
                 log(f"  [{i}/{count}] seed {s} done in {secs:.1f}s"
-                    + (f" ({', '.join(parts)})" if parts else ""))
+                    + (f" ({', '.join(stages)})" if stages else ""))
                 t_wait = time.time()
                 done = i
         except BaseException:
@@ -1651,7 +1884,10 @@ def _generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | No
             run_timing["note"] = "no websocket: only queue and ComfyUI totals"
         summary = timing_summary(run_timing, [im["timing"] for im in images])
         run_timing["summary"] = summary
-        run = {"preset": preset, "styles": styles, "prompt": prompt, "base_seed": base_seed, "count": count,
+        run = {"preset": preset, "styles": styles, **({"parts": parts} if parts else {}), "prompt": prompt, "base_seed": base_seed, "count": count,
+               **lora,
+               "pieces": collect_pieces(lead(prompt), preset, suffix, looks),
+               **({"cast_pieces": cast_pieces} if ref_paths and not cast_edit else {}),
                "run_dir": str(run_dir), "images": images, "transparent": "remove_bg" in post, **(source or {}),
                "timing": run_timing}
         if DEBUG_RUNS or os.environ.get("IMAGEGEN_DEBUG") == "1":
@@ -1674,15 +1910,24 @@ def generate(*args, **kwargs) -> dict:
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,
          negative: str | None = None, preset: str | None = None, mask: str | None = None,
          seed: int | None = None, steps: int | None = None, cfg: float | None = None,
-         label: str | None = None, styles: list[str] | None = None) -> dict:
-    """Variations of an existing image (img2img), or inpaint with a mask.
+         label: str | None = None, styles: list[str] | None = None,
+         parts: dict[str, str] | None = None, box: str | None = None) -> dict:
+    """Variations of an existing image (img2img), or inpaint with a mask (or box="x,y,w,h", see box_mask).
 
-    Prompt, preset, negative and styles default to the image's JSON sidecar when it has one;
+    Prompt, preset, negative, styles (and with those, swapped parts) default to the image's JSON sidecar when it has one;
     an outside image (no sidecar) needs a prompt.
     """
     src = to_linux_path(path)
     if not src.is_file():
         raise FileNotFoundError(src)
+    if box is not None:
+        if mask is not None:
+            raise ValueError("give a mask or a box, not both")
+        from PIL import Image, ImageOps
+        size = ImageOps.exif_transpose(Image.open(src)).size
+        # not NAME-mask.png (that may be hand-painted); one file per box, so an earlier run's mask stays what it was
+        tag = hashlib.sha1(box.encode()).hexdigest()[:8]
+        mask = str(box_mask(size, box, src.with_name(f"{src.stem}-boxmask-{tag}.png")))
     meta = find_sidecar(src) or {}
     if meta.get("edit"):  # an edit's prompt is an instruction and its preset is edit-only: not reusable here
         if prompt is None:
@@ -1692,8 +1937,13 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         prompt = meta.get("prompt")
         if prompt is None:
             raise ValueError(f"no sidecar JSON next to {src.name}; pass a prompt")
+        # the sidecar's record of who owns what, without the preset/style text this run adds again
+        if kept := [x for x in meta.get("pieces") or []
+                    if x["owner"] not in ("preset", "style") and x["text"].strip(" ,\n") in prompt]:
+            prompt = pieces.Prompt(prompt, kept)
     if negative is None:
         negative = meta.get("user_negative")
+    saved = meta.get("parts", {}) if styles is None and parts is None else {}
     if styles is None and meta:  # the image's own look; a sidecar from before #10 had none
         known = list_styles()
         styles = [n for n in meta.get("styles", []) if n in known]  # a style removed since: skip it
@@ -1703,7 +1953,19 @@ def vary(path: str, count: int = 4, strength: float | None = None, prompt: str |
         if mode_workflow(list_presets().get(preset, {}), key) is None:  # e.g. made with klein/qwen/kontext
             log(f"note: preset '{preset}' has no {key.split('_')[0]}, using draft (pick one with -p)")
             preset = "draft"
-    return generate(prompt, preset, count, seed, negative, steps=steps, cfg=cfg,
+    if saved:  # the image's swapped parts, where this run still has them (another preset may not)
+        conf, parts = load_config(), {}
+        was = meta.get("preset")
+        for name, text in saved.items():
+            if preset != was and (name == "preset" or name.startswith(f"{was}.")):
+                log(f"note: {name} was swapped on preset {was}, not carrying it to {preset}")
+                continue
+            try:
+                prompt_texts(conf, preset, styles or [], {name: text})
+                parts[name] = text
+            except (ValueError, KeyError):
+                log(f"note: this run has no part {name} any more, leaving it out")
+    return generate(prompt, preset, count, seed, negative, steps=steps, cfg=cfg, parts=parts,
                     label=label or ("inpaint-" if mask else "vary-") + slug(src.stem, 30),
                     source_image=str(src), mask=mask, denoise=strength, styles=styles)
 
@@ -1719,6 +1981,9 @@ def edit(path: str, instruction: str, count: int = 1, preset: str = EDIT_PRESET,
 
     Each image is a fresh edit of the source with its own seed, not a chain of edits.
     refs (#52, -p wallpaper_cast): the source is image 1 (a scene), the refs images 2..: only the cast pass.
+    refs (#169, a preset with edit_ref_workflow: klein, klein3 one ref, qwen up to 15): the source is still
+    image 1 and the refs are images 2.. (a prop, rune, outfit or pose to copy); name them in the instruction
+    ("Replace the rune on the book in image 1 with the shape in image 2"; {images} = "image 2").
     """
     if not instruction.strip():
         raise ValueError("edit needs an instruction")
@@ -1750,7 +2015,7 @@ def _debug_info(comfy, run_dir: Path, jobs: list, params: dict, workflow_file: s
 
 SHEET_TEMPLATE = ROOT / "templates" / "contact_sheet.html"
 SHEET_SOURCE = "source.png"  # an img2img/inpaint run's input as the model got it, shown on the sheet
-SHEET_PARAMS = ("width", "height", "steps", "cfg", "guidance")  # shown per image when the sidecar has them
+SHEET_PARAMS = ("width", "height", "steps", "cfg", "guidance", "lora_strength")  # shown per image when the sidecar has them
 
 
 def write_contact_sheet(run_dir: Path, run: dict) -> Path:
@@ -1955,6 +2220,11 @@ def _style_arg(names: list[str] | None) -> list[str] | None:
     return [] if names in ([], ["none"]) else names
 
 
+def _add_part_arg(parser, help: str = 'swap a named part of the style or preset text for this run (repeatable); '
+                  '"style" / "preset" swap the whole text; gen styles lists the parts') -> None:
+    parser.add_argument("--part", action="append", dest="parts", metavar="NAME=TEXT", help=help)
+
+
 def _add_style_arg(parser, help: str = "a [styles.NAME] look from config.toml (repeatable or a, b; replaces "
                    "the preset's default styles; 'none' = no style). gen styles lists them") -> None:
     parser.add_argument("--style", action="append", dest="styles", metavar="NAME", help=help)
@@ -1966,20 +2236,23 @@ DEBUG_RUNS = False  # `gen --debug ...` / IMAGEGEN_DEBUG=1: keep workflow.json +
 # Every subcommand main() dispatches, one line each. `gen --help` / `gen help` print them, so a new command
 # gets listed here too (tests/test_cli.py checks that each one is in this list).
 COMMANDS = """\
-  gen "prompt" [-p PRESET] [-n N] [--style NAME] [--open] [--wallpaper]
+  gen "prompt" [-p PRESET] [-n N] [--style NAME] [--part NAME=TEXT] [--open] [--wallpaper]
                           text to image with a preset (the default command)
   presets                 list the presets
   styles                  list the [styles] looks
   recent [N]              recent runs
   sheet [PATH|DATE]       rebuild contact sheets (default: latest run)
   set-wallpaper PATH      set a Windows wallpaper
-  vary PATH [--mask M]    img2img variations, or inpaint with a mask
-  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen)
+  vary PATH [--mask M]    img2img variations, or inpaint with a mask (--box X,Y,W,H)
+  mask PATH --box X,Y,W,H write a box mask for vary
+  edit PATH "instr"       edit an image by instruction (klein; -p kontext|qwen); --box repaints one box
   cutout PATH [--clean]   remove the background (transparent PNG)
   crt PATH...             the CRT/VHS look on finished images
+  compare "prompt"...     presets or settings side by side; --edit PATH "instr"... compares edits
+  wallpaper CMD           today|preview|schedule|set: the daily wallpaper
   bakeoff PATH "instr"... compare edit models (or --t2i: text-to-image models)
   sweep "prompt" -p A,B   grid over models/settings, one labelled sheet
-  project ...             creative projects: new|list|status|set|gen|promote|keep|import|doc|rate|note|board
+  project ...             creative projects: new|list|status|set|draw|asset|doc|rate|note|board
   char ...                shared characters: new|list|status|set
   board serve [SLUG]      the project board, clickable, on http://127.0.0.1:8190
   app serve               the viewer app on http://127.0.0.1:8191 (--open)
@@ -1991,6 +2264,67 @@ COMMANDS = """\
 
 def help_text() -> str:
     return "usage: gen \"prompt\" [options]  |  gen COMMAND [args]\n\ncommands:\n" + COMMANDS + "\n"
+
+
+def compare(argv: list[str]) -> int:
+    """gen compare: one name over gen sweep and gen bakeoff, picked by what is given."""
+    import argparse
+    import bakeoff
+    if argv in ([], ["-h"], ["--help"]):
+        print(COMPARE_USAGE)
+        return 0 if argv else 2
+    for i, arg in enumerate(argv):
+        if arg == "--edit" or arg.startswith("--edit="):  # its value is the source image: bakeoff's first argument
+            image = [arg.partition("=")[2]] if "=" in arg else argv[i + 1:i + 2]
+            rest = argv[:i] + argv[i + (1 if "=" in arg else 2):]
+            return bakeoff.main([*image, *rest], prog="gen compare --edit")
+    probe = argparse.ArgumentParser(add_help=False)
+    valued = (("-p", "--presets", "--preset"), ("--steps",), ("--cfg",), ("--guidance",), ("--lora-strength",),
+              ("--style",), ("--seeds",), ("--seed",), ("--size",), ("--part",), ("--rows",), ("--label",),
+              ("-n", "--count"), ("--ref",), ("--ref-prompt",), ("--rebuild",))
+    for names in valued:
+        probe.add_argument(*names, action="append")
+    for names in (("-y", "--yes"), ("--no-free",), ("--open",), ("--t2i",), ("-h", "--help")):
+        probe.add_argument(*names, action="store_true")
+    probe.add_argument("prompts", nargs="*")
+    a = probe.parse_intermixed_args(argv)
+    rest = [x for x in argv if x != "--t2i"]
+    if a.rebuild:
+        return bakeoff.main(rest, prog="gen compare")
+    grid = any((a.presets, a.steps, a.cfg, a.guidance, a.lora_strength, a.style, a.seeds, a.part, a.rows))
+    if len(a.prompts) == 1 and grid and not (a.ref or a.ref_prompt):
+        import sweep
+        return sweep.main(rest, prog="gen compare")
+    return bakeoff.main(["--t2i", *rest], prog="gen compare")
+
+
+def wallpaper(argv: list[str]) -> int:
+    """gen wallpaper: today's, its preview, the Windows schedule, or set an image."""
+    cmd, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd in ("today", "preview"):
+        import daily
+        return daily.main(["--show", *rest] if cmd == "preview" else rest)
+    if cmd == "schedule":
+        return subprocess.run(["bash", str(ROOT / "windows" / "daily-task.sh"), *rest]).returncode
+    if cmd == "set" and len(rest) == 1:
+        print("wallpaper set:", set_wallpaper(rest[0]))
+        return 0
+    print(WALLPAPER_USAGE)
+    return 0 if cmd in ("help", "-h", "--help") else 2
+
+
+COMPARE_USAGE = """usage: gen compare "prompt" --preset A,B [--steps 4,8] [--style a,none] [--seeds N]   a grid
+       gen compare "prompt one" "prompt two" [--preset A,B]     the same prompts through several presets
+       gen compare --edit IMAGE "instruction"... [--preset A,B]   the same edits through several presets
+  all take --seed, --open, --label. More options: gen sweep -h (grid), gen bakeoff -h (the others)
+  defaults differ: a grid uses each preset's own size and style, 1 image per cell; several prompts or --edit
+  make 2 images each, with no style, at one size. Per-preset steps: klein=4,8 (grid), klein=4/8 (the others)"""
+
+WALLPAPER_USAGE = """usage: gen wallpaper COMMAND
+  today [--no-set] [--open] ...         make today's wallpaper and set it
+  preview [--date YYYY-MM-DD]           show today's prompt only
+  schedule on [--at HH:MM] [--wake]|off|status|run     the daily Windows task
+  set PATH                              use an image you have"""
 
 
 def main(argv: list[str]) -> int:
@@ -2015,12 +2349,18 @@ def main(argv: list[str]) -> int:
             users = [n for n, p in conf["presets"].items() if name in p.get("styles", [])]
             print(f"{name:14} {st.get('description', '')}" + (f" (default in {', '.join(users)})" if users else ""))
             print(f"{'':14} + {style_text([name], conf)}")
+            for part, text in st.get("parts", {}).items():
+                print(f"{'':14}   part {part} = {text}")
         return 0
     if argv and argv[0] == "recent":
         for r in recent_runs(int(argv[1]) if len(argv) > 1 else 5):
             label = "+".join([r["preset"], *r["styles"]])
             print(f"{label:24} {r['prompt'][:50]:50} {r['run_dir']}")
         return 0
+    if argv and argv[0] == "compare":
+        return compare(argv[1:])
+    if argv and argv[0] == "wallpaper":
+        return wallpaper(argv[1:])
     if argv and argv[0] == "project":
         import projects
         return projects.main(argv[1:])
@@ -2048,11 +2388,13 @@ def main(argv: list[str]) -> int:
         vp.add_argument("path")
         vp.add_argument("-n", "--count", type=int, default=4)
         vp.add_argument("-s", "--strength", type=float,
-                        help="how much may change, 0-1 (default 0.4; 0.85 with --mask)")
+                        help="how much may change, 0-1 (default 0.4; 0.85 with --mask, or the preset's inpaint_denoise)")
         vp.add_argument("--prompt", help="default: the image's own prompt from its sidecar")
         vp.add_argument("--neg", dest="negative")
         vp.add_argument("-p", "--preset", help="default: the image's own preset, else draft")
         vp.add_argument("--mask", help="PNG, white = repaint, black = keep (any size)")
+        vp.add_argument("--box", metavar="X,Y,W,H", help="instead of --mask: repaint this box "
+                        "(pixels, or fractions of the image like 0.1,0.2,0.3,0.4)")
         vp.add_argument("--seed", type=int)
         vp.add_argument("--steps", type=int)
         vp.add_argument("--cfg", type=float)
@@ -2061,7 +2403,7 @@ def main(argv: list[str]) -> int:
         vp.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = vp.parse_args(argv[1:])
         run = vary(a.path, a.count, a.strength, a.prompt, a.negative, a.preset, a.mask,
-                   a.seed, a.steps, a.cfg, a.label, _style_arg(a.styles))
+                   a.seed, a.steps, a.cfg, a.label, _style_arg(a.styles), box=a.box)
         _print_run(run, a.open)
         return 0
     if argv and argv[0] == "edit":
@@ -2073,18 +2415,33 @@ def main(argv: list[str]) -> int:
         ep.add_argument("path")
         ep.add_argument("instruction")
         ep.add_argument("-n", "--count", type=int, default=1, help="edits to make, one seed each (default 1)")
-        ep.add_argument("-p", "--preset", default=EDIT_PRESET)
+        ep.add_argument("-p", "--preset", help=f"default {EDIT_PRESET}; with --box / --mask: the image's own, else draft")
         ep.add_argument("--seed", type=int)
         ep.add_argument("--steps", type=int, help="default from the preset (kontext 20, klein 4, qwen 25)")
         ep.add_argument("-g", "--guidance", type=float, help="kontext only: how strongly to follow the text (2.5)")
         ep.add_argument("--label", help="folder name instead of edit-<image>-<instruction>")
-        _add_style_arg(ep)
+        _add_style_arg(ep, "a [styles.NAME] look to add (default: none; with --box / --mask, the image's own)")
         ep.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
-                        help="-p wallpaper_cast: put the character from this ref into the scene PATH (repeatable; "
-                             "PATH = image 1, refs = image 2, 3..). Re-runs only the cast pass of a daily")
+                        help="a second image for the edit (repeatable; PATH = image 1, refs = image 2, 3..): "
+                             "klein/klein3 take one, qwen many; small symbols/lettering are only roughly copied; wallpaper_cast re-runs only the cast pass of a daily")
+        ep.add_argument("--box", metavar="X,Y,W,H", help="repaint only this box (pixels, or fractions like "
+                        "0.1,0.2,0.3,0.4); the text then says what the box should show")
+        ep.add_argument("--mask", help="like --box, from a PNG: white = repaint, black = keep")
+        ep.add_argument("-s", "--strength", type=float, help="with --box / --mask: how much may change, 0-1")
         ep.add_argument("--open", action="store_true", help="open contact sheet in Windows browser")
         a = ep.parse_args(argv[1:])
-        run = edit(a.path, a.instruction, a.count, a.preset, a.seed, a.steps, a.guidance, a.label,
+        if a.box is not None or a.mask is not None:
+            if a.refs or a.guidance is not None:
+                ep.error("--ref and --guidance don't go with --box / --mask")
+            run = vary(a.path, a.count, a.strength, a.instruction, None, a.preset, a.mask,
+                       a.seed, a.steps, None, a.label, _style_arg(a.styles), box=a.box)
+            _print_run(run, a.open)
+            if not a.preset and run.get("preset"):  # an edited image has no preset of its own: say what drew
+                print(f"repainted with preset {run['preset']} (-p picks another)")
+            return 0
+        if a.strength is not None:
+            ep.error("--strength needs --box or --mask")
+        run = edit(a.path, a.instruction, a.count, a.preset or EDIT_PRESET, a.seed, a.steps, a.guidance, a.label,
                    _style_arg(a.styles), a.refs)
         _print_run(run, a.open)
         return 0
@@ -2094,6 +2451,29 @@ def main(argv: list[str]) -> int:
     if argv and argv[0] == "bakeoff":
         import bakeoff  # lazy: only gen bakeoff needs it
         return bakeoff.main(argv[1:])
+    if argv and argv[0] == "mask":
+        mp = argparse.ArgumentParser(prog="gen mask", description="Make a mask for gen vary --mask: black PNG with a "
+                                     "white box over the part to repaint (e.g. the stand-in in a scene)")
+        mp.add_argument("path", help="the image the mask is for")
+        mp.add_argument("--box", required=True, metavar="X,Y,W,H",
+                        help="pixels, or fractions of the image (0.1,0.2,0.3,0.4)")
+        mp.add_argument("-o", "--out", help="default: PATH-mask.png next to the image (never overwrites one)")
+        a = mp.parse_args(argv[1:])
+        src = to_linux_path(a.path)
+        if not src.is_file():
+            print(f"not a file: {src}", file=sys.stderr)
+            return 1
+        from PIL import Image, ImageOps
+        if not a.out and (default := src.with_name(src.stem + "-mask.png")).exists():
+            print(f"{default} exists (hand-painted?): give -o OUT", file=sys.stderr)
+            return 1
+        try:
+            print(box_mask(ImageOps.exif_transpose(Image.open(src)).size, a.box,
+                           Path(a.out) if a.out else src.with_name(src.stem + "-mask.png")))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
+        return 0
     if argv and argv[0] == "cutout":
         cp = argparse.ArgumentParser(prog="gen cutout",
                                      description="Remove the background -> PATH-transparent.png")
@@ -2155,8 +2535,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--size", help="WxH generation size, e.g. 832x1216")
     ap.add_argument("--steps", type=int)
     ap.add_argument("--cfg", type=float)
+    ap.add_argument("--lora-strength", type=float, metavar="0-2",
+                    help="LoRA presets: this run's strength (default: the preset's lora_strength)")
     ap.add_argument("--label", help="folder name instead of prompt slug")
     _add_style_arg(ap)
+    _add_part_arg(ap)
     ap.add_argument("--ref", action="append", dest="refs", metavar="IMAGE",
                     help="cast presets (wallpaper_cast): a character's ref image to put into the scene (repeatable)")
     ap.add_argument("--cast-prompt", help="cast presets: the edit that puts the refs in (\"image 1\" = the scene, "
@@ -2168,7 +2551,8 @@ def main(argv: list[str]) -> int:
     if a.size:
         w, h = (int(x) for x in a.size.lower().split("x"))
     run = generate(a.prompt, a.preset, a.count, a.seed, a.negative, w, h, a.steps, a.cfg, a.label,
-                   styles=_style_arg(a.styles), refs=a.refs, cast_prompt=a.cast_prompt)
+                   styles=_style_arg(a.styles), refs=a.refs, cast_prompt=a.cast_prompt,
+                   parts=parse_parts(a.parts), lora_strength=a.lora_strength)
     _print_run(run, a.open)
     if a.wallpaper and run["images"]:
         good = [im for im in run["images"] if not im.get("blank")]

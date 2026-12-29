@@ -82,6 +82,8 @@ target_width = 3840
 target_height = 2160
 upscale_model = "RealESRGAN_x4plus.pth"
 suffix = ", wallpaper, wide landscape composition, highly detailed"
+# Only SDXL reads a negative (klein ignores it, Qwen runs at cfg 1).
+negative_extra = ", flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 [presets.wallpaper_ultrawide_sdxl]
 description = "21:9 ultrawide, upscaled to 3440x1440 (SDXL: fast)"
@@ -98,6 +100,8 @@ target_width = 3440
 target_height = 1440
 upscale_model = "RealESRGAN_x4plus.pth"
 suffix = ", ultrawide panoramic wallpaper, highly detailed"
+# Only SDXL reads a negative (klein ignores it, Qwen runs at cfg 1).
+negative_extra = ", flat cartoon, childish storybook, washed out colours, dull grey lighting"
 
 [presets.icon]
 description = "Single centered icon, background removed -> transparent PNG"
@@ -116,11 +120,16 @@ post = ["remove_bg", "keep_largest", "trim"]
 # Styles (#10): a named look, added to the prompt after the preset's suffix. A preset's `styles` are its
 # default; `gen "..." --style NAME` (repeatable, or --style none) replaces them, `gen styles` lists them.
 # Projects copy one into a snippet (gen project set SLUG --snippet style=@synthwave), so a later change here
-# doesn't silently change a project. Qwen runs at cfg 1, so negative_extra only reaches the SDXL presets.
+# doesn't silently change a project. A style has no negative text: that belongs to the preset and the request.
 [styles.synthwave]
 description = "The house look: synthwave/vaporwave magical realism, realistic yet outrageous and funny"
-suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them, glowing pink, magenta and cyan neon accents from signs and lamps, retro 80s sunset colours, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
-negative_extra = "flat cartoon, childish storybook, washed out colours, dull grey lighting"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, {interior}, glowing pink, magenta and cyan neon accents from signs and lamps, {sky}, chrome and wet reflective surfaces, several funny sight gags spread through the scene with room to breathe between them, cinematic lighting, rich saturated colours"
+
+# A/B against synthwave: the same look without the 80s interior props (shag carpet, wood panelling, rattan), which every
+# wallpaper picked up (Þór, 2026-12-23). The setting is left to the scene text; the 80s comes from light, colour and objects.
+[styles.synthwave_open]
+description = "synthwave, no interior props: the setting comes from the scene text (indoors, outdoors, landscapes, streets, skies)"
+suffix = "synthwave vaporwave magical realism, a detailed realistic digital painting of an outrageous, over-the-top and funny scene, like a still from an 80s action movie, set in the 1980s, in whatever setting the scene text names and with its own varied surroundings, glowing pink, magenta and cyan neon accents, a retro 80s sunset or night sky with a big sun or moon, chrome, glossy reflective surfaces and {grid}, cinematic lighting, rich saturated colours"
 
 # Þór's first direction to explore (2026-11-17): 80s/90s digital artefacts as a playful mood, a digital world
 # where anything is possible. The screen look itself (scanlines, softness, colour bleed, warmth) is the crt post
@@ -153,6 +162,15 @@ edge_blur = 2.5    # the edges go soft, px of blur in the corners (none in the c
 description = "The old daily look: cosy, soft, whimsical"
 suffix = "cosy whimsical storybook scene, soft light"
 
+# Named parts (#175): {name} in a style's or preset's suffix, its wording here. gen --part sky="..." swaps one
+# for a run (gen sweep --part sky=default --part sky="..." compares); --part style= / preset= swap the whole text.
+[styles.synthwave.parts]
+interior = "a setting that fits the scene, indoors or outdoors, with 80s details such as shag carpet, wood panelling or rattan only where the setting calls for them"
+sky = "retro 80s sunset colours"
+
+[styles.synthwave_open.parts]
+grid = "glowing grids"
+
 # gen daily (#3): one new wallpaper a day, set as the desktop background (old ones stay in output_dir).
 # Schedule it: windows/daily-task.sh on [--at 06:00]. Preview a day: gen daily --show [--date 2026-12-24].
 # Log: <output_dir>/daily.log. Themes are picked at random from the ones not used recently.
@@ -164,18 +182,21 @@ preset = "wallpaper_cast"
 ref = ""                      # CHARACTER:REF or an image path (relative = under output_dir), or a list of them (one per
                               # character, wallpaper_cast); "" = each cast character's first ref
 # wallpaper_cast: the scene pass's prompt ({stand_ins}, {scene} = theme + a literal style; named styles are added
-# by the preset) and the cast pass's edit ({replace} = "Replace the main character in image 1 with the
-# character from image 2."). "" = the built-in ones in daily.py. stand_in = "" draws the scene empty and
+# by the preset; no full stop at the end, the suffixes follow) and the cast pass's edit ({replace} = the sentences
+# from [daily.wording]; {scene} and {images} can be used too). stand_in = "" draws the scene empty and
 # the edit adds the characters instead.
-scene_prompt = ""
+scene_prompt = "A wide, finished wallpaper image that fills the whole frame: {stand_ins}, {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border"
 stand_in = "a small cute cartoon creature"
-cast_prompt = ""
+# The wording of the cast-only retry that put tulu in on-model (#52), but the whole body: "keep the clothes" kept
+# the stand-in's jeans and sneakers. The lighting line came back once the seed bug (cast_seed) was fixed: tulu
+# came out flat-lit with a dark outline, like a sticker.
+cast_prompt = "{replace} Each one keeps the same place, pose and action and anything it holds, but its whole body from head to feet, face, colours and wings look exactly like its reference image, with no clothes, legs or shoes left over from image 1. It is lit and shaded by the scene's own lights, with no outline, so it looks like part of image 1. Keep everything else in image 1 the same."
 # wallpaper_ref only:
-# With a ref, the prompt is this ({scene} = theme + style, {name} = the cast character); the cast descriptions
+# With a ref, the prompt is this ({scene} = theme + style, {name} = the cast character, {keep} = [daily.wording] keep); the cast descriptions
 # are left out (they ask for a plain white background, so the model copied the ref as-is).
 # The character is part of the action (#52: blended into the scene, not posing in the middle). Other creatures
 # are fine (crab armies, flamingo guards), as long as they don't look like a second copy of the character.
-ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours and its short rounded tail. Any other creatures look clearly different from {name}."
+ref_prompt = "A wide, finished wallpaper image that fills the whole frame: {scene}. The only text in the image is the sign text named in the scene, spelled exactly as given; no other signs, labels or writing. Detailed background, scenery and lighting everywhere, no white or empty background, no border. The character from the reference image appears exactly once, as {name}: busy with the action as part of the scene, not posing in the centre, lit like the rest of the scene, in a new pose, with the same design and colours{keep}. Any other creatures look clearly different from {name}."
 count = 1                     # images per day; the first one becomes the wallpaper
 no_repeat_days = 7            # at least this many days between two uses of a theme (past daily runs)
 # #150: directed scenes, written ahead in batches by a Claude thread (scenes.toml, see its header). They win over
@@ -231,6 +252,29 @@ scifi = ["a robot butler with a tray", "a flickering blue hologram", "a chrome l
 setting = ["a glowing wireframe grid floor stretching to the horizon", "palm trees", "Memphis-pattern walls in pastel squiggles",
            "a lava lamp", "a mall fountain with pennies", "a checkerboard floor", "a mirror ball", "a pink flamingo lawn ornament",
            "a heart-shaped waterbed", "a shag pile carpet", "wood-panelled walls"]
+
+# The daily's other fixed wording (docs/prompts.md). {hero}, {place} ("on the left", ...), {image} (2, 3, ...),
+# {name} (the character), {scene}, {items} and {keep} are filled in.
+[daily.wording]
+# ref_prompt's {keep}: the character's own words (gen char set NAME --keep), left out when it has none
+keep = " and its {keep}"
+# props_per_day items added to a theme. "worked into", not "in the scene" (#150): the model drew a list of objects
+# parked in the middle of the floor.
+props = "{scene}, with {items} worked naturally into the scene"
+# A directed scene (#150) draws a busy tableau, and the scene model ignores a plain stand-in there (the swap then
+# replaced the wrong creature, or two). A distinct "hero" the swap names worked: one swap, the rest untouched.
+hero_stand_in = "a {hero} with big eyes, drawn as a cute chibi figure among the realistic characters"
+hero_replace = "Replace the {hero} in image 1 with the character from image 2."
+# By role, not looks: the scene never draws exactly the stand-in asked for (a man in a mascot head), and an edit
+# told to replace "the small cute cartoon creature" then changed nothing; naming what is really there worked (#52).
+# No character names either: a name the model doesn't know (lil tulu) gives it nothing.
+replace = "Replace the main character in image 1 with the character from image 2."
+replace_each = "Replace the character{place} in image 1 with the character from image {image}."
+# with a stand_in each, the second and later cast characters in the scene
+another = "another one{place}"
+# stand_in = "": nobody in the scene, the edit adds them
+empty = "nobody in it yet"
+add = "Add {name}, the character from image {image}, into the scene from image 1, busy with what happens there."
 
 # wallpaper_cast: a stand-in per cast character instead of stand_in (CHARACTER = "..."). Keep it generic: a tulu
 # look-alike ("chibi Cthulhu with face tentacles...") came out as a creepy realistic Cthulhu in the house style,
@@ -353,6 +397,8 @@ description = "FLUX.2 klein 4B (fp8, 4 steps): text-to-image, and gen edit IMAGE
 model = "FLUX.2 klein 4B"
 workflow = "flux2_klein_t2i.json"
 edit_workflow = "flux2_klein_edit.json"
+edit_ref_workflow = "flux2_klein_edit_ref.json"   # gen edit --ref (#169): the second image
+edit_ref_max = 1
 download = "flux2-klein.sh"
 unet = "flux-2-klein-4b-fp8.safetensors"
 text_encoder = "qwen_3_4b.safetensors"
@@ -371,6 +417,10 @@ description = "FLUX 3 Image Klein 5.6B (bf16, 16 steps): text-to-image, and gen 
 model = "FLUX 3 klein 5.6B"
 workflow = "flux3_klein_t2i.json"
 edit_workflow = "flux3_klein_edit.json"
+edit_ref_workflow = "flux3_klein_edit_ref.json"
+edit_ref_max = 1
+inpaint_workflow = "flux3_klein_inpaint.json"   # #56: gen vary SCENE --mask M -p klein3 (no LoRA yet)
+inpaint_denoise = 1.0
 download = "flux3-klein.sh"
 unet = "flux3-image-klein-bf16.safetensors"
 text_encoder = "qwen3vl_4b_bf16.safetensors"
@@ -530,6 +580,63 @@ upscale_model = "RealESRGAN_x4plus.pth"
 target_width = 3840
 target_height = 2160
 
+# Test: the klein 4B tulu LoRA (trained on the Base model, #134 v7 @ 2000) on the distilled klein. Copy the file into
+# ~/comfyui/models/loras/ first (see docs/lora-wallpapers.md). The scene is drawn WITH the LoRA; `trigger` puts `tulu_lora` in the prompt;
+# Experimental. It also has an edit graph (use --style none; about 1 MP, no upscale); a hero swap with it did not work in one test.
+[presets.wallpaper_klein_lora]
+description = "16:9 wallpaper (4K), FLUX.2 klein 4B + the tulu LoRA (trigger tulu_lora), experimental"
+styles = ["synthwave_open"]
+# The prompt starts with `trigger` and the character's features (gen char set tulu --features "..."): the v7
+# captions name them, and a feature the prompt leaves out is optional (no tentacles without it). Not "chubby": too round.
+# Framing is left to the prompt ("wide shot, small in the frame" made tulu too small to recognise in the 2026-12-23 A/B).
+character = "tulu"
+trigger = "tulu_lora"
+model = "FLUX.2 klein 4B + tulu LoRA"
+workflow = "flux2_klein_lora_upscale.json"
+edit_workflow = "flux2_klein_lora_edit.json"
+# #56: gen vary SCENE --box X,Y,W,H -p wallpaper_klein_lora --prompt "tulu_lora, ..." repaints only the box (or --mask PNG)
+inpaint_workflow = "flux2_klein_lora_inpaint.json"
+inpaint_denoise = 1.0
+download = "flux2-klein.sh"
+unet = "flux-2-klein-4b-fp8.safetensors"
+text_encoder = "qwen_3_4b.safetensors"
+vae = "flux2-vae.safetensors"
+lora = "tulu_klein4b_v7.safetensors"
+lora_strength = 1.0
+width = 1536                    # exactly 16:9 (multiples of 16), so the 4K scale crops nothing
+height = 864
+steps = 8
+upscale_model = "RealESRGAN_x4plus.pth"
+target_width = 3840
+target_height = 2160
+
+# The klein3 tulu LoRA (training/configs/klein3-v2.yaml, PR #171) on the distilled klein3: wallpaper_klein_lora's twin, to tune and
+# compare. Copy the file into ~/comfyui/models/loras/ first (docs/lora-wallpapers.md). Untested: whether ComfyUI loads it.
+# Sampler settings are [presets.klein3]'s.
+[presets.wallpaper_klein3_lora]
+description = "16:9 wallpaper (4K), FLUX 3 klein 5.6B + the tulu LoRA (trigger tulu_lora), experimental"
+styles = ["synthwave_open"]
+character = "tulu"
+trigger = "tulu_lora"
+model = "FLUX 3 klein 5.6B + tulu LoRA"
+workflow = "flux3_klein_lora_upscale.json"
+edit_workflow = "flux3_klein_lora_edit.json"
+inpaint_workflow = "flux3_klein_lora_inpaint.json"
+inpaint_denoise = 1.0
+download = "flux3-klein.sh"
+unet = "flux3-image-klein-bf16.safetensors"
+text_encoder = "qwen3vl_4b_bf16.safetensors"
+vae = "flux2-vae.safetensors"
+lora = "tulu_klein3_v2.safetensors"
+lora_strength = 1.0
+shift = 2.77259
+width = 1536
+height = 864
+steps = 16
+upscale_model = "RealESRGAN_x4plus.pth"
+target_width = 3840
+target_height = 2160
+
 # Qwen-Image-2.1 7B (~30 GB of bf16 files, Qwen Research licence): ~/imagegen/models/qwen-image-2.1.sh
 # weight_dtype loads the bf16 diffusion model as fp8 (half the VRAM). Not int8: int8 renders black here.
 # resolution = the edit's pixel budget (1024 = ~1 MP; the model goes up to 2048). cfg 1 ignores the negative.
@@ -538,6 +645,7 @@ description = "Qwen-Image-2.1 7B (fp8 at load): text-to-image, and gen edit IMAG
 model = "Qwen-Image 2.1"
 workflow = "qwen_image_21_t2i.json"
 edit_workflow = "qwen_image_21_edit.json"
+edit_ref_workflow = "qwen_image_21_edit_ref.json"   # images 2.. (no edit_ref_max: up to MAX_REFS)
 download = "qwen-image-2.1.sh"
 unet = "qwen_image_2.1_bf16.safetensors"
 weight_dtype = "fp8_e4m3fn"
@@ -556,6 +664,7 @@ description = "Qwen-Image-2.1 with the fp8 text encoder (less RAM): text-to-imag
 model = "Qwen-Image 2.1 (fp8 encoder)"
 workflow = "qwen_image_21_t2i.json"
 edit_workflow = "qwen_image_21_edit.json"
+edit_ref_workflow = "qwen_image_21_edit_ref.json"   # images 2.. (no edit_ref_max: up to MAX_REFS)
 download = "qwen3vl-8b-fp8.sh"
 unet = "qwen_image_2.1_bf16.safetensors"
 weight_dtype = "fp8_e4m3fn"
@@ -569,7 +678,7 @@ cfg = 1.0
 
 # Character stages (#68, first iteration; docs/character-stages.md). A character is in one stage at a time
 # (gen char set NAME --stage converge); its projects' boards get one Generate button per stage, and
-# `gen project gen SLUG --stage [S]` runs one. Stage passes use the stage's preset (not the project's preset/params).
+# `gen project draw SLUG --stage [S]` runs one. Stage passes use the stage's preset (not the project's preset/params).
 # mode: text = cast descriptions + project prompt; edit = an edit preset changes one image (the selected board
 # image, else the character's first ref); img2img = like edit but with `strength` (needs an img2img preset).
 # instruction: the edit prompt; {text} = what you type on the board, else one of `ideas` per image
@@ -593,3 +702,8 @@ preset = "klein"
 count = 2
 needs_text = true             # one targeted fix per pass, typed on the board
 instruction = "{text}. Keep everything else exactly the same: the same character, pose, colours and background."
+
+# gen bakeoff --t2i --ref: what each ref prompt is wrapped in. The ref is the character sheet, the prompt is the
+# scene. From the daily wallpaper work (#3): without it klein copied the ref as-is, white background included.
+[bakeoff]
+ref_prompt = "{scene} The character from the reference image appears exactly once, with the same design and colours, in a new pose that fits the scene. The scene fills the whole frame: no white or empty background."

@@ -16,7 +16,7 @@
   Character stages (#68): a project that casts a character gets a stage row: the character's stage
   (a select; served, it moves the character to another stage) and one Generate button per stage
   (explore = text, converge = edits of the selected image or the character's ref, polish = edits with
-  the fix typed in the text field). Unserved, those buttons copy the `gen project gen --stage` command.
+  the fix typed in the text field). Unserved, those buttons copy the `gen project draw --stage` command.
   Passes are grouped by the project version they were made from, newest first. The History button (h)
   lists every version, including the ones without a pass.
 -->
@@ -388,7 +388,7 @@ function renderPasses() {
       el("div", { className: "grid", style: "margin-top:8px" }, ...B.others.map((im) => card(im)))));
   }
   if (!B.passes.length && !B.others.length) {
-    out.push(el("p", { className: "empty", textContent: LIVE ? "No passes yet: press Generate 4 more." : `No passes yet. Run one with: gen project gen ${B.slug}` }));
+    out.push(el("p", { className: "empty", textContent: LIVE ? "No passes yet: press Generate 4 more." : `No passes yet. Run one with: gen project draw ${B.slug}` }));
   }
   $("main").replaceChildren(...out);
 }
@@ -436,7 +436,7 @@ function renderSource() {
 }
 const stageNames = () => Object.keys((B.stage && B.stage.stages) || {});
 function stageCmd(stage, text) {
-  return `gen project gen ${B.slug} --stage ${stage}` + (stage !== "explore" && source ? ` --from ${source}` : "")
+  return `gen project draw ${B.slug} --stage ${stage}` + (stage !== "explore" && source ? ` --from ${source}` : "")
     + (text ? ` --text ${shq(text)}` : "");
 }
 async function genStage(stage) {

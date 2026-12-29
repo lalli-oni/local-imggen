@@ -31,10 +31,11 @@ MODES = [("workflow", {"ref"}),  # ref: a cast workflow's ref images (#52), one 
          ("inpaint_workflow", {"image", "denoise", "mask"})]
 # Presets with an edit_workflow also run in this mode (edit-only ones have no workflow).
 EDIT_MODE = ("edit_workflow", {"image", "width", "height", "ref"})  # ref: a cast edit (#52)
+EDIT_REF_MODE = ("edit_ref_workflow", {"image", "width", "height", "ref"})  # gen edit --ref (#169)
 # Which ComfyUI model folder each model-like preset key lives in.
 MODEL_KEYS = {"checkpoint": "checkpoints", "upscale_model": "upscale_models", "unet": "diffusion_models",
               "clip_l": "text_encoders", "t5": "text_encoders", "text_encoder": "text_encoders", "vae": "vae",
-              "ipadapter_model": "ipadapter", "clip_vision": "clip_vision"}
+              "ipadapter_model": "ipadapter", "clip_vision": "clip_vision", "lora": "loras"}
 MODELS_DIR = "~/imagegen/models"  # where a preset's `download` script lives
 GATED_SCRIPTS = {"flux3-klein.sh"}  # Hugging Face repos that need a licence click + a read token (#95)
 HF_TOKEN_HINT = " (gated: accept the licence on Hugging Face and save a read token in ~/.cache/huggingface/token first)"
@@ -45,7 +46,7 @@ def _modes(p: dict) -> list[tuple[str, str | None, set[str]]]:
     it has those graphs (imagegen.mode_workflow), and edit if it has an edit_workflow."""
     out = [(key, imagegen.mode_workflow(p, key), extra) for key, extra in MODES]
     out = [m for m in out if m[1] is not None or m[0] in p]  # a key set to "" stays, so it gets reported
-    return out + ([(EDIT_MODE[0], p[EDIT_MODE[0]], EDIT_MODE[1])] if EDIT_MODE[0] in p else [])
+    return out + [(m[0], p[m[0]], m[1]) for m in (EDIT_MODE, EDIT_REF_MODE) if m[0] in p]
 
 
 def _check(name: str, status: str, detail: str, fix: str | None = None) -> dict:
@@ -162,7 +163,7 @@ def _placeholders(p: dict, edit: bool) -> set[str]:
     """{{keys}} used by the preset's edit workflow (edit=True) or by its other workflows."""
     keys: set[str] = set()
     for key, wf_name, _ in _modes(p):
-        if (key == EDIT_MODE[0]) == edit and wf_name:
+        if (key in (EDIT_MODE[0], EDIT_REF_MODE[0])) == edit and wf_name:
             try:
                 keys |= set(imagegen._PLACEHOLDER.findall((imagegen.ROOT / "workflows" / wf_name).read_text()))
             except OSError:
@@ -201,8 +202,10 @@ def check_models(conf: dict, api_up: bool) -> list[dict]:
                     f"put it in {COMFY_DIR / 'models' / folder}/"
                 if scripts and scripts <= GATED_SCRIPTS:  # an ungated script that has it needs no token
                     fix += HF_TOKEN_HINT
+                if folder == "loras":  # trained on tulu (#134), no download script has it
+                    fix = f"copy it into {COMFY_DIR / 'models' / folder}/ (docs/lora-wallpapers.md)"
                 out.append(_check(f"model {name}", "warn", f"missing from {folder} ({source}); "
-                                  "only opt-in presets need it", f"opt-in download: {fix}"))
+                                  "only opt-in presets need it", fix if folder == "loras" else f"opt-in download: {fix}"))
     # rembg: used by the icon preset's remove_bg step and by `gen cutout`
     u2 = Path(os.environ.get("U2NET_HOME", Path.home() / ".u2net")).expanduser() / "u2net.onnx"
     if u2.is_file():
@@ -238,7 +241,7 @@ def check_workflows(conf: dict) -> list[dict]:
             problems.append("no workflow or edit_workflow set")
         for key, wf_name, extra in _modes(p):
             # generate() adds checkpoint only outside edit mode (unless the preset sets it)
-            mode_have = have - {"checkpoint"} if key == EDIT_MODE[0] and "checkpoint" not in p else have
+            mode_have = have - {"checkpoint"} if key in (EDIT_MODE[0], EDIT_REF_MODE[0]) and "checkpoint" not in p else have
             if not wf_name:
                 problems.append(f"no {key} set")
                 continue
@@ -282,7 +285,7 @@ def check_nodes(conf: dict, url: str) -> dict:
             for node in wf.values():
                 if isinstance(node, dict) and "class_type" in node:
                     classes.setdefault(node["class_type"], set()).add(wf_name)
-                    if key != EDIT_MODE[0] and "download" not in p:
+                    if key not in (EDIT_MODE[0], EDIT_REF_MODE[0]) and "download" not in p:
                         required.add(node["class_type"])
     try:
         available = _get_json(f"{url.rstrip('/')}/object_info", timeout=30)

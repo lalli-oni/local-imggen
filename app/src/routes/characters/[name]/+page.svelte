@@ -54,6 +54,8 @@
 			<section class="panel section">
 				<h3>Description</h3>
 				<p class="desc">{c.description || '(none)'}</p>
+				{#if c.features}<p class="small"><span class="muted">features</span> {c.features}</p>{/if}
+				{#if c.keep}<p class="small"><span class="muted">keep</span> {c.keep}</p>{/if}
 				{#if c.palette.length}
 					<div class="swatches">
 						{#each c.palette as col (col)}<span class="swatch" style:background={col} title={col}></span>{/each}

@@ -59,15 +59,17 @@ def list_presets() -> dict:
         target = _target_size(p)
         out[name] = {"description": p.get("description", ""), "size": f"{p['width']}x{p['height']}",
                      **({"output_size": target} if target else {}),
-                     **({"styles": p["styles"]} if p.get("styles") else {})}
+                     **({"styles": p["styles"]} if p.get("styles") else {}),
+                     **({k: p[k] for k in ("lora", "lora_strength")} if "lora" in p else {})}
     return out
 
 
 @mcp.tool()
 def list_styles() -> dict:
     """Looks ([styles.NAME] in config.toml) for generate(styles=[...]) or a project snippet "@NAME":
-    {name: {description, text}}. A preset's own default styles are in list_presets."""
-    return {name: {"description": st.get("description", ""), "text": imagegen.style_text([name])}
+    {name: {description, text, parts?}}. parts: named pieces of the text that generate(parts=) can swap. A preset's own default styles are in list_presets."""
+    return {name: {"description": st.get("description", ""), "text": imagegen.style_text([name]),
+                   **({"parts": st["parts"]} if st.get("parts") else {})}
             for name, st in imagegen.list_styles().items()}
 
 
@@ -101,8 +103,9 @@ def _wait_and_report(job_id: str, wait: float) -> list:
     summary = {"job_id": job_id, "status": "done", "elapsed_s": round(time.time() - job["started"]),
                "run_dir_windows": run["run_dir_windows"], "contact_sheet_windows": run["contact_sheet_windows"],
                "base_seed": run["base_seed"], "timing": (run.get("timing") or {}).get("summary"),
-               "images": [{"path": im["path"], "windows_path": im.get("windows_path"), "seed": im["seed"]}
-                          for im in run["images"]]}
+               "images": [{"path": im["path"], "windows_path": im.get("windows_path"), "seed": im["seed"],
+                           **{k: im[k] for k in ("scene", "blank") if im.get(k)}} for im in run["images"]],
+               **({"daily": run["daily"]} if run.get("daily") else {})}
     out: list = [summary]
     if job["preview"]:
         out += [_thumb(im["path"]) for im in run["images"]]
@@ -113,11 +116,16 @@ def _wait_and_report(job_id: str, wait: float) -> list:
 def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | None = None,
              negative: str | None = None, width: int | None = None, height: int | None = None,
              steps: int | None = None, preview: bool = True, styles: list[str] | None = None,
-             refs: list[str] | None = None, cast_prompt: str | None = None) -> list:
+             refs: list[str] | None = None, cast_prompt: str | None = None,
+             parts: dict[str, str] | None = None, lora_strength: float | None = None) -> list:
     """Generate images with a preset. count 1-8 uses consecutive seeds (seed, seed+1, ...).
 
     styles: looks from list_styles() added to the prompt (default: the preset's own, its "styles" in
     list_presets, e.g. synthwave on the wallpaper presets; [] = none).
+    parts: {name: new text} swaps a named part of a style or preset for this run (names in list_styles;
+    "style" / "preset" swap the whole text). Positive wording: most models ignore "no X".
+    lora_strength: 0-2, this run only, for a preset with a LoRA (list_presets shows "lora"); default the
+    preset's own. Other presets: an error.
     refs / cast_prompt: for wallpaper_cast (scene first, then cast): the prompt describes the scene, refs are
     character ref images (Linux or Windows paths) and cast_prompt the edit that puts them in ("image 1" = the
     scene, "image 2".. = the refs; default the preset's). ~6 min an image; the scene is kept as *-scene.png.
@@ -129,8 +137,24 @@ def generate(prompt: str, preset: str = "draft", count: int = 1, seed: int | Non
     """
     kwargs = dict(prompt=prompt, preset=preset, count=min(max(1, count), MAX_COUNT), seed=seed,
                   negative=negative, width=width, height=height, steps=steps, styles=styles,
-                  refs=refs, cast_prompt=cast_prompt)
+                  refs=refs, cast_prompt=cast_prompt, parts=parts, lora_strength=lora_strength)
     return _start(imagegen.generate, kwargs, preview)
+
+
+@mcp.tool()
+def daily_test(date: str | None = None, parts: dict[str, str] | None = None, seed: int | None = None,
+               preview: bool = True) -> list:
+    """Make the daily wallpaper as a test, with [daily] in config.toml (theme, cast, style, preset).
+
+    It never sets the wallpaper, and the run doesn't count in the no-repeat history, so it uses up no theme.
+    date: "YYYY-MM-DD" to make another day's (default today). The date picks the theme, so the same date and
+    seed give the same prompt for comparing a change (unless a real daily ran in between).
+    parts: {name: new text} swaps a named part of the style or preset, as in generate.
+    The result's "daily" has the theme; a cast preset's images also list the "scene" before the cast pass.
+    Same waiting/job_id behaviour as generate (the default preset takes ~6 min an image): poll get_job.
+    """
+    import daily
+    return _start(daily.test_run, dict(day=date, parts=parts, seed=seed), preview)
 
 
 def _start(fn, kwargs: dict, preview: bool) -> list:
@@ -144,18 +168,21 @@ def _start(fn, kwargs: dict, preview: bool) -> list:
 @mcp.tool()
 def vary(path: str, count: int = 4, strength: float | None = None, prompt: str | None = None,
          negative: str | None = None, preset: str | None = None, mask: str | None = None,
-         seed: int | None = None, preview: bool = True, styles: list[str] | None = None) -> list:
+         seed: int | None = None, preview: bool = True, styles: list[str] | None = None,
+         box: str | None = None) -> list:
     """Variations of an existing image (img2img), or inpaint with a mask. path/mask: Linux or Windows paths.
 
-    strength = how much may change, 0-1 (default 0.4; 0.85 with a mask). ~0.25 keeps the composition,
+    strength = how much may change, 0-1 (default 0.4; 0.85 with a mask, or the preset's inpaint_denoise). ~0.25 keeps the composition,
     ~0.6+ reinterprets it. mask: white = repaint, black = keep; pixels away from the (slightly feathered)
-    mask edge are kept. Output is ~1 MP (source aspect), except wallpaper presets which upscale.
+    mask edge are kept. box="x,y,w,h" (pixels, or fractions of the image) is a mask without a file.
+    Output is ~1 MP (source aspect), except SDXL wallpaper presets which upscale
+    (klein inpaint does not).
     prompt/preset/negative/styles default to the image's sidecar JSON; an outside image needs a prompt.
     styles: list_styles() looks ([] = none).
     Same waiting/job_id behaviour as generate.
     """
     kwargs = dict(path=path, count=min(max(1, count), MAX_COUNT), strength=strength, prompt=prompt,
-                  negative=negative, preset=preset, mask=mask, seed=seed, styles=styles)
+                  negative=negative, preset=preset, mask=mask, seed=seed, styles=styles, box=box)
     return _start(imagegen.vary, kwargs, preview)
 
 
@@ -178,9 +205,11 @@ def edit(path: str, instruction: str, count: int = 1, seed: int | None = None, s
     "qwen" (Qwen-Image-2.1, follows text most literally but 2-9 min per image).
     Same waiting/job_id behaviour as generate, so poll get_job.
     Needs the preset's opt-in models (doctor shows them as warn if missing).
-    styles: list_styles() looks added to the instruction (default: the preset's own, e.g. synthwave on
-    wallpaper_ref; [] = none).
-    refs: with preset "wallpaper_cast", redo only the cast pass on a saved scene (NN-seedS-scene.png): ref
+    styles: list_styles() looks added to the instruction. By default an edit gets nothing added (no preset
+    text, no style), so put what you want into the instruction.
+    refs: a second image for the edit (a prop, rune, outfit, pose): path is image 1, refs are images 2.., named in
+    the instruction ("Replace the rune on the book in image 1 with the shape in image 2"). klein and klein3 take
+    one ref, qwen many. A small symbol or lettering is only roughly copied: don't use a ref to fix text. With preset "wallpaper_cast", redo only the cast pass on a saved scene (NN-seedS-scene.png): ref
     images of the characters, as image 2, 3...; e.g. "Replace the main character in image 1 with the character
     from image 2." ({images} = "image 2" / "images 2 and 3").
     """
@@ -193,14 +222,16 @@ def edit(path: str, instruction: str, count: int = 1, seed: int | None = None, s
 def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict[str, list[int]] | None = None,
           cfg: list[float] | None = None, guidance: list[float] | None = None, styles: list[str] | None = None,
           seeds: int = 1, seed: int | None = None, width: int | None = None, height: int | None = None,
-          rows: str | None = None, confirm: bool = False, preview: bool = False) -> list:
+          rows: str | None = None, confirm: bool = False, preview: bool = False,
+          parts: dict[str, list[str]] | None = None, lora_strength: list[float] | None = None) -> list:
     """Compare settings or models: one prompt over a grid, as a labelled contact sheet (#17).
 
     Every argument that gets more than one value is an axis; the images are the product (same prompt and the same
     seeds in every cell). presets = models to compare (e.g. ["klein", "qwen"], default ["draft"]), steps (a list for every model, or {"klein": [4, 8], "qwen": [15, 25]} per model, #94), cfg
-    (SDXL/Qwen), guidance (no text-to-image preset takes it yet), styles (list_styles names, "none", "a+b"; default each preset's own look, give
+    (SDXL/Qwen), guidance (no text-to-image preset takes it yet), lora_strength (LoRA presets only, 0-2), styles (list_styles names, "none", "a+b"; default each preset's own look, give
     ["none"] plus one more to compare, or one value "none" to give every model the bare prompt), seeds = how many seeds
-    (base, base+1, ...; rows share one). A setting a model has no input for (klein: cfg) is rendered once and the other
+    (base, base+1, ...; rows share one). parts = {name: [texts]} compares wordings of a named prompt part
+    ("default" = the config's). A setting a model has no input for (klein: cfg) is rendered once and the other
     values are skipped. width and height together fix the size of every cell. rows: the axis down the side (default
     seed if it varies, else the first of model, style, steps, cfg, guidance).
     More than 16 images needs confirm=True (it can take a long time: Qwen is minutes an image).
@@ -212,7 +243,7 @@ def sweep(prompt: str, presets: list[str] | None = None, steps: list[int] | dict
     import sweep as sweep_mod
     kwargs = dict(prompt=prompt, presets=presets or ["draft"], steps=steps, cfg=cfg, guidance=guidance,
                   styles=styles, seeds=seeds, seed=seed, size=(width, height) if width else None, rows=rows,
-                  confirm=confirm)
+                  confirm=confirm, parts=parts, lora_strength=lora_strength)
     return _start(sweep_mod.sweep, kwargs, preview)
 
 
@@ -463,11 +494,14 @@ def character_get(name: str, preview: bool = False) -> list:
 
 @mcp.tool()
 def character_new(name: str, description: str, title: str | None = None,
-                  palette: list[str] | None = None, refs: dict | None = None) -> dict:
+                  palette: list[str] | None = None, refs: dict | None = None,
+                  features: str | None = None, keep: str | None = None) -> dict:
     """Create a shared character (v1). description: the prompt text that draws it (traits, colours,
-    style); refs: {name: image path}. Cast it with project_new(cast=[name]), or project_update(cast={name: None}) later."""
+    style); refs: {name: image path}. features: what a LoRA preset's prompt must name to draw them;
+    keep: what a redraw from their ref tends to lose. Cast it with project_new(cast=[name]), or project_update(cast={name: None}) later."""
     import characters
-    kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs).items() if v is not None}
+    kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs,
+                                features=features, keep=keep).items() if v is not None}
     characters.new(name, title, "claude", **kw)
     return characters.summary(name)
 
@@ -475,13 +509,16 @@ def character_new(name: str, description: str, title: str | None = None,
 @mcp.tool()
 def character_update(name: str, note: str, description: str | None = None,
                      palette: list[str] | None = None, refs: dict | None = None,
-                     drop_refs: list[str] | None = None, stage: str | None = None) -> dict:
+                     drop_refs: list[str] | None = None, stage: str | None = None,
+                     features: str | None = None, keep: str | None = None) -> dict:
     """Change a character; creates a new character version with your note. Every asset that shows it,
     in every project that casts it (unless pinned), goes stale. Only on the user's request.
-    stage: explore / converge / polish (docs/character-stages.md); a stage change alone stales nothing."""
+    stage: explore / converge / polish (docs/character-stages.md). features / keep: see character_new.
+    A change to stage, features or keep alone stales nothing."""
     import characters
     kw = {k: v for k, v in dict(description=description, palette=palette, refs=refs,
-                                drop_refs=drop_refs, stage=stage).items() if v is not None}
+                                drop_refs=drop_refs, stage=stage,
+                                features=features, keep=keep).items() if v is not None}
     return characters.set_state(name, note, "claude", **kw)
 
 

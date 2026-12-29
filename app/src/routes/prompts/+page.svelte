@@ -21,11 +21,11 @@
 			.map(([cat, items]) => ({ cat, items: items.filter((i) => has(i, cat)) }))
 			.filter((p) => p.items.length)
 	);
-	const styles = $derived(data.styles.filter((s) => has(s.name, s.description, s.suffix, s.negative_extra)));
+	const styles = $derived(data.styles.filter((s) => has(s.name, s.description, s.suffix)));
 	const presets = $derived(
-		data.presets.filter((p) => has(p.name, p.description, p.model, p.suffix, p.negative_extra))
+		data.presets.filter((p) => has(p.name, p.description, p.model, p.suffix, p.negative_extra, p.trigger, p.character))
 	);
-	const characters = $derived(data.characters.filter((c) => has(c.name, c.title, c.description)));
+	const characters = $derived(data.characters.filter((c) => has(c.name, c.title, c.description, c.features, c.keep)));
 	const projects = $derived(
 		data.projects.filter((p) =>
 			has(p.slug, p.title, p.prompt, ...Object.entries(p.snippets).flat())
@@ -139,7 +139,6 @@
 					</div>
 					{#if s.description}<p class="small muted">{s.description}</p>{/if}
 					<p class="prompt">{s.suffix}</p>
-					{#if s.negative_extra}<p class="small muted">avoid: {s.negative_extra}</p>{/if}
 					{#if s.presets.length}<p class="small muted">default for {s.presets.join(', ')}</p>{/if}
 				</div>
 			{/each}
@@ -159,6 +158,7 @@
 					</div>
 					<span class="small muted">{p.description}</span>
 					{#if p.styles.length}<span class="small">styles: {p.styles.join(', ')}</span>{/if}
+					{#if p.character}<span class="small">starts with: <code>{p.trigger ? `${p.trigger}, ` : ''}{p.character}'s features</code></span>{/if}
 					{#if p.suffix}<span class="small">adds: <code>{p.suffix}</code></span>{/if}
 					{#if p.negative_extra}<span class="small muted">avoid: <code>{p.negative_extra}</code></span>{/if}
 				</li>
@@ -169,13 +169,9 @@
 	<section id="templates" class="section">
 		<h2>Daily templates</h2>
 		{#each [['Scene pass', data.templates.scene_prompt], ['Cast pass', data.templates.cast_prompt], ['Ref prompt', data.templates.ref_prompt]] as [label, t] (label)}
-			{@const tpl = t as { text: string; custom: boolean }}
 			<div class="panel">
-				<div class="row">
-					<h3>{label}</h3>
-					<span class="chip">{tpl.custom ? 'from config.toml' : 'built in'}</span>
-				</div>
-				<p class="prompt">{tpl.text || '(empty)'}</p>
+				<h3>{label}</h3>
+				<p class="prompt">{t || '(empty)'}</p>
 			</div>
 		{/each}
 		<div class="panel">
@@ -217,6 +213,8 @@
 						<StageBadge stage={c.stage} />
 					</div>
 					<p class="prompt">{c.description || '(no description yet)'}</p>
+					{#if c.features}<p class="small"><strong>features</strong>: <span class="muted">{c.features}</span></p>{/if}
+					{#if c.keep}<p class="small"><strong>keep</strong>: <span class="muted">{c.keep}</span></p>{/if}
 					{#if c.projects.length}<p class="small muted">in {c.projects.join(', ')}</p>{/if}
 				</div>
 			{/each}

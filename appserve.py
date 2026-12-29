@@ -57,7 +57,7 @@ class BadRequest(ValueError):
 
 
 _RUN_NAME = re.compile(r"^(\d{6})-(.+)$")
-_LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (ok|FAILED)\b[:,]?\s*(.*)$")
+_LOG_LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (test: )?(ok|FAILED)\b[:,]?\s*(.*)$")
 
 
 class Paths:
@@ -122,7 +122,14 @@ class RunIndex:
         return [s for f in files if (s := self.get(f))]
 
 
+def _is_test(run: dict) -> bool:
+    """A daily_test run (#182): it was never a wallpaper and doesn't count as a use of its theme."""
+    return isinstance(run.get("daily"), dict) and bool(run["daily"].get("test"))
+
+
 def is_wallpaper(run: dict) -> bool:
+    if _is_test(run):
+        return False
     return bool(run.get("daily")) or str(run.get("preset", "")).startswith("wallpaper")
 
 
@@ -138,7 +145,7 @@ def run_summary(f: Path, paths: Paths) -> dict:
                        **({"blank": True} if im.get("blank") else {}),
                        **({"scene": paths.url(d / Path(im["scene"]).name)} if im.get("scene") else {}),
                        **({"prompt": im["prompt"]} if im.get("prompt") else {})})
-    daily = r.get("daily") if isinstance(r.get("daily"), dict) else None
+    daily = r.get("daily") if isinstance(r.get("daily"), dict) and not _is_test(r) else None
     return {"id": f"{d.parent.name}/{d.name}", "date": d.parent.name,
             "time": f"{hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}" if hhmmss else "",
             "label": label, "preset": r.get("preset"), "styles": r.get("styles") or [], "prompt": r.get("prompt"),
@@ -207,7 +214,8 @@ def daily_log(paths: Paths, n: int = LOG_LINES) -> list[dict]:
     out = []
     for line in reversed(lines[-n:]):
         m = _LOG_LINE.match(line)
-        out.append({"at": m.group(1), "ok": m.group(2) == "ok", "text": m.group(3)} if m
+        out.append({"at": m.group(1), "ok": m.group(3) == "ok",
+                    "text": (m.group(2) or "") + m.group(4)} if m
                    else {"at": None, "ok": None, "text": line})
     return out
 
@@ -307,7 +315,8 @@ def character_detail(name: str, paths: Paths) -> dict:
 
     st = ch["state"]
     return {"name": name, "title": ch["title"], "version": ch["version"], "stage": stages.character_stage(ch),
-            "description": st.get("description", ""), "palette": st.get("palette") or [], "refs": refs(st),
+            "description": st.get("description", ""), "features": st.get("features", ""), "keep": st.get("keep", ""),
+            "palette": st.get("palette") or [], "refs": refs(st),
             "used_by": characters.used_by(name), "tunnel_unlocked": tunlocks.is_unlocked("character", name),
             "versions": [{"version": v["version"], "at": v["at"], "author": v["author"], "note": v["note"],
                           "changed": v["changed"], "stage": v["state"].get("stage", "explore"),
@@ -391,10 +400,6 @@ def prompts_overview(index: RunIndex) -> dict:
     presets = conf.get("presets", {})
     styles = imagegen.list_styles(conf)
 
-    def builtin(key: str, default: str) -> dict:
-        custom = str(d.get(key) or "").strip()
-        return {"text": custom or default, "custom": bool(custom)}
-
     daily_preset = d.get("preset", "wallpaper_cast")
     style = str(d.get("style") or "").strip()  # like daily.settings: blank = the preset's styles
     out = {
@@ -406,23 +411,22 @@ def prompts_overview(index: RunIndex) -> dict:
                    "months": {k: _theme_rows(_texts(v), used) for k, v in (d.get("months") or {}).items()},
                    "weekdays": {k: _theme_rows(_texts(v), used) for k, v in (d.get("weekdays") or {}).items()}},
         "props": {k: _texts(v) for k, v in (d.get("props") or {}).items()},
-        "styles": [{"name": n, "description": s.get("description", ""), "suffix": s.get("suffix", ""),
-                    "negative_extra": s.get("negative_extra", ""), "post": s.get("post", []),
+        "styles": [{"name": n, "description": s.get("description", ""), "suffix": imagegen.default_text(s, f"style {n}"),
+                    "post": s.get("post", []),
                     "presets": sorted(k for k, p in presets.items() if n in imagegen.split_styles(p.get("styles"))),
                     "daily": n in (imagegen.split_styles(style) if style
                                    else imagegen.split_styles(presets.get(daily_preset, {}).get("styles")))}
                    for n, s in styles.items()],
         "presets": [{"name": n, "description": p.get("description", ""), "model": p.get("model"),
                      "kind": "edit" if "edit_workflow" in p and "workflow" not in p else "image",
-                     "styles": imagegen.split_styles(p.get("styles")), "suffix": p.get("suffix", ""),
+                     "styles": imagegen.split_styles(p.get("styles")), "suffix": imagegen.default_text(p, f"preset {n}"),
                      "negative_extra": p.get("negative_extra", ""), "post": p.get("post", []),
+                     "character": p.get("character"), "trigger": p.get("trigger"),
                      "size": f"{p['width']}x{p['height']}" if "width" in p and "height" in p else None,
                      "daily": n == daily_preset}
                     for n, p in presets.items()],
-        "templates": {"scene_prompt": builtin("scene_prompt", daily.SCENE_PROMPT),
-                      "cast_prompt": builtin("cast_prompt", daily.CAST_PROMPT),
-                      "ref_prompt": {"text": str(d.get("ref_prompt") or ""), "custom": bool(d.get("ref_prompt"))},
-                      "stand_in": str(d.get("stand_in", daily.STAND_IN) or ""),  # "" = nobody in the scene
+        "templates": {**{k: str(d.get(k) or "") for k in ("scene_prompt", "cast_prompt", "ref_prompt")},
+                      "stand_in": str(d.get("stand_in") or ""),  # "" = nobody in the scene
                       "stand_ins": {k: str(v) for k, v in (d.get("stand_ins") or {}).items()}},
         "stages": [], "characters": [], "projects": [], "errors": errors,
     }
@@ -439,6 +443,7 @@ def prompts_overview(index: RunIndex) -> dict:
             ch = characters.load(name)
             out["characters"].append({"name": name, "title": ch["title"], "stage": stages.character_stage(ch),
                                       "description": ch["state"].get("description", ""),
+                                      "features": ch["state"].get("features", ""), "keep": ch["state"].get("keep", ""),
                                       "projects": sorted(characters.used_by(name))})
         except (OSError, ValueError, KeyError) as e:
             errors.append(f"character {name}: {e}")

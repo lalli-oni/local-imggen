@@ -228,7 +228,7 @@ def test_fresh_and_ref_tests_together(comfy, make_image, fake_proc):
         assert _node(wf, "CLIPVisionLoader")["clip_name"] == "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
         assert _latent_size(wf) == (1024, 1024)  # the ref test's size: the (square) ref's, like klein's
     klein_ref = _node(wfs[5], "CLIPTextEncode")["text"]
-    assert klein_ref.startswith("lil tulu reading") and klein_ref.endswith(bakeoff.REF_SUFFIX)
+    assert klein_ref.startswith("lil tulu reading") and klein_ref.endswith(bakeoff.ref_wording(imagegen.load_config()).partition("{scene}")[2])
     assert [_steps(wf) for wf in wfs] == [25, 25, 6, 6, 16, 16, 25, 25]  # --steps klein=16 in both tests
     assert {res[k]["size"] for k in res if k.endswith("+ref")} == {"1024x1024"}
     assert res["klein"]["size"] == "1344x768"

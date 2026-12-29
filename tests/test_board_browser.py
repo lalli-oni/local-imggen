@@ -387,7 +387,7 @@ def test_static_stage_buttons_copy_commands(browser, out_dir, comfy, make_image)
     page.get_by_role("button", name="Polish ×2").click()
     page.locator(".card", has_text="1:2").get_by_role("button", name="ref").click()
     copied = page.evaluate("window.__copied")
-    assert copied[0] == "gen project gen tulu --stage converge --from 1:1"
-    assert copied[1] == "gen project gen tulu --stage polish --from 1:1 --text 'it'\\''s waving'"
+    assert copied[0] == "gen project draw tulu --stage converge --from 1:1"
+    assert copied[1] == "gen project draw tulu --stage polish --from 1:1 --text 'it'\\''s waving'"
     assert copied[2].startswith("gen char set tulu --ref main='") and copied[2].endswith("--note 'ref from tulu 1:2'")
     page.close()

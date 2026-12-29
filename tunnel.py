@@ -57,7 +57,7 @@ RATE_PER_MIN = 120  # authorised requests per minute (a tool call is ~3 requests
 # project_new(cast=) may cast any character, locked or not (it only reads the character; changing a character stays
 # gated): a human can overrule them.
 TOOLS = ("doctor", "list_presets", "list_styles", "recent_runs", "run_info", "view_image", "generate", "get_job",
-         "vary", "edit", "cutout", "project_list", "project_get", "project_doc", "character_list", "character_get",
+         "vary", "edit", "cutout", "daily_test", "project_list", "project_get", "project_doc", "character_list", "character_get",
          "project_new", "project_update", "project_generate", "project_promote", "project_keep", "project_rate",
          "project_note", "character_new", "character_update")
 CREATES = {"project_new": ("project", "slug"), "character_new": ("character", "name")}
@@ -68,7 +68,7 @@ PATH_ARGS = {"path", "mask"}  # must be image files inside output_dir
 RUN_PATH_ARGS = {"run_dir"}  # must be a run folder (or its run.json) inside output_dir (#103)
 LIMITS = {  # argument name -> (min, max); anything outside is refused before the tool runs
     "count": (1, 8), "width": (256, 2048), "height": (256, 2048), "steps": (1, 100), "seed": (0, 2**63 - 1),
-    "strength": (0.0, 1.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
+    "strength": (0.0, 1.0), "lora_strength": (0.0, 2.0), "guidance": (0.0, 20.0), "size": (64, 1536), "n": (1, 50), "wait": (0, 45),
     "history": (0, 20), "offset": (0, 10000)}
 MAX_TEXT = 4000  # characters in any one string argument
 MAX_DICT = 20000  # characters of JSON in one dict argument (params, snippets, refs, docs, cast)

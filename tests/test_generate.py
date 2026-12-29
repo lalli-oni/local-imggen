@@ -41,7 +41,7 @@ def test_prompt_suffix_negative_and_overrides(comfy):
     texts = [n["inputs"]["text"] for n in wf.values() if n["class_type"] == "CLIPTextEncode"]
     preset = imagegen.list_presets()["wallpaper_sdxl"]
     assert "fjord" + preset["suffix"] in texts
-    assert "people" in texts  # user negative replaces default_negative
+    assert "people" + preset["negative_extra"] in texts  # user negative replaces default_negative
     latent = _node(wf, "EmptyLatentImage")
     assert (latent["width"], latent["height"]) == (512, 256)
     ks = _node(wf, "KSampler")
@@ -298,7 +298,7 @@ def test_cast_prompt_override_and_errors(comfy, make_image):
     assert "images.image_3" not in cast_enc
     with pytest.raises(ValueError, match="give it ref images"):
         imagegen.generate("a beach", "wallpaper_cast")
-    with pytest.raises(ValueError, match="takes no refs; cast presets: wallpaper_cast"):
+    with pytest.raises(ValueError, match="takes no refs; presets that do: wallpaper_cast"):
         imagegen.generate("a beach", "draft", refs=[ref])
     with pytest.raises(FileNotFoundError):
         imagegen.generate("a beach", "wallpaper_cast", refs=["/no/such.png"])
