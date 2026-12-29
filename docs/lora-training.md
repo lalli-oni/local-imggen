@@ -1,0 +1,97 @@
+# LoRA training per model family (#134)
+
+Why: a character LoRA only works in the family it was trained for, so trainability weighs on the model-family decision
+(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) is unproven.
+Decisions (Þór, 2026-12-03): no rented GPU, everything trains on tulu; every model in the comparison is tested
+(klein 4B, klein3, Qwen-Image 2.1, Boogu; HiDream-O1 is skipped, it is Obsolete in #75); quality counts far more than speed,
+so slow training or generation never counts against a model; lil tulu only (one character keeps the comparison clean). Windows may become unusable during training: runs are rare and can go overnight, so the resource limits (`comfy/limits.sh`) stay off and need no tuning for it. A model that cannot train
+on tulu is marked "can't train on tulu today" (retry on native Linux after the dual boot, #6) and that counts against it.
+
+## Method: same for every model
+| Step | What | Who |
+|---|---|---|
+| 0 Dataset | About 20 on-model tulu images (poses, angles, backgrounds) from the #68 stages, picked on the board. `gen project dataset tulu` writes them with captions to a folder every trainer reads | Þór picks, thread exports |
+| 1 Check | `training/check.sh` (read-only): what is already installed | Þór runs |
+| 2 Smoke run | Trainer in its own venv (never `~/venvs/comfy`), klein 4B, about 200 steps: starts or hangs, s/step, peak VRAM/RAM, Windows usable (informational) | Þór runs, thread reads |
+| 3 One LoRA per model | Same dataset, comparable settings (rank 32, about 4000 steps where the recipe says so) | Þór runs |
+| 4 Judge | 3 scenes with the trigger word, 2 edits, strength 0.75 and 1.0, against today's ref-only cast pass. On-model, scene damage; Qwen: does it stack with the Turbo LoRA | Þór + image-judge agent |
+| 5 Single vs mixed | Same scenes as (i) one model end to end with its LoRA, (ii) the best scene model plus a character pass (edit or masked inpaint) by the best LoRA model. Compare quality; report time per wallpaper incl. the second model load, and peak RAM/swap (reported, not a bar) | thread |
+
+## Dataset
+```
+gen project rate tulu pick 1:2 1:5 ...        # on the board, or click in `gen board serve tulu`
+gen project dataset tulu --trigger tulu_lora    # <project>/lora-dataset/NN.png + NN.txt + dataset.json
+```
+Captions are "trigger, what the pass asked for" (the stage's instruction wrapper is cut off), or the image's board note when it has one. Polish-pass images get only the trigger, because a polish prompt is an edit instruction, not a description; the command lists them so you can add a note (`gen project note tulu "seen from behind, standing" --image P:N`). For a character LoRA a caption should
+describe what changes between images (pose, angle, background), not the character, so edit the `.txt` files before
+training. `--ratings pick,maybe` adds more, `--captions trigger` writes the trigger alone, `--force` overwrites.
+More variety from another model: `gen project gen tulu --stage converge -p qwen -n 4 --text "..."` runs one pass with Qwen (slow, more faithful; the pass records the preset). A mixed-model dataset teaches the LoRA both looks, so note which images came from which model.
+The folder is not model-specific: a model switch later costs training time, not a new dataset.
+
+## Per-model notes (web sources, not tested on tulu; the table is filled in as runs finish)
+| Model | Trainer | Notes | Trains on tulu? | LoRA works in ComfyUI? |
+|---|---|---|---|---|
+| klein 4B | ai-toolkit (Base) | Official support; smoke-run target | | |
+| klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | | |
+| Qwen-Image 2.1 | musubi-tuner (dev branch) | Reports of quality loss and no effect in ComfyUI (musubi-tuner #1163) | | |
+| Boogu 0.1 | DiffSynth-Studio / ai-toolkit | Community quants; check trainer supports the checkpoint | | |
+| HiDream-O1 | | Skipped (Obsolete in #75) | n/a | n/a |
+
+Known risk: an RX 9060 XT report says WSL2 training starts, fills VRAM, then stalls; one RDNA 4 report says ai-toolkit
+hung in WSL2 but ran on native Linux (#75). The Civitai WSL2 guide (25695) covers SDXL/Z-Image on gfx1201 and needs
+bitsandbytes built for gfx1201. Stop the `comfyui` service while training: it holds the GPU.
+
+## Trainer setup (needs Þór's review: a new dependency)
+One trainer for every model: ostris/ai-toolkit lists FLUX.2 klein base 4B, FLUX.3 Image Klein, Qwen-Image 2.1 and
+Boogu Image 0.1 (README, 2026-12-11). Its README assumes an Nvidia GPU and newer torch pins than our torch 2.9.1 ROCm
+and never mentions ROCm, so expect friction.
+
+```
+~/imagegen/training/check.sh                 # read-only: what is already installed
+~/imagegen/training/setup-ai-toolkit.sh      # shows the plan, asks y/N
+```
+`setup-ai-toolkit.sh` copies `~/venvs/comfy` to `~/venvs/lora-train` (so the working ROCm torch, incl. the WSL libhsa
+fix, is reused, nothing torch-related is downloaded), freezes the torch family with a constraints file, clones
+ai-toolkit to `~/ai-toolkit` and installs its requirements into the copy. `~/venvs/comfy` is never changed. pip fails
+loudly if a requirement wants another torch; then stop and report. Not installed: bitsandbytes for gfx1201 (use
+`optimizer: adamw`, not `adamw8bit`, in the first configs). Record the printed ai-toolkit commit with the results.
+
+Before training: `sudo systemctl stop comfyui` (it holds the GPU), and start it again afterwards. The smoke config for
+klein 4B is written after the install, from the example configs in the clone (the README lists the models but I could
+not read the exact config keys from here).
+
+## Results
+Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.
+
+### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
+
+Rank 32, 27 images (+ back views repeated), trigger `tulu_lora`, ~1.5 s/step on the RX 9070 XT, ~1.5 h for 2000 steps.
+Configs: `training/configs/klein4b*.yaml` (v1 to v7). Recipe: **lr 1e-4, cosine, 2000 steps** (1500 to 2000 are stable).
+
+| run | change | result |
+|---|---|---|
+| 1 | 18 images, 200 steps | too short, generic |
+| 2 | 27 images, lr 1e-4 constant | unstable (double tails, extra tentacles); 4000 steps worse, so not "needs more steps" |
+| 3 | lr 5e-5 cosine | stable, but lost the tentacles off the front view |
+| 4 | lr 1e-4 cosine | first usable; back view lost tail/wings, side wings high, body shape varies |
+| 5 | caption "tentacles over the mouth", back captions name the tail | side view and tail better; back view skinny, wings missing |
+| 6 | second dataset folder `lora-dataset-back` (4 back views, `num_repeats: 2`), back captions name wings, round body, tail | back view good; wings missing in front/side |
+| 7 | caption ", small bat wings at its sides, chubby round body like a stuffed toy" on the 23 non-back images; "four tentacles over the mouth" | **best**: wings, tail and chubby body on every view at 1500 to 2000 |
+
+Lessons: a caption that names a feature binds it; a feature left out of the captions is optional and wanders.
+Under-represented views (4 of 27 were back views) need repeats. Lower LR or more steps did not help; constant LR was the instability.
+Remaining flaws at v7 @ 2000: the tentacles read as one clump (four are not countable), the beach image has thick arms.
+Expect run-to-run variation with 27 images: the finished images still want a detailer or edit pass (#56).
+Not yet judged: scenes at strength 0.75 vs 1.0, edits, stacking, and the comparison with the ref-only cast pass.
+Next: klein3 (`flux3`, gated), Qwen-Image 2.1 (`qwen_image_2`), Boogu (`boogu_image`), each with the same dataset and captions.
+
+## Trigger word
+
+The default trigger is `tulu_lora` (`DEFAULT_TRIGGER` in `lora_dataset.py`, the one place to change it; #166).
+It was `tulutoy` before. A LoRA trained with the old word (`~/lora-runs/tulu_klein4b`) only answers to `tulutoy`:
+keep that word in its test prompts. To move an existing dataset to the new word, re-export it with
+`gen project dataset tulu --trigger tulu_lora --force` (overwrites hand-edited captions), or keep the edits with:
+
+```
+sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
+```
