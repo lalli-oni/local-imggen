@@ -1,7 +1,7 @@
 ---
 # #134 run 3: same 27 images and captions as run 2, lr 5e-5 with cosine decay, 2000 steps (run 2: constant 1e-4, unstable samples, worse at 4000)
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-v3.yaml
 job: extension
 config:
   name: "tulu_klein4b_v3"

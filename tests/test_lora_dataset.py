@@ -96,3 +96,20 @@ def test_stage_captions_drop_the_instruction_wrapper(out_dir, comfy, make_image)
     boards._save("tulu", d)
     r = lora_dataset.export("tulu", force=True)
     assert r["needs_note"] == ["3:1"] and r["images"][3]["caption"] == "tulu_lora"
+
+
+def test_leaves_other_folders_and_old_sets_alone(proj, tmp_path):
+    boards.rate(proj, ["1:1", "1:2"], "pick")
+    other = tmp_path / "pictures"
+    other.mkdir()
+    (other / "2026-holiday.png").write_bytes(b"mine")
+    with pytest.raises(FileExistsError, match="no dataset.json"):
+        lora_dataset.export(proj, out=other, force=True)
+    assert (other / "2026-holiday.png").read_bytes() == b"mine"
+    lora_dataset.export(proj)
+    d = lora_dataset.dataset_dir(proj)
+    (d / "01.txt").write_text("hand edited\n")
+    pass_image(proj, 1, 2).unlink()
+    with pytest.raises(FileNotFoundError):
+        lora_dataset.export(proj, force=True)
+    assert (d / "01.txt").read_text() == "hand edited\n" and (d / "02.png").is_file()

@@ -1,7 +1,7 @@
 ---
 # #134 run 7: run 6 + every front/side caption names the wings and a chubby stuffed-toy body (v6: wings missing in front views, body slimmer than the references)
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-v7.yaml
 job: extension
 config:
   name: "tulu_klein4b_v7"

@@ -1,7 +1,7 @@
 ---
 # #134 run 5: run 4 recipe (lr 1e-4 cosine, 2000 steps) + captions that name the tentacles (front/side views) and the tail (back views)
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-v5.yaml
 job: extension
 config:
   name: "tulu_klein4b_v5"

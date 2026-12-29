@@ -91,16 +91,21 @@ def export(slug: str, out: Path | None = None, trigger: str = DEFAULT_TRIGGER, r
     dest = Path(out).expanduser() if out else dataset_dir(slug)
     if (dest / "dataset.json").exists() and not force:
         raise FileExistsError(f"{dest} already holds a dataset (captions may be hand-edited): pass force to overwrite")
+    stale = [*dest.glob("[0-9]*.png"), *dest.glob("[0-9]*.txt")]
+    if stale and not (dest / "dataset.json").exists():
+        raise FileExistsError(f"{dest} holds numbered files that no export wrote (no dataset.json): use another folder")
+    # check every source before deleting the old set
+    for key, e in picked:
+        if not boards._abs(key).is_file():
+            raise FileNotFoundError(f"{key} is rated {e['rating']} but the file is gone")
     dest.mkdir(parents=True, exist_ok=True)
-    for old in [*dest.glob("[0-9]*.png"), *dest.glob("[0-9]*.txt")]:
+    for old in stale:
         old.unlink()
     items = []
     ids = boards.pass_ids(proj)
     needs_note = []
     for n, (key, e) in enumerate(picked, 1):
         src = boards._abs(key)
-        if not src.is_file():
-            raise FileNotFoundError(f"{key} is rated {e['rating']} but the file is gone")
         name = f"{n:02d}"
         _to_png(src, dest / f"{name}.png")
         desc, stage = prompts.get(key, ("", None))

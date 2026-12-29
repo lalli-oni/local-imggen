@@ -1,7 +1,7 @@
 ---
 # #134 run 6: run 5 + a second folder with the 4 back-view images repeated 2x (back views were 4 of 27: skinny body, no wings in the samples)
 # Written from ai-toolkit's qwen_image example + the Flux2Klein4BModel class (no klein example ships).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/klein4b-v6.yaml
 job: extension
 config:
   name: "tulu_klein4b_v6"
