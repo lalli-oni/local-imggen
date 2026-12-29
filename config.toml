@@ -611,7 +611,7 @@ target_width = 3840
 target_height = 2160
 
 # The klein3 tulu LoRA (training/configs/klein3-v2.yaml, PR #171) on the distilled klein3: wallpaper_klein_lora's twin, to tune and
-# compare. Copy the file into ~/comfyui/models/loras/ first (docs/lora-wallpapers.md). Untested: whether ComfyUI loads it.
+# compare. Copy the file into ~/comfyui/models/loras/ first (docs/lora-wallpapers.md). ComfyUI loads it (tested 2026-12-27).
 # Sampler settings are [presets.klein3]'s.
 [presets.wallpaper_klein3_lora]
 description = "16:9 wallpaper (4K), FLUX 3 klein 5.6B + the tulu LoRA (trigger tulu_lora), experimental"

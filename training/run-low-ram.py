@@ -8,6 +8,9 @@ Same as ai-toolkit's run.py, plus (in memory only, no file of ai-toolkit is chan
   run died while converting the text encoder. Suspected cause: ROCm pins the pages it uploads, which turns the mapped file
   into real RAM that stays until every weight from that file is gone, so both bf16 files (30 GiB) pile up next to the
   converted ones. With the copies nothing pins the file, and it is closed when its model is converted.
+- A sample image is decoded with the image model parked in RAM. The second run ran out of GPU memory there, before step 1:
+  the decoder needs about 9 GiB by itself. If that still fails it decodes in small tiles, and then gives up on that one
+  sample (a black image) instead of ending the training.
 - Captions are encoded 2 at a time instead of 16 (this was a manual edit of toolkit/dataloader_mixins.py before).
 - A `[mem]` line after each loading stage: this process's own RAM, its swap, WSL's free RAM and the GPU's memory.
 """
@@ -69,6 +72,42 @@ def patch():
         return result
 
     q._has_quantizable_linear, q.quantize, q.quantize_module = check_block, quantize_rest, quantize_and_report
+
+    from extensions_built_in.diffusion_models.qwen_image_2.qwen_image_2 import QwenImage2Model
+    QwenImage2Model._decode_rgba = roomy_decode(QwenImage2Model._decode_rgba)
+
+
+def roomy_decode(decode):
+    """Qwen's sample decode, with the image model off the GPU while it runs, and fallbacks when memory runs out."""
+    import torch
+    from toolkit.basic import flush
+
+    def decode_rgba(self, latents, *args, **kwargs):
+        try:
+            self.model.to("cpu")
+            flush()
+            try:
+                return decode(self, latents, *args, **kwargs)
+            except torch.OutOfMemoryError:
+                print("[mem] no room to decode the sample at once, trying small tiles", flush=True)
+            flush()
+            enable = self.vae.enable_tiling
+            self.vae.enable_tiling = lambda **_: enable(tile_sample_min_height=384, tile_sample_min_width=384,
+                                                        tile_sample_stride_height=288, tile_sample_stride_width=288)
+            try:
+                return decode(self, latents, *args, **kwargs)
+            except torch.OutOfMemoryError:
+                print("[mem] no room for tiles either: this sample is black, training goes on", flush=True)
+                size = [n * self.vae_scale_factor for n in latents.shape[-2:]]
+                return -torch.ones(latents.shape[0], 4, *size, device=latents.device, dtype=latents.dtype)
+            finally:
+                self.vae.enable_tiling = enable
+        finally:
+            flush()
+            self.model.to(self.device_torch)
+            report("after a sample")
+
+    return decode_rgba
 
 
 if __name__ == "__main__":
