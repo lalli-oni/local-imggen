@@ -71,6 +71,11 @@ Read from ai-toolkit's code (commit 512459554f, the one used for klein) and its 
 In WSL's RAM the two sit side by side for a while as qfloat8 (about 15.5 GiB), so ComfyUI must be stopped. ai-toolkit's default for this model is the int8
 convrot build; the configs use qfloat8 from the bf16 files the `qwen` preset already downloaded, because int8 convrot renders black on gfx1201 in ComfyUI.
 
+First try (2026-12-29): the process died while converting the text encoder (block 33 of 36, 5 s per block, no traceback), most likely out of RAM. Suspected
+cause: uploading weights straight from the mapped model file keeps the whole bf16 file in RAM. `training/run-low-ram.py` runs the same config without that,
+encodes captions 2 at a time and prints memory per stage. In a CPU test that imitates the suspected behaviour, converting a 2.5 GiB model grew RAM by 1.25 GiB
+instead of 3.75. Use it instead of ai-toolkit's `run.py` for Qwen.
+
 1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Run it first.
 2. `training/configs/qwen21-v1.yaml`: klein3-v2's recipe (4000 steps). Differences: `timestep_type: shift` (ai-toolkit's setting for this model), samples at
    cfg 1 like the `qwen` preset, and all eight saves are kept, because of the reports above.

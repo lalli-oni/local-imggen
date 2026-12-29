@@ -2,7 +2,7 @@
 # The same model as the qwen preset and our image/edit comparisons (not 2.1-Turbo). Run qwen21-check.yaml first.
 # Weights come from the qwen preset's downloads via MODELS_PATH: qwen_image_2.1_bf16, qwen3vl_8b_bf16, qwen_image_2.1_vae_bf16.
 # Only small config and tokenizer files are fetched from Qwen/Qwen-Image-2.1 (public, no licence click).
-# Run (comfyui stopped first):  cd ~/ai-toolkit && MODELS_PATH=~/comfyui/models PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python run.py ~/imagegen/training/configs/qwen21-v1.yaml
+# Run (comfyui stopped first):  cd ~/ai-toolkit && MODELS_PATH=~/comfyui/models PYTORCH_ALLOC_CONF=expandable_segments:True ~/venvs/lora-train/bin/python ~/imagegen/training/run-low-ram.py ~/imagegen/training/configs/qwen21-v1.yaml
 job: extension
 config:
   name: "tulu_qwen21_v1"
@@ -55,7 +55,7 @@ config:
         quantize: true
         qtype: "qfloat8"       # 6.8 GiB on the GPU instead of 13.3
         quantize_te: true      # Qwen3-VL-8B is 16.3 GiB as bf16, more than the card; 8.7 GiB as qfloat8
-        qtype_te: "qfloat8"    # needs TEXT_EMBED_CACHE_BATCH = 2 (klein's qfloat8 encoder ran out of memory at 16)
+        qtype_te: "qfloat8"    # run-low-ram.py encodes 2 captions at a time (klein's qfloat8 encoder ran out of memory at 16)
         low_vram: true         # transformer and text encoder take turns on the GPU; samples decode in tiles
       sample:
         sampler: "flowmatch"
