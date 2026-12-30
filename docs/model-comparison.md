@@ -315,15 +315,15 @@ the slowest (7 min per image). By Þór's bar it does not justify changing model
 
 ## Character LoRAs (lil tulu, #134)
 One character LoRA per family, all from the same dataset and captions, trained on tulu. **No model-against-model verdict yet** (Þór, 2026-12-24): each
-model is first set up as well as it can be in each flow (generation, edit, wallpaper), and compared after that. Qwen-Image 2.1 and Boogu LoRAs are not
+model is first set up as well as it can be in each flow (generation, edit, wallpaper), and compared after that. The Boogu LoRA is not
 trained yet. Recipe and run-by-run results: [lora-training.md](lora-training.md). Prompt rules: [prompting/lora.md](prompting/lora.md).
 
 | Family | Trains on tulu | Loads in ComfyUI (distilled model) | LoRA in use | State |
 |---|---|---|---|---|
 | FLUX.2 klein 4B | yes (ai-toolkit) | yes | run v7, step 2000 | Accepted by Þór as good enough; wallpaper flow tuned, generation and edit rounds skipped |
 | FLUX 3 klein 5.6B | yes (ai-toolkit) | yes | run v2, step 4000 | Trained and tried on `klein3`; no flow tuned yet |
-| Qwen-Image 2.1 | not tried | not tried | | Next |
-| Boogu 0.1 | not tried | not tried | | |
+| Qwen-Image 2.1 | yes (ai-toolkit + `training/run-low-ram.py`) | not tried | run v1, step 4000 | Trained; not tried in ComfyUI yet |
+| Boogu 0.1 | not tried | not tried | | Next |
 
 Training samples at the chosen steps, five fixed prompts, from the **base** models (top: klein 4B step 2000, bottom: klein3 step 4000):
 
@@ -342,6 +342,15 @@ Training samples at the chosen steps, five fixed prompts, from the **base** mode
 - On distilled `klein3` (about 80 images, 2026-12-27, mostly 1 or 2 seeds, Claude's reads; Þór has not reviewed them in detail): the LoRA loads (strength 0
   and 1 clearly differ). New scenes often give tulu hair or a human body unless the prompt describes head, hands and feet. Edits of the main ref into
   outfits mostly stay on-model (3 of 4), with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
+
+### Qwen-Image 2.1 (v1, step 4000)
+Training samples, same five prompts, steps 2500 (top) and 4000 (bottom):
+
+![tulu LoRA Qwen samples](model-comparison/lora-qwen21-samples.jpg)
+
+- Þór: "pretty good. not a big difference between 2500 and 4000 though and a few small artifacts left".
+- Wings, tail, round body and four separate tentacles hold in all five prompts (Claude's read). Left: hands run into the feet when seated, on the desk instead of
+  at it, a scowl where the prompt says calm, uneven fingers when waving. Per-save notes: [lora-training.md](lora-training.md).
 
 ## Decision
 Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,

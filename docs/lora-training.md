@@ -1,7 +1,7 @@
 # LoRA training per model family (#134)
 
 Why: a character LoRA only works in the family it was trained for, so trainability weighs on the model-family decision
-(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) works for klein 4B and klein3; Qwen and Boogu are untried.
+(#132, [model-family.md](model-family.md)). Training on tulu (RX 9070 XT 16 GB, ROCm 7.2, WSL2, 24 GB RAM) works for klein 4B, klein3 and Qwen-Image 2.1; Boogu is untried.
 Decisions (Þór, 2026-12-03): no rented GPU, everything trains on tulu; every model in the comparison is tested
 (klein 4B, klein3, Qwen-Image 2.1, Boogu; HiDream-O1 is skipped, it is Obsolete in #75); quality counts far more than speed,
 so slow training or generation never counts against a model; lil tulu only (one character keeps the comparison clean). Windows may become unusable during training: runs are rare and can go overnight, so the resource limits (`comfy/limits.sh`) stay off and need no tuning for it. A model that cannot train
@@ -33,7 +33,7 @@ The folder is not model-specific: a model switch later costs training time, not 
 |---|---|---|---|---|
 | klein 4B | ai-toolkit (Base) | Official support; smoke-run target | yes | yes, on distilled fp8 |
 | klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | yes | yes, on distilled bf16 |
-| Qwen-Image 2.1 | ai-toolkit (`qwen_image_2`) | Trains and samples on the same model as the `qwen` preset. Others report quality loss with more steps and no effect in ComfyUI ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163), a different trainer) | Loads; training itself pending | |
+| Qwen-Image 2.1 | ai-toolkit (`qwen_image_2`) | Trains and samples on the same model as the `qwen` preset. Others report quality loss with more steps and no effect in ComfyUI ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163), a different trainer); the training samples here show no such loss up to 4000 steps | yes, with `training/run-low-ram.py` | not tried |
 | Boogu 0.1 | DiffSynth-Studio / ai-toolkit | Community quants; check trainer supports the checkpoint | | |
 | HiDream-O1 | | Skipped (Obsolete in #75) | n/a | n/a |
 
@@ -61,7 +61,7 @@ klein 4B is written after the install, from the example configs in the clone (th
 not read the exact config keys from here).
 
 ## Qwen-Image 2.1: does it fit 16 GB?
-Read from ai-toolkit's code (commit 512459554f, the one used for klein) and its real layer sizes, 2026-12-29. **Calculated, not measured on tulu yet.**
+Read from ai-toolkit's code (commit 512459554f, the one used for klein) and its real layer sizes, 2026-12-29. The sizes are calculated. It does fit: the full 4000-step run finished on tulu on 2026-12-30.
 
 | Part | bf16 | qfloat8 | On the GPU |
 |---|---|---|---|
@@ -79,7 +79,9 @@ instead of 3.75. On tulu it then loaded without filling the RAM.
 Second try (2026-12-29): out of GPU memory (12.6 GiB peak, then 2.85 more wanted) while decoding the first sample, before any training step. The decoder ran next
 to the image model. The launcher now parks the image model in RAM for each decode, and a sample that still does not fit no longer ends the run. Use it instead of ai-toolkit's `run.py` for Qwen.
 
-1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Run it first.
+Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below](#qwen-image-21-tulu-2026-12-30-trained-use-v1--4000).
+
+1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Optional.
 2. `training/configs/qwen21-v1.yaml`: klein3-v2's recipe (4000 steps). Differences: `timestep_type: shift` (ai-toolkit's setting for this model), samples at
    cfg 1 like the `qwen` preset, and all eight saves are kept, because of the reports above.
 
@@ -106,7 +108,7 @@ Under-represented views (4 of 27 were back views) need repeats. Lower LR or more
 Remaining flaws at v7 @ 2000: the tentacles read as one clump (four are not countable), the beach image has thick arms.
 Expect run-to-run variation with 27 images: the finished images still want a detailer or edit pass (#56).
 Not yet judged: scenes at strength 0.75 vs 1.0, edits, stacking, and the comparison with the ref-only cast pass.
-Next: Qwen-Image 2.1 (`qwen_image_2`), then Boogu (`boogu_image`), each with the same dataset and captions.
+Next: Boogu (`boogu_image`), with the same dataset and captions.
 
 ### klein3 (FLUX 3 Image Klein base 5.6B), tulu, 2026-12-24 to 26: done, use v2 @ 4000
 
@@ -134,3 +136,16 @@ keep that word in its test prompts. To move an existing dataset to the new word,
 ```
 sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
 ```
+
+### Qwen-Image 2.1, tulu, 2026-12-30: trained, use v1 @ 4000
+Same 27 images, trigger and v7 captions as the klein runs, rank 32, lr 1e-4 cosine, 4000 steps. Config: `training/configs/qwen21-v1.yaml`, run with
+`training/run-low-ram.py`. Five fixed prompts, one image each per save, so small differences between saves can be chance.
+
+- Þór: "pretty good. not a big difference between 2500 and 4000 though and a few small artifacts left".
+- The rest is Claude's read against the dataset images. On-model from step 1500; from 2500 on the images barely change. Wings, tail, round body and colours
+  hold in all five prompts, and the four tentacles can be counted from the front.
+- Left at every save from 2500: the hands run into the feet in the seated desk shot, tulu sits on the desk instead of at it, the "calm" side view still
+  scowls, and the fingers of the waving hand are uneven.
+- 2500: a black mouth corner beside the tentacles, an unfinished wrist outline on the waving hand. 3000: a dark smudge on the cheek. 3500: a misshapen waving hand.
+  4000: only a smudged cheek and a small wing-on-head overlap in the side view, so it has the fewest flaws, by a small margin.
+- Not tried yet: the LoRA in ComfyUI on the `qwen` preset, scenes, edits.
