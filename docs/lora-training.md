@@ -149,6 +149,7 @@ sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
 ### Qwen-Image 2.1, tulu, 2026-12-30: trained, use v1 @ 4000
 Same 27 images, trigger and v7 captions as the klein runs, rank 32, lr 1e-4 cosine, 4000 steps. Config: `training/configs/qwen21-v1.yaml`, run with
 `training/run-low-ram.py`. Five fixed prompts, one image each per save, so small differences between saves can be chance.
+Time on tulu: 2 h 50 min from the first to the last sample (4000 steps plus 45 samples, without loading). Klein 4B took about 1.5 h for 2000 steps, so the time per step is about the same.
 
 - Þór: "pretty good. not a big difference between 2500 and 4000 though and a few small artifacts left".
 - The rest is Claude's read against the dataset images. On-model from step 1500; from 2500 on the images barely change. Wings, tail, round body and colours
