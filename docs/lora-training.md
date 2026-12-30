@@ -149,3 +149,11 @@ Same 27 images, trigger and v7 captions as the klein runs, rank 32, lr 1e-4 cosi
 - 2500: a black mouth corner beside the tentacles, an unfinished wrist outline on the waving hand. 3000: a dark smudge on the cheek. 3500: a misshapen waving hand.
   4000: only a smudged cheek and a small wing-on-head overlap in the side view, so it has the fewest flaws, by a small margin.
 - Not tried yet: the LoRA in ComfyUI on the `qwen` preset, scenes, edits.
+
+**Run 2 (`qwen21-v2.yaml`, planned 2026-12-30).** Three of run 1's flaws trace back to the dataset, not to the model:
+- Images 14 and 26 are captioned "calm face" but show a scowl, so "calm" from the side taught a scowl. Now captioned "scowling".
+- Image 08 sits with its hands resting on its feet and the caption did not say so; the desk shot copies that pose. Now named.
+- Only image 02 shows an open waving hand. Its caption now says "open hand with the fingers spread" and it is repeated like the back views.
+
+`training/qwen21-v2-dataset.sh` builds this as separate folders. Images and training settings are unchanged. No image shows a desk, so a sixth sample prompt tests the
+wording "sitting behind a wooden desk with both hands on the desk top" instead. The klein runs used the same three captions, so they have the same mistakes.
