@@ -88,6 +88,15 @@ Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below]
 ## Results
 Filled in as runs finish; the pick goes in [model-comparison.md](model-comparison.md) and #132.
 
+What each model was trained with. Training captions and the prompt used afterwards in ComfyUI are two separate things:
+
+| Model | Captions | Steps | Prompt words needed afterwards |
+|---|---|---|---|
+| klein 4B v7 | v7 (tuned over runs 5 to 7) | 2000 | trigger + features |
+| klein3 v2 | v7, unchanged | 4000 | trigger + features, plus "smooth bald round green head, green webbed hands and feet" ([klein3.md](prompting/klein3.md)) |
+| Qwen-Image 2.1 v1 | v7, unchanged | 4000 | not tried in ComfyUI yet |
+| Qwen-Image 2.1 v2 (planned) | v7 with 02, 08, 14 and 26 corrected | 4000 | |
+
 ### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
 
 Rank 32, 27 images (+ back views repeated), trigger `tulu_lora`, ~1.5 s/step on the RX 9070 XT, ~1.5 h for 2000 steps.
