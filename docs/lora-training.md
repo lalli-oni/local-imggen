@@ -174,3 +174,11 @@ Result: no clear improvement. Þór: "results dont seem that much better". Claud
 - The old desk prompt still puts tulu on the desk. "Sitting behind a wooden desk with both hands on the desk top" puts tulu at it in every save, with clean hands from 2500 on,
   so that flaw is a matter of prompt wording. At 4000 only three tentacles show in that image. Run 1 was not tested with this wording.
 - Small flaws move around between runs instead of going away. New dataset images (hands, an open-eyed calm face) look more promising than more caption edits, untested.
+
+**Round 3 (`qwen21-v3.yaml` and `qwen21-v4.yaml`, planned 2026-12-31).** The flaw to fix is bleeding: fingers running into tentacles and toes. Two runs, each
+changing one thing from run 2, so the result says which one matters. `training/qwen21-round3.sh` runs both.
+- v3 trains on 768 and 1024 px instead of 512 and 768. In most training images a fist touches a tentacle tip, and at 512 px a fist is only about 3 latent cells wide.
+  Memory is calculated, not measured: about 12 to 14 of the 16 GB.
+- v4 halves the learning rate (5e-5). People training Qwen 2.1 with another trainer report images corrupting with more steps, and one says 5e-5 helped
+  ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163)). For klein 4B, 5e-5 lost the tentacles, but with 2000 steps instead of 4000.
+- Three sample prompts are repeated at 1024 px, to see whether the bleeding comes from the 768 px samples themselves.

@@ -1,4 +1,5 @@
 """training/configs: the Qwen runs keep klein3-v2's recipe (#134: same dataset, prompts and seed for every model)."""
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -28,7 +29,7 @@ def test_run_names_are_unique():  # two configs with one name would resume each 
     assert len(names) == len(list(CONFIGS.glob("*.yaml"))) == len(set(names))
 
 
-@pytest.mark.parametrize("name", ["qwen21-check", "qwen21-v1", "qwen21-v2"])
+@pytest.mark.parametrize("name", ["qwen21-check", "qwen21-v1", "qwen21-v2", "qwen21-v3", "qwen21-v4"])
 def test_the_run_command_names_its_own_file(name):
     assert f"configs/{name}.yaml" in (CONFIGS / f"{name}.yaml").read_text().split("job:")[0]
 
@@ -101,3 +102,59 @@ def test_run_2_dataset_stops_when_a_caption_is_not_the_expected_one(project):
     out = subprocess.run([SCRIPT, project], capture_output=True, text=True)
     assert out.returncode == 1 and "26.txt" in out.stderr
     assert not (project / "lora-dataset-qwen-v2").exists()
+
+
+@pytest.mark.parametrize("name, section, change", [
+    ("qwen21-v3", "datasets", ["resolution: [ 512, 768 ]", "resolution: [ 768, 1024 ]"]),
+    ("qwen21-v4", "train", ["lr: 1e-4", "lr: 5e-5"])])
+def test_round_3_runs_change_one_thing_each(name, section, change):
+    for s in ("network", "save", "datasets", "train", "model"):
+        assert changed(settings(name, s), settings("qwen21-v2", s)) == (change if s == section else [])
+    prompts = [l.split("- ", 1)[1] for l in settings("qwen21-v2", "sample") if '- "tulu' in l]
+    mine = [l.split("prompt: ", 1)[1] for l in settings(name, "sample") if "- prompt: " in l]
+    assert mine == prompts + [prompts[0], prompts[1], prompts[4]]  # the 1024 px repeats come last, so 0-5 keep their seeds
+
+
+@pytest.fixture
+def round3(tmp_path):
+    """Runs qwen21-round3.sh with a fake trainer: v3 fails after one sample, v4 finishes."""
+    pictures, runs, toolkit = tmp_path / "pictures", tmp_path / "runs", tmp_path / "ai-toolkit"
+    for d in (pictures, runs, toolkit):
+        d.mkdir()
+    trainer = tmp_path / "python"
+    trainer.write_text('''#!/bin/bash
+v=$(basename "$2" .yaml); v=${v#qwen21-}
+mkdir -p "$LORA_RUNS/tulu_qwen21_$v/samples"
+echo jpg > "$LORA_RUNS/tulu_qwen21_$v/samples/1798632270398__000000500_7.jpg"
+echo "training $v"; [ "$v" = v4 ]
+''')
+    trainer.chmod(0o755)
+
+    def run(dataset=True, comfyui="inactive"):
+        if dataset:
+            (pictures / "projects/tulu/lora-dataset-qwen-v2").mkdir(parents=True)
+            (pictures / "projects/tulu/lora-dataset-qwen-v2/27.txt").write_text("x")
+        bin_ = tmp_path / "bin"
+        bin_.mkdir()
+        (bin_ / "systemctl").write_text(f"#!/bin/bash\necho {comfyui}\n")
+        (bin_ / "systemctl").chmod(0o755)
+        env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "AI_TOOLKIT": str(toolkit), "TRAIN_PYTHON": str(trainer),
+               "LORA_RUNS": str(runs), "IMAGEGEN_PICTURES": str(pictures)}
+        return subprocess.run([CONFIGS.parent / "qwen21-round3.sh"], capture_output=True, text=True, env=env), pictures, runs
+    return run
+
+
+def test_round_3_goes_on_after_a_failed_run_and_copies_samples(round3):
+    out, pictures, runs = round3()
+    assert out.returncode == 0, out.stderr
+    assert "qwen21-v3: FAILED (exit 1)" in out.stdout and "qwen21-v4: finished" in out.stdout
+    for v in ("v3", "v4"):
+        assert (pictures / f"lora-runs/qwen21-{v}/s500_p7.jpg").exists()
+        assert f"training {v}" in (runs / f"qwen21-{v}.log").read_text()
+
+
+@pytest.mark.parametrize("setup, message", [({"comfyui": "active"}, "comfyui is running"), ({"dataset": False}, "dataset is missing")])
+def test_round_3_refuses_before_training(round3, setup, message):
+    out, pictures, runs = round3(**setup)
+    assert out.returncode == 1 and message in out.stderr
+    assert not list(runs.iterdir())
