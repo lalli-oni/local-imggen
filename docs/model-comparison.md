@@ -322,7 +322,7 @@ trained yet. Recipe and run-by-run results: [lora-training.md](lora-training.md)
 |---|---|---|---|---|
 | FLUX.2 klein 4B | yes (ai-toolkit) | yes | run v7, step 2000 | Accepted by Þór as good enough; wallpaper flow tuned, generation and edit rounds skipped |
 | FLUX 3 klein 5.6B | yes (ai-toolkit) | yes | run v2, step 4000 | Trained and tried on `klein3`; no flow tuned yet |
-| Qwen-Image 2.1 | yes (ai-toolkit + `training/run-low-ram.py`) | not tried | run v1, step 4000 | Trained; not tried in ComfyUI yet |
+| Qwen-Image 2.1 | yes (ai-toolkit + `training/run-low-ram.py`) | not tried | run v1 or v2, step 4000 (open) | Trained twice; not tried in ComfyUI yet |
 | Boogu 0.1 | not tried | not tried | | Next |
 
 Training samples at the chosen steps, five fixed prompts, from the **base** models (top: klein 4B step 2000, bottom: klein3 step 4000):
@@ -343,14 +343,14 @@ Training samples at the chosen steps, five fixed prompts, from the **base** mode
   and 1 clearly differ). New scenes often give tulu hair or a human body unless the prompt describes head, hands and feet. Edits of the main ref into
   outfits mostly stay on-model (3 of 4), with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
 
-### Qwen-Image 2.1 (v1, step 4000)
-Training samples, same five prompts, steps 2500 (top) and 4000 (bottom):
+### Qwen-Image 2.1 (v1 and v2, step 4000)
+Training samples, same five prompts, run 1 (top) and run 2 with corrected captions (bottom):
 
 ![tulu LoRA Qwen samples](model-comparison/lora-qwen21-samples.jpg)
 
-- Þór: "pretty good. not a big difference between 2500 and 4000 though and a few small artifacts left".
-- Wings, tail, round body and four separate tentacles hold in all five prompts (Claude's read). Left: hands run into the feet when seated, on the desk instead of
-  at it, a scowl where the prompt says calm, uneven fingers when waving. Per-save notes: [lora-training.md](lora-training.md).
+- Þór on run 1: "pretty good. not a big difference between 2500 and 4000 though and a few small artifacts left"; on run 2: "results dont seem that much better".
+- Wings, tail, round body and four separate tentacles hold in all five prompts (Claude's read). Left in run 1: hands run into the feet when seated, on the desk
+  instead of at it, a scowl where the prompt says calm, uneven fingers when waving. Run 2 fixed the last two and got other hand and toe flaws instead. Per-save notes: [lora-training.md](lora-training.md).
 
 ## Decision
 Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,

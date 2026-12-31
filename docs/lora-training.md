@@ -79,7 +79,7 @@ instead of 3.75. On tulu it then loaded without filling the RAM.
 Second try (2026-12-29): out of GPU memory (12.6 GiB peak, then 2.85 more wanted) while decoding the first sample, before any training step. The decoder ran next
 to the image model. The launcher now parks the image model in RAM for each decode, and a sample that still does not fit no longer ends the run. Use it instead of ai-toolkit's `run.py` for Qwen.
 
-Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below](#qwen-image-21-tulu-2026-12-30-trained-use-v1--4000).
+Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below](#qwen-image-21-tulu-2026-12-30-to-31-trained-v1-or-v2--4000-still-open).
 
 1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Optional.
 2. `training/configs/qwen21-v1.yaml`: klein3-v2's recipe (4000 steps). Differences: `timestep_type: shift` (ai-toolkit's setting for this model), samples at
@@ -95,7 +95,7 @@ What each model was trained with. Training captions and the prompt used afterwar
 | klein 4B v7 | v7 (tuned over runs 5 to 7) | 2000 | trigger + features |
 | klein3 v2 | v7, unchanged | 4000 | trigger + features, plus "smooth bald round green head, green webbed hands and feet" ([klein3.md](prompting/klein3.md)) |
 | Qwen-Image 2.1 v1 | v7, unchanged | 4000 | not tried in ComfyUI yet |
-| Qwen-Image 2.1 v2 (planned) | v7 with 02, 08, 14 and 26 corrected | 4000 | |
+| Qwen-Image 2.1 v2 | v7 with 02, 08, 14 and 26 corrected | 4000 | not tried in ComfyUI yet |
 
 ### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
 
@@ -146,7 +146,7 @@ keep that word in its test prompts. To move an existing dataset to the new word,
 sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
 ```
 
-### Qwen-Image 2.1, tulu, 2026-12-30: trained, use v1 @ 4000
+### Qwen-Image 2.1, tulu, 2026-12-30 to 31: trained, v1 or v2 @ 4000 still open
 Same 27 images, trigger and v7 captions as the klein runs, rank 32, lr 1e-4 cosine, 4000 steps. Config: `training/configs/qwen21-v1.yaml`, run with
 `training/run-low-ram.py`. Five fixed prompts, one image each per save, so small differences between saves can be chance.
 Time on tulu: 2 h 50 min from the first to the last sample (4000 steps plus 45 samples, without loading). Klein 4B took about 1.5 h for 2000 steps, so the time per step is about the same.
@@ -160,10 +160,17 @@ Time on tulu: 2 h 50 min from the first to the last sample (4000 steps plus 45 s
   4000: only a smudged cheek and a small wing-on-head overlap in the side view, so it has the fewest flaws, by a small margin.
 - Not tried yet: the LoRA in ComfyUI on the `qwen` preset, scenes, edits.
 
-**Run 2 (`qwen21-v2.yaml`, planned 2026-12-30).** Three of run 1's flaws trace back to the dataset, not to the model:
+**Run 2 (`qwen21-v2.yaml`, 2026-12-31).** Three of run 1's flaws trace back to the dataset, not to the model:
 - Images 14 and 26 are captioned "calm face" but show a scowl, so "calm" from the side taught a scowl. Now captioned "scowling".
 - Image 08 sits with its hands resting on its feet and the caption did not say so; the desk shot copies that pose. Now named.
 - Only image 02 shows an open waving hand. Its caption now says "open hand with the fingers spread" and it is repeated like the back views.
 
 `training/qwen21-v2-dataset.sh` builds this as separate folders. Images and training settings are unchanged. No image shows a desk, so a sixth sample prompt tests the
 wording "sitting behind a wooden desk with both hands on the desk top" instead. The klein runs used the same three captions, so they have the same mistakes.
+
+Result: no clear improvement. Þór: "results dont seem that much better". Claude's read, step 4000 against run 1's step 4000, one image per prompt:
+- Better: the calm side view no longer scowls (from step 2500), and the waving hand is cleaner, shaped like the one in image 02.
+- Worse: in the desk shot a finger runs into a tentacle and the toes are misshapen; on the beach a stray pale shape shows behind one arm (3000 and later).
+- The old desk prompt still puts tulu on the desk. "Sitting behind a wooden desk with both hands on the desk top" puts tulu at it in every save, with clean hands from 2500 on,
+  so that flaw is a matter of prompt wording. At 4000 only three tentacles show in that image. Run 1 was not tested with this wording.
+- Small flaws move around between runs instead of going away. New dataset images (hands, an open-eyed calm face) look more promising than more caption edits, untested.
