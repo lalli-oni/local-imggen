@@ -95,7 +95,7 @@ What each model was trained with. Training captions and the prompt used afterwar
 | klein 4B v7 | v7 (tuned over runs 5 to 7) | 2000 | trigger + features |
 | klein3 v2 | v7, unchanged | 4000 | trigger + features, plus "smooth bald round green head, green webbed hands and feet" ([klein3.md](prompting/klein3.md)) |
 | Qwen-Image 2.1 v1 | v7, unchanged | 4000 | not tried in ComfyUI yet |
-| Qwen-Image 2.1 v2 | v7 with 02, 08, 14 and 26 corrected | 4000 | not tried in ComfyUI yet |
+| Qwen-Image 2.1 v2, v3 (768 + 1024 px), v4 (lr 5e-5) | v7 with 02, 08, 14 and 26 corrected | 4000 | not tried in ComfyUI yet |
 
 ### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
 
@@ -175,10 +175,19 @@ Result: no clear improvement. Þór: "results dont seem that much better". Claud
   so that flaw is a matter of prompt wording. At 4000 only three tentacles show in that image. Run 1 was not tested with this wording.
 - Small flaws move around between runs instead of going away. New dataset images (hands, an open-eyed calm face) look more promising than more caption edits, untested.
 
-**Round 3 (`qwen21-v3.yaml` and `qwen21-v4.yaml`, planned 2026-12-31).** The flaw to fix is bleeding: fingers running into tentacles and toes. Two runs, each
+**Round 3 (`qwen21-v3.yaml` and `qwen21-v4.yaml`, run 2026-12-31).** The flaw to fix is bleeding: fingers running into tentacles and toes. Two runs, each
 changing one thing from run 2, so the result says which one matters. `training/qwen21-round3.sh` runs both.
 - v3 trains on 768 and 1024 px instead of 512 and 768. In most training images a fist touches a tentacle tip, and at 512 px a fist is only about 3 latent cells wide.
-  Memory is calculated, not measured: about 12 to 14 of the 16 GB.
+  It fits the 16 GB and took 352 min. v4 took 202 min.
 - v4 halves the learning rate (5e-5). People training Qwen 2.1 with another trainer report images corrupting with more steps, and one says 5e-5 helped
   ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163)). For klein 4B, 5e-5 lost the tentacles, but with 2000 steps instead of 4000.
 - Three sample prompts are repeated at 1024 px, to see whether the bleeding comes from the 768 px samples themselves.
+
+Result (Claude's read, step 4000; one image per prompt, so small differences can be luck):
+- **768 px samples:** v3 is the cleanest so far: toes and hands are separate and the arms on the beach are whole. v4 still has a thumb running into a tentacle in
+  the desk shot and hazy hands on the beach, as run 2 had.
+- **1024 px samples (3 prompts):** v4 is clean in all three, with four tentacles and fists that touch a tentacle without merging. v3 has five tentacles in the desk
+  shot and one tip melts into a hand; the wave is clean at 4000 but broken at 3000.
+- v4 trained on 512 and 768 px and is still cleaner at 1024 than at 768, so the small test images cause part of the bleeding. Runs 1 and 2 have no 1024 px samples.
+- Each prompt has its own seed, the same in every run. Steps of one run share those seeds, so they are not independent images. Choosing between v3 and v4, or judging
+  Qwen against klein, needs several seeds per prompt at the size we really use.
