@@ -1,6 +1,6 @@
 ---
 model: Qwen-Image 2.1 (fp8 at load; bf16 or fp8 text encoder)
-presets: qwen, qwen_lite, wallpaper, wallpaper_ultrawide, wallpaper_ref, wallpaper_cast
+presets: qwen, qwen_lite, wallpaper, wallpaper_ultrawide, wallpaper_ref, wallpaper_cast, qwen_lora_v3, qwen_lora_v4
 ---
 # Prompting Qwen-Image 2.1
 

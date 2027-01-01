@@ -366,6 +366,21 @@ def test_klein3_lora_preset_loads_its_lora_in_every_graph(lora_tulu, comfy, make
     assert _node(t2i, "CLIPTextEncode")["text"].startswith("tulu_lora, ")
 
 
+@pytest.mark.parametrize("run", ["v3", "v4"])
+def test_qwen_lora_presets_differ_from_qwen_only_by_the_lora(lora_tulu, comfy, run):
+    """The LoRA sits between the model loader and the cache node, so the sampler runs on the patched model."""
+    imagegen.generate("tulu_lora, waving", f"qwen_lora_{run}", seed=1, lora_strength=0.0)
+    imagegen.generate("tulu_lora, four tentacles over the mouth, waving", "qwen", seed=1)
+    wf, plain = comfy.workflows()
+    lora = next(k for k, n in wf.items() if n["class_type"] == "LoraLoaderModelOnly")
+    assert wf[lora]["inputs"] == {"model": ["1", 0], "lora_name": f"tulu_qwen21_{run}.safetensors", "strength_model": 0.0}
+    cache = next(k for k, n in wf.items() if n["class_type"] == "QwenImage21Cache")
+    assert wf[cache]["inputs"]["model"] == [lora, 0] and _node(wf, "KSampler")["model"] == [cache, 0]
+    del wf[lora]
+    wf[cache]["inputs"]["model"] = ["1", 0]
+    assert wf == plain
+
+
 def test_klein_inpaint_repaints_only_the_mask(lora_tulu, comfy, make_image, tmp_path):
     """#56: gen vary SCENE --mask on the klein presets: noise mask on the latent, result pasted over the scene."""
     from PIL import Image
