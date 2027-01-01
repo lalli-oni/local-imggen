@@ -97,6 +97,15 @@ def test_run_2_dataset_corrects_four_captions_and_leaves_the_original(project):
     assert "27 images, 5 of them" in out.stdout
 
 
+def test_run_2_dataset_rebuild_drops_what_the_trainer_cached(project):
+    folders = [project / "lora-dataset-qwen-v2", project / "lora-dataset-qwen-v2-repeat"]
+    caches = [f / c for f in folders for c in ("_t_e_cache", "_latent_cache")]
+    for c in caches:
+        c.mkdir(parents=True)
+    subprocess.run([SCRIPT, project], check=True, capture_output=True)
+    assert not any(c.exists() for c in caches)
+
+
 def test_run_2_dataset_stops_when_a_caption_is_not_the_expected_one(project):
     (project / "lora-dataset" / "26.txt").write_text("tulu_lora, something else\n")
     out = subprocess.run([SCRIPT, project], capture_output=True, text=True)
@@ -126,11 +135,12 @@ def round3(tmp_path):
 v=$(basename "$2" .yaml); v=${v#qwen21-}
 mkdir -p "$LORA_RUNS/tulu_qwen21_$v/samples"
 echo jpg > "$LORA_RUNS/tulu_qwen21_$v/samples/1798632270398__000000500_7.jpg"
+[ -z "$INTERRUPT" ] || { trap "echo Job stopped; exit 0" INT; kill -INT 0; sleep 1; }  # like ai-toolkit: exit 0
 echo "training $v"; [ "$v" = v4 ]
 ''')
     trainer.chmod(0o755)
 
-    def run(dataset=True, comfyui="inactive"):
+    def run(dataset=True, comfyui="inactive", interrupt=""):
         if dataset:
             (pictures / "projects/tulu/lora-dataset-qwen-v2").mkdir(parents=True)
             (pictures / "projects/tulu/lora-dataset-qwen-v2/27.txt").write_text("x")
@@ -139,8 +149,9 @@ echo "training $v"; [ "$v" = v4 ]
         (bin_ / "systemctl").write_text(f"#!/bin/bash\necho {comfyui}\n")
         (bin_ / "systemctl").chmod(0o755)
         env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "AI_TOOLKIT": str(toolkit), "TRAIN_PYTHON": str(trainer),
-               "LORA_RUNS": str(runs), "IMAGEGEN_PICTURES": str(pictures)}
-        return subprocess.run([CONFIGS.parent / "qwen21-round3.sh"], capture_output=True, text=True, env=env), pictures, runs
+               "LORA_RUNS": str(runs), "IMAGEGEN_PICTURES": str(pictures), "INTERRUPT": interrupt}
+        return subprocess.run([CONFIGS.parent / "qwen21-round3.sh"], capture_output=True, text=True, env=env,
+                              start_new_session=True), pictures, runs
     return run
 
 
@@ -151,6 +162,12 @@ def test_round_3_goes_on_after_a_failed_run_and_copies_samples(round3):
     for v in ("v3", "v4"):
         assert (pictures / f"lora-runs/qwen21-{v}/s500_p7.jpg").exists()
         assert f"training {v}" in (runs / f"qwen21-{v}.log").read_text()
+
+
+def test_round_3_ctrl_c_stops_both_runs(round3):
+    out, pictures, runs = round3(interrupt="1")
+    assert out.returncode == 130 and "finished" not in out.stdout
+    assert "Job stopped" in (runs / "qwen21-v3.log").read_text() and not (runs / "qwen21-v4.log").exists()
 
 
 @pytest.mark.parametrize("setup, message", [({"comfyui": "active"}, "comfyui is running"), ({"dataset": False}, "dataset is missing")])

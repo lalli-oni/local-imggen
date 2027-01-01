@@ -24,7 +24,7 @@ for fix in "${fixes[@]}"; do
 done
 
 mkdir -p "$main" "$extra"
-rm -rf "$main/_t_e_cache" "$extra/_t_e_cache"  # text cached from older captions
+for d in "$main" "$extra"; do rm -rf "$d/_t_e_cache" "$d/_latent_cache"; done  # cached from older captions and images
 cp "$src"/[0-9][0-9].png "$src"/[0-9][0-9].txt "$main/"
 for fix in "${fixes[@]}"; do
   IFS='|' read -r n old new <<<"$fix"

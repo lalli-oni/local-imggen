@@ -20,12 +20,13 @@ fi
 cd "$toolkit" || exit 1
 
 results=()
+stopped=; trap 'stopped=1' INT  # ai-toolkit exits 0 on Ctrl-C, so its exit code can't tell
 for v in v3 v4; do
   echo "=== qwen21-$v starts $(date '+%F %H:%M')"
   start=$SECONDS
-  "$python" "$here/run-low-ram.py" "$here/configs/qwen21-$v.yaml" 2>&1 | tee -a "$runs/qwen21-$v.log"
+  "$python" "$here/run-low-ram.py" "$here/configs/qwen21-$v.yaml" 2>&1 | tee -ai "$runs/qwen21-$v.log"
   code=${PIPESTATUS[0]}
-  [ "$code" = 130 ] && { echo "Stopped by Ctrl-C."; exit 130; }
+  [ -n "$stopped" ] || [ "$code" = 130 ] && { echo "Stopped by Ctrl-C."; exit 130; }
   out="$pictures/lora-runs/qwen21-$v"
   mkdir -p "$out"
   count=0
