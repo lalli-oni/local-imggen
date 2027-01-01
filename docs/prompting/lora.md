@@ -4,7 +4,7 @@ presets: those running a LoRA (`wallpaper_klein_lora`, `wallpaper_klein3_lora`)
 ---
 # Prompting with a character LoRA
 
-A LoRA works for one model family only; klein 4B and klein3 have one, Qwen and Boogu LoRAs are not trained. The rules below come from **klein 4B** (`wallpaper_klein_lora`) and are **seen** (one test, 2026-12-23, few seeds) unless they say otherwise. For what klein3 does differently (hair and human bodies, edits), read [klein3.md](klein3.md#with-the-tulu-lora-wallpaper_klein3_lora). Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
+A LoRA works for one model family only; klein 4B, klein3 and Qwen-Image 2.1 have one (Qwen's is not tried in ComfyUI yet), Boogu's is not trained. The rules below come from **klein 4B** (`wallpaper_klein_lora`) and are **seen** (one test, 2026-12-23, few seeds) unless they say otherwise. For what klein3 does differently (hair and human bodies, edits), read [klein3.md](klein3.md#with-the-tulu-lora-wallpaper_klein3_lora). Images: `/mnt/project-files/lora-eval/wallpaper-klein/`.
 
 ## Where the wording lives
 `synthwave_open`, `[presets.wallpaper_klein_lora]` and `[presets.wallpaper_klein3_lora]` in config.toml; workflows `flux2_klein_lora_*.json` and `flux3_klein_lora_*.json`. Setup: [../lora-wallpapers.md](../lora-wallpapers.md).
