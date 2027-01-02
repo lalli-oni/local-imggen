@@ -1,0 +1,363 @@
+{
+ "updated": "2 January 2027",
+ "models": [
+  {
+   "id": "klein",
+   "name": "klein 4B",
+   "good": [
+    "Fastest and lightest",
+    "Warm, cozy, illustration-like scenes",
+    "Keeps \"GAME ON\" readable"
+   ],
+   "bad": [
+    "Weak at staying on-model",
+    "Other signs often garbled",
+    "Umbrella ended up in the wrong hand once, once as a rattle"
+   ]
+  },
+  {
+   "id": "klein3",
+   "name": "klein3",
+   "good": [
+    "Most photographic of the klein pair, very stable across steps",
+    "Cleanest pixel art",
+    "The owner rates it a bit above klein 4B"
+   ],
+   "bad": [
+    "Can add hair or a human body to tulu in new scenes",
+    "Weak \"surprised\" edit",
+    "Needs about 21 GiB of RAM; gated licence"
+   ]
+  },
+  {
+   "id": "qwen",
+   "name": "Qwen 2.1",
+   "good": [
+    "Moodiest, densest, most realistic scenes",
+    "Most faithful on pose and view edits",
+    "Only true side profile among the klein/Qwen edits"
+   ],
+   "bad": [
+    "Slowest of the four main models",
+    "Fills RAM and swaps",
+    "Hands and tentacles merge in some LoRA poses; non-commercial licence"
+   ]
+  },
+  {
+   "id": "boogu",
+   "name": "Boogu (Q4)",
+   "good": [
+    "Cleanest sign text on the arcade scene",
+    "Fast; followed 5 of 6 edits",
+    "The owner liked the output"
+   ],
+   "bad": [
+    "Only the compressed Q4 build works on this PC",
+    "Side-view edit failed (image unchanged)",
+    "Third-party node; no LoRA tried"
+   ]
+  },
+  {
+   "id": "hidream",
+   "name": "HiDream-O1",
+   "good": [
+    "Good scenes at native size",
+    "Uses less RAM than klein3 or Qwen"
+   ],
+   "bad": [
+    "Slowest edits (about 7 min)",
+    "Invents backgrounds and ears in edits",
+    "Not clearly better than klein3 or Qwen, so not a reason to switch (#125)"
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "title": "Speed and memory",
+   "note": "One PC (RX 9070 XT 16 GB). klein and klein3 are distilled builds and Qwen is the standard model, so speed is not like for like. Warm means after the first image of a run.",
+   "rows": [
+    [
+     "Text-to-image, per image (warm)",
+     "about 7.5 s",
+     "31 to 38 s",
+     "150 to 220 s (305 s with a shared GPU)",
+     "11 to 13 s *",
+     "112 to 124 s †"
+    ],
+    [
+     "Steps used for the scenes below",
+     "8",
+     "24 (the preset runs 16)",
+     "25",
+     "4",
+     "60"
+    ],
+    [
+     "First image (cold load)",
+     "15 to 106 s",
+     "31 to 144 s",
+     "235 to 319 s",
+     "91 to 145 s *",
+     "164 to 175 s †"
+    ],
+    [
+     "Peak VRAM GiB",
+     "about 6 (9.5 at load)",
+     "10.5 to 12",
+     "about 11.7",
+     "not measured (Q4)",
+     "11.8 to 13.3 †"
+    ],
+    [
+     "System RAM GiB",
+     "14.6",
+     "21.1",
+     "22.2 to 22.8, plus 5 to 6 swap",
+     "not measured (Q4)",
+     "13.5 to 17.7 †"
+    ],
+    [
+     "Edit, per image",
+     "10 s median",
+     "94 s median (swapping)",
+     "205 s median (swapping)",
+     "18 to 25 s *",
+     "408 to 433 s †"
+    ],
+    [
+     "Edit steps",
+     "4",
+     "16",
+     "15",
+     "4",
+     "60"
+    ],
+    [
+     "Edit peak VRAM / RAM GiB",
+     "10.7 / 16.1",
+     "11.7 / 22.2",
+     "12.1 / 22.6",
+     "not measured",
+     "12.0 / 14.1 †"
+    ]
+   ],
+   "foot": "* Measured in separate sessions from the others. † HiDream ran at about 4 times the pixels (2560x1440 scenes, about 4 MP edits)."
+  },
+  {
+   "title": "Size and licence",
+   "rows": [
+    [
+     "Model size",
+     "4B",
+     "5.6B",
+     "7B image model",
+     "10B",
+     "8B"
+    ],
+    [
+     "Files on disk",
+     "3.8 GB + 7.5 GB encoder",
+     "11.1 GB + 8.9 GB encoder",
+     "14 GB + 17 GB encoder",
+     "6.8 GB each for generate and edit + 10.6 GB encoder",
+     "8.1 GB, one file"
+    ],
+    [
+     "Build tested",
+     "fp8, distilled",
+     "bf16, distilled (no fp8 exists)",
+     "bf16, standard (not Turbo)",
+     "Q4 GGUF, Turbo (fp8 gave black frames)",
+     "fp8, full"
+    ],
+    [
+     "Licence",
+     "Apache-2.0",
+     "FLUX Kommunity (free under $5M), gated",
+     "Qwen Research (non-commercial)",
+     "Apache-2.0",
+     "MIT"
+    ]
+   ]
+  },
+  {
+   "title": "Tulu LoRA and tuning",
+   "note": "All LoRAs use the same 27 images and rank 32. Only Qwen has had a test over several seeds, so LoRA quality can't be compared yet.",
+   "rows": [
+    [
+     "Trains on this PC",
+     "yes",
+     "yes",
+     "yes (low-RAM launcher)",
+     "not tried",
+     "skipped"
+    ],
+    [
+     "LoRA in use",
+     "run v7, step 2000",
+     "run v2, step 4000",
+     "run v3, step 4000",
+     "none",
+     "none"
+    ],
+    [
+     "Training time",
+     "about 1.5 h",
+     "not recorded",
+     "about 6 h (v3)",
+     "untested",
+     "skipped"
+    ],
+    [
+     "Images without a clear flaw (8 seeds x 5 prompts)",
+     "untested",
+     "untested",
+     "28 of 40, 3 ruined",
+     "untested",
+     "skipped"
+    ],
+    [
+     "Wallpapers tuned",
+     "yes; results only so-so",
+     "not yet",
+     "not yet",
+     "not yet",
+     "not planned"
+    ]
+   ]
+  }
+ ],
+ "scenes": [
+  {
+   "id": "cabin",
+   "name": "Cabin",
+   "prompt": "a cozy cabin by a misty fjord at dusk",
+   "style": "no style",
+   "seeds": [
+    2139207221,
+    2139207222,
+    2139207223,
+    2139207224
+   ]
+  },
+  {
+   "id": "arcade",
+   "name": "Arcade",
+   "prompt": "a crowded 80s arcade at night, kids at the cabinets, a cat asleep on a counter, a claw machine, a neon sign that says \"GAME ON\"",
+   "style": "synthwave style",
+   "seeds": [
+    2299944486,
+    2299944487,
+    2299944488,
+    2299944489
+   ]
+  },
+  {
+   "id": "market",
+   "name": "Market",
+   "prompt": "a busy harbour market at dawn, photorealistic documentary photograph, fishermen, crates of fish, gulls, a tilted rowing boat, many people",
+   "style": "no style",
+   "seeds": [
+    3336029649,
+    3336029650,
+    3336029651,
+    3336029652
+   ]
+  }
+ ],
+ "sceneModels": {
+  "klein": "8 steps",
+  "klein3": "24 steps",
+  "qwen": "25 steps",
+  "boogu": "4 steps, separate session",
+  "hidream": "60 steps at 2560x1440"
+ },
+ "edits": [
+  {
+   "id": "wave",
+   "name": "Wave",
+   "text": "Raise the right arm and wave",
+   "v": [
+    "Raises the arm, both seeds",
+    "Raises the arm; seed 2 is a fist at the head",
+    "Raises the arm, hands small",
+    "Clear wave, both seeds",
+    "Both wave; seed 2 adds a cave background"
+   ]
+  },
+  {
+   "id": "surprised",
+   "name": "Surprised",
+   "text": "Wide eyes and open mouth",
+   "v": [
+    "Clearly surprised",
+    "Weak, reads as worried",
+    "Surprised, but googly eyes drift off-model",
+    "Reads shocked or angry",
+    "Surprised, but tentacles shrink and ears appear"
+   ]
+  },
+  {
+   "id": "umbrella",
+   "name": "Umbrella",
+   "text": "A small red umbrella in the left hand",
+   "v": [
+    "Wrong hand once, a rattle once",
+    "Right hand both; once low and closed",
+    "Right hand once, wrong once",
+    "Right hand both",
+    "Right hand both, adds a background"
+   ]
+  },
+  {
+   "id": "night",
+   "name": "Night sky",
+   "text": "Night sky background, keep the character",
+   "v": [
+    "Kept; sky is a photoreal galaxy",
+    "Kept",
+    "Kept",
+    "Kept, with a moon",
+    "Both good, a little flatter"
+   ]
+  },
+  {
+   "id": "pixel",
+   "name": "Pixel art",
+   "text": "Redraw as a pixel-art sprite",
+   "v": [
+    "Good",
+    "Cleanest",
+    "Coarsest, loses tentacle detail",
+    "Real sprite",
+    "One clean, one adds a meadow"
+   ]
+  },
+  {
+   "id": "side",
+   "name": "Side view",
+   "text": "Show the character from the side",
+   "v": [
+    "Three-quarter view only",
+    "Three-quarter view only",
+    "True profile",
+    "Failed: unchanged front view",
+    "True profile both, adds an ear"
+   ]
+  }
+ ],
+ "loraPrompts": [
+  "Scowling on a beach",
+  "Smiling at a desk",
+  "Side view",
+  "Back view",
+  "Surprised, waving"
+ ],
+ "loraModels": {
+  "klein": "step 2000, base model",
+  "klein3": "step 4000, base model",
+  "qwen": "v3 step 4000",
+  "boogu": null,
+  "hidream": null
+ }
+}

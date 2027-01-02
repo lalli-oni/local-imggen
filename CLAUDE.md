@@ -53,6 +53,10 @@ for A/B; "part" is the named piece below). Read it before adding prompt text or 
   on a -crt.png it restarts from the clean one. `gen crt PATH... [--lines N ...]` re-tunes finished images.
   `retro_digital` uses it. `[daily] scenes_file` (#150, `scenes.toml`: directed tableaus written ahead by a Claude thread, win over themes, optional per-scene cast; the scene draws a distinct `hero` and the swap replaces it, tested on tulu); the synthwave suffix no longer forces wood-panelled interiors. `[daily.props]` (category = [items]) + `props_per_day`: date-picked 80s items, one per
   category, added to the theme ("..., with X and Y in the scene"); run.json `daily.props`.
+- `site/`: the public GitHub Pages site (`.github/workflows/pages.yml` publishes it on merge to main; static, no build).
+  `index.html` = "How lil tulu is made", `compare/` = the model comparison (`data.json` holds the tables and text, `img/` the
+  pictures). New comparison results go here as well as in `docs/model-comparison.md`. It is public and for strangers:
+  no names, local paths or private runs (`tests/test_site.py`).
 - `templates/contact_sheet.html`: the per-run `index.html` viewer (fit-all / size slider, A/B compare).
   Static, no build, opened via file://; `write_contact_sheet` inlines the run data as JSON.
 - `mcp_server.py`: MCP tools (generate, get_job, vary, edit, cutout, doctor, list_presets, recent_runs, view_image, set_wallpaper,

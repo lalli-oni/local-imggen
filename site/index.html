@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How lil tulu is made</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Fredoka:wght@500;700&display=swap">
+<style>
+/* layout: one reading column, numbered steps in order, pictures carry the story. Dark only, from the lil tulu design system */
+:root{color-scheme:dark;--bg:#080c0e;--card:#0f171a;--line:#22383c;--text:#e8f3ec;--soft:#a9bdb6;--green:#8be267;--void:#c084fc;--amber:#ffb42e;
+--display:'Fredoka',system-ui,sans-serif;--ui:'Figtree',system-ui,sans-serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 var(--ui)}
+main{max-width:860px;margin:0 auto;padding:32px 20px 64px}
+h1,h2,h3{font-family:var(--display);line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,8vw,60px);color:var(--green)}
+h2{font-size:30px;margin-bottom:12px}
+h2 b{color:var(--void);margin-right:10px}
+h3{font-size:20px;margin:24px 0 10px}
+h3 span{font:400 14px var(--ui);color:var(--soft);margin-left:8px}
+p{margin:0 0 14px;max-width:65ch}
+a{color:var(--green)} a:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+section{border-top:1px solid var(--line);padding-top:36px;margin-top:44px;scroll-margin-top:12px}
+header{display:grid;grid-template-columns:1fr 220px;gap:24px;align-items:center}
+header img{width:100%;border-radius:22px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+nav a{text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px;background:var(--card)}
+img{display:block;max-width:100%;height:auto;border-radius:12px}
+figure{margin:0;min-width:0} figcaption{font-size:14px;color:var(--soft);padding-top:6px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0;align-items:start}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.g3 img,.steps img{width:100%;aspect-ratio:1;object-fit:cover}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:18px 0}
+.data{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px;margin:18px 0}
+.data img{border-radius:8px}
+.note{border-left:4px solid var(--amber);background:var(--card);padding:12px 16px;border-radius:0 12px 12px 0;margin:18px 0}
+.note p:last-child{margin:0}
+.scroll{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600}
+li{margin-bottom:8px;max-width:65ch}
+@media (max-width:560px){header{grid-template-columns:1fr}header img{max-width:220px}.g2{grid-template-columns:1fr}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>How lil tulu is made</h1>
+<p>Lil tulu is a small, grumpy, very cute Cthulhu. This is how we taught image models on a living-room PC to draw him, and what still goes wrong.</p>
+</div>
+<img src="img/ref-v1.jpg" alt="Lil tulu: a chubby green cartoon Cthulhu with red bat wings, fists raised">
+</header>
+<nav aria-label="Steps"><a href="#start">1. One drawing</a><a href="#pictures">2. 27 pictures</a><a href="#training">3. Training</a><a href="#models">4. Three models</a><a href="#scenes">5. Into scenes</a><a href="#open">Still unsolved</a></nav>
+
+<section id="start">
+<h2><b>1</b>Start with one good drawing</h2>
+<p>The first drawing came out of ChatGPT a long time ago. It was close, but busy. One more edit in ChatGPT removed the rock, the skull, the skin spots and the tail spikes, and gave him a clearer belly.</p>
+<div class="g2"><figure class=""><img src="img/ref-old.jpg" alt="Before" loading="lazy"><figcaption>Before</figcaption></figure><figure class=""><img src="img/ref-v1.jpg" alt="After: the reference everything else is built on" loading="lazy"><figcaption>After: the reference everything else is built on</figcaption></figure></div>
+</section>
+
+<section id="pictures">
+<h2><b>2</b>Make more pictures of him</h2>
+<p>A model can't learn a character from one pose. So we collected 27 pictures that all look like him: front, side and back, happy, sad, sitting, waving. Each was picked by hand.</p>
+<div class="data"><img src="img/d01.jpg" alt="Training picture 1" loading="lazy"><img src="img/d02.jpg" alt="Training picture 2" loading="lazy"><img src="img/d03.jpg" alt="Training picture 3" loading="lazy"><img src="img/d04.jpg" alt="Training picture 4" loading="lazy"><img src="img/d05.jpg" alt="Training picture 5" loading="lazy"><img src="img/d06.jpg" alt="Training picture 6" loading="lazy"><img src="img/d07.jpg" alt="Training picture 7" loading="lazy"><img src="img/d08.jpg" alt="Training picture 8" loading="lazy"><img src="img/d09.jpg" alt="Training picture 9" loading="lazy"><img src="img/d10.jpg" alt="Training picture 10" loading="lazy"><img src="img/d11.jpg" alt="Training picture 11" loading="lazy"><img src="img/d12.jpg" alt="Training picture 12" loading="lazy"><img src="img/d13.jpg" alt="Training picture 13" loading="lazy"><img src="img/d14.jpg" alt="Training picture 14" loading="lazy"><img src="img/d15.jpg" alt="Training picture 15" loading="lazy"><img src="img/d16.jpg" alt="Training picture 16" loading="lazy"><img src="img/d17.jpg" alt="Training picture 17" loading="lazy"><img src="img/d18.jpg" alt="Training picture 18" loading="lazy"><img src="img/d19.jpg" alt="Training picture 19" loading="lazy"><img src="img/d20.jpg" alt="Training picture 20" loading="lazy"><img src="img/d21.jpg" alt="Training picture 21" loading="lazy"><img src="img/d22.jpg" alt="Training picture 22" loading="lazy"><img src="img/d23.jpg" alt="Training picture 23" loading="lazy"><img src="img/d24.jpg" alt="Training picture 24" loading="lazy"><img src="img/d25.jpg" alt="Training picture 25" loading="lazy"><img src="img/d26.jpg" alt="Training picture 26" loading="lazy"><img src="img/d27.jpg" alt="Training picture 27" loading="lazy"></div>
+<p>Every picture also gets a short caption, and the captions matter as much as the pictures.</p>
+</section>
+
+<section id="training">
+<h2><b>3</b>Teach a model (a LoRA)</h2>
+<p>A LoRA is a small add-on file that teaches an image model one new thing. Ours teaches one word, <code>tulu_lora</code>. Everything trains on the home PC (an AMD RX 9070 XT with 16 GB), mostly overnight.</p>
+<p>Same request, same random seed, with the add-on off and on:</p>
+<div class="g2"><figure class=""><img src="img/lora-off.jpg" alt="Off (Qwen-Image 2.1): the model only has the words to go on" loading="lazy"><figcaption>Off (Qwen-Image 2.1): the model only has the words to go on</figcaption></figure><figure class=""><img src="img/lora-on.jpg" alt="On: lil tulu (with an extra flick by one hand)" loading="lazy"><figcaption>On: lil tulu (with an extra flick by one hand)</figcaption></figure></div>
+<h3>Watching it learn</h3>
+<p>The trainer draws a test picture every few hundred steps. This is the same test picture during one FLUX.2 klein run.</p>
+<div class="steps"><figure class=""><img src="img/step0.jpg" alt="Step 0" loading="lazy"><figcaption>Step 0</figcaption></figure><figure class=""><img src="img/step500.jpg" alt="Step 500" loading="lazy"><figcaption>Step 500</figcaption></figure><figure class=""><img src="img/step1000.jpg" alt="Step 1,000" loading="lazy"><figcaption>Step 1,000</figcaption></figure><figure class=""><img src="img/step1500.jpg" alt="Step 1,500" loading="lazy"><figcaption>Step 1,500</figcaption></figure><figure class=""><img src="img/step2000.jpg" alt="Step 2,000" loading="lazy"><figcaption>Step 2,000</figcaption></figure></div>
+<h3>What it took to get right</h3>
+<p>The first model needed seven runs.</p>
+<div class="scroll"><table>
+<tr><th>Problem</th><th>Fix</th></tr>
+<tr><td>18 pictures and 200 steps gave a generic creature</td><td>More pictures, many more steps</td></tr>
+<tr><td>Double tails and extra tentacles</td><td>Let the learning rate fall over the run instead of holding it</td></tr>
+<tr><td>Back views lost the wings and went skinny</td><td>Show the few back views twice as often</td></tr>
+<tr><td>Wings, tail or body shape came and went</td><td>Name them in the captions</td></tr>
+</table></div>
+<div class="note"><p><strong>The main lesson:</strong> a feature the captions name sticks. A feature they leave out is treated as optional.</p></div>
+</section>
+
+<section id="models">
+<h2><b>4</b>The same lesson on three models</h2>
+<p>A LoRA only works with the model family it was trained for, so each one gets its own, from the same 27 pictures. These are test pictures from the end of training: beach, side view, wave.</p>
+<h3>FLUX.2 klein 4B <span>2,000 training steps</span></h3><div class="g3"><img src="img/klein4b-beach.jpg" alt="FLUX.2 klein 4B: scowling on a beach" loading="lazy"><img src="img/klein4b-side.jpg" alt="FLUX.2 klein 4B: seen from the side" loading="lazy"><img src="img/klein4b-wave.jpg" alt="FLUX.2 klein 4B: waving" loading="lazy"></div><h3>FLUX 3 klein 5.6B <span>4,000 training steps</span></h3><div class="g3"><img src="img/klein3-beach.jpg" alt="FLUX 3 klein 5.6B: scowling on a beach" loading="lazy"><img src="img/klein3-side.jpg" alt="FLUX 3 klein 5.6B: seen from the side" loading="lazy"><img src="img/klein3-wave.jpg" alt="FLUX 3 klein 5.6B: waving" loading="lazy"></div><h3>Qwen-Image 2.1 <span>4,000 training steps</span></h3><div class="g3"><img src="img/qwen-beach.jpg" alt="Qwen-Image 2.1: scowling on a beach" loading="lazy"><img src="img/qwen-side.jpg" alt="Qwen-Image 2.1: seen from the side" loading="lazy"><img src="img/qwen-wave.jpg" alt="Qwen-Image 2.1: waving" loading="lazy"></div>
+<div class="scroll"><table>
+<tr><th>Model</th><th>Time per wallpaper-size picture*</th><th>Where it stands</th></tr>
+<tr><td>FLUX.2 klein 4B</td><td>about 8 seconds</td><td>Good enough. Wallpaper prompts have been tuned.</td></tr>
+<tr><td>FLUX 3 klein 5.6B</td><td>about 35 seconds</td><td>Trained and tried out. Not tuned yet.</td></tr>
+<tr><td>Qwen-Image 2.1</td><td>about 3 minutes</td><td>28 of 40 test pictures had no clear flaw. Waving and sitting at a desk fail about half the time (scored by Claude).</td></tr>
+</table></div>
+<p><small>*Without the LoRA, 1344×768, once the model is loaded. The two klein models are the fast "distilled" versions and Qwen is not, so the speeds aren't like for like. The klein test pictures above come from the slower base models used in training.</small></p>
+<p><a href="compare/">Compare the models side by side →</a> Same prompts and seeds, plus speed, memory and licences.</p>
+<div class="note"><p><strong>No winner yet.</strong> Each model gets set up as well as it can be before they are judged against each other. A fourth, Boogu, has no LoRA so far.</p></div>
+</section>
+
+<section id="scenes">
+<h2><b>5</b>Put him in a scene</h2>
+<p>A character on a white background is the easy part. In a busy scene, models like to mix him up with everything else.</p>
+<div class="g2"><figure class=""><img src="img/hair-astronaut.jpg" alt="FLUX 3 klein gave him hair" loading="lazy"><figcaption>FLUX 3 klein gave him hair</figcaption></figure><figure class=""><img src="img/tug.jpg" alt="klein 4B gave his face to both rivals" loading="lazy"><figcaption>klein 4B gave his face to both rivals</figcaption></figure></div>
+<p>For the hair, the fix was to describe the bald head, the hands and the feet in the request. These come from one overnight test of FLUX 3 klein:</p>
+<div class="g2"><figure class=""><img src="img/w-santa.jpg" alt="Santa" loading="lazy"><figcaption>Santa</figcaption></figure><figure class=""><img src="img/w-wizard.jpg" alt="Wizard" loading="lazy"><figcaption>Wizard</figcaption></figure><figure class=""><img src="img/w-surfer.jpg" alt="Surfer" loading="lazy"><figcaption>Surfer</figcaption></figure><figure class=""><img src="img/w-detective.jpg" alt="Detective" loading="lazy"><figcaption>Detective</figcaption></figure><figure class=""><img src="img/w-astronaut.jpg" alt="Astronaut" loading="lazy"><figcaption>Astronaut</figcaption></figure><figure class=""><img src="img/w-tacos.jpg" alt="Taco chef" loading="lazy"><figcaption>Taco chef</figcaption></figure><figure class=""><img src="img/w-navigator.jpg" alt="Dream navigator" loading="lazy"><figcaption>Dream navigator</figcaption></figure><figure class=""><img src="img/taco.jpg" alt="klein 4B: its best taco truck, sign typo included" loading="lazy"><figcaption>klein 4B: its best taco truck, sign typo included</figcaption></figure></div>
+<p>The everyday wallpaper tool takes another route that needs no LoRA: one model draws the scene with a stand-in, then an edit swaps lil tulu in from the reference drawing.</p>
+</section>
+
+<section id="open">
+<h2>Still unsolved</h2>
+<ul>
+<li>Hands, tentacles and toes sometimes melt into each other.</li>
+<li>Other characters in a scene can pick up his features.</li>
+<li>Long signs come out misspelled.</li>
+<li>He tends to stand big and centred, when he should blend into the scene.</li>
+<li>Choosing the model. That waits until each one has had its best shot.</li>
+</ul>
+<p><small>Written in January 2027, while the work is still going on. The code is on <a href="https://github.com/lalli-oni/local-imggen">GitHub</a>.</small></p>
+</section>
+</main>
+</body>
+</html>
