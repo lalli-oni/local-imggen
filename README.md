@@ -25,6 +25,7 @@ gen "misty fjord at sunrise" -p wallpaper --open
 | [docs/character-stages.md](docs/character-stages.md) | Developing a character: explore, converge, polish |
 | [docs/lora-wallpapers.md](docs/lora-wallpapers.md) | The experimental tulu LoRA preset |
 | [docs/model-comparison.md](docs/model-comparison.md) | Model comparison results |
+| [Public pages](https://lalli-oni.github.io/local-imggen/) | How lil tulu is made, and the model comparison (source in `site/`) |
 | [docs/judging.md](docs/judging.md) | How generated images are scored |
 | [docs/dream-realm.md](docs/dream-realm.md) | The viewer app's design |
 | [docs/tunnel.md](docs/tunnel.md) | The temporary tunnel for project threads |

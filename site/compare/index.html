@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image model comparison</title>
+<style>
+:root{--bg:#faf9fc;--card:#fff;--ink:#1d1830;--dim:#66607a;--line:#e3dfee;--accent:#6b3fd4;--soft:#f0ebfc;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#13101e;--card:#1c1829;--ink:#ece9f6;--dim:#a49dbb;--line:#332d46;--accent:#b094ff;--soft:#2a2340;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+h1{margin:0 0 4px;font-size:1.6rem}h2{margin:36px 0 8px;font-size:1.25rem}h3{margin:20px 0 6px;font-size:1rem}
+p{margin:4px 0 10px}.dim{color:var(--dim)}small,.small{font-size:13px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;margin-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+button:focus-visible,img:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.links{margin-top:8px;display:flex;gap:14px;flex-wrap:wrap}.links a{color:var(--accent)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--line);min-width:130px}
+tr:last-child>*{border-bottom:0}th:first-child{min-width:150px;color:var(--dim);font-weight:500}thead th{font-weight:700;color:var(--ink)}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
+@media (max-width:700px){.grid{grid-template-columns:repeat(min(var(--n,2),2),minmax(0,1fr))}th,td{min-width:120px}th:first-child{position:sticky;left:0;background:var(--card);min-width:110px;max-width:130px}}
+@media (max-width:520px){#cards,#sceneGrid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.card h3{margin:0 0 4px}.card ul{margin:0 0 8px;padding-left:18px}.card b.k{font-size:12px;text-transform:uppercase;color:var(--dim)}
+figure{margin:0;min-width:0}figcaption{font-size:13px;padding:3px 2px}
+img{display:block;width:100%;height:auto;border-radius:8px;cursor:zoom-in;background:var(--soft)}
+.none{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border:1px dashed var(--line);border-radius:8px;color:var(--dim);font-size:13px}
+.none.sq{aspect-ratio:1}
+.bar{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 10px}
+dialog{border:0;padding:0;background:transparent;max-width:96vw;max-height:94vh}dialog::backdrop{background:#000d}
+dialog img{width:auto;max-width:96vw;max-height:94vh;cursor:zoom-out}
+dialog.big img{max-width:none;max-height:none}
+</style>
+</head>
+<body>
+<main>
+<p class="small"><a href="../" style="color:var(--accent)">← How lil tulu is made</a></p>
+<h1>Image model comparison</h1>
+<p>Lil tulu is a small cartoon Cthulhu. These are the image models we tried for drawing it on a home PC.</p>
+<p class="dim">No winner yet: each model still needs tuning before a fair verdict. Numbers come from one PC. Judgements of images are Claude's (an AI assistant), unless marked as the owner's. Updated <span id="updated"></span>.</p>
+<nav>
+ <div class="chips" id="models"><span class="dim small">Show:</span></div>
+ <div class="links small"><a href="#glance">Strengths</a><a href="#numbers">Numbers</a><a href="#scenes">Same prompt, same seed</a><a href="#editing">Edits</a><a href="#lora">Tulu LoRA</a><a href="#gaps">What's missing</a></div>
+</nav>
+<h2 id="glance">Strengths and weak spots</h2>
+<div class="grid" id="cards"></div>
+<h2 id="numbers">Numbers</h2><div id="tables"></div>
+<h2 id="scenes">Same prompt, same seed</h2>
+<p class="small dim">Every run of the fixed test set for the models shown: 3 prompts, 4 seeds each. Nothing is picked out. 1344x768, except HiDream at its native 2560x1440. All shown downscaled. Boogu and HiDream used the same seeds in later sessions. Each model reads a seed its own way, so the same seed doesn't mean the same layout.</p>
+<div class="bar"><div class="chips" id="sceneTabs"></div><div class="chips" id="seedTabs"></div></div>
+<p class="small" id="prompt"></p>
+<div class="grid" id="sceneGrid"></div>
+<h2 id="editing">Edits of the tulu reference</h2>
+<p class="small dim">Six edits, 2 seeds each, every result shown. HiDream and Boogu ran in separate sessions, HiDream with slightly different wording and at about 4 times the pixels.</p>
+<div class="bar"><div class="chips" id="editTabs"></div></div>
+<p class="small" id="editText"></p>
+<div class="grid" id="editGrid"></div>
+<h2 id="lora">Tulu LoRA samples</h2>
+<p class="small dim">The same five prompts for each trained model, one sample each (one seed, so differences can be luck). Not like for like: klein samples come from the base models (ComfyUI uses the distilled ones), klein 4B stopped at 2000 steps, and these are trainer samples at 768 px.</p>
+<div class="bar"><div class="chips" id="loraTabs"></div></div>
+<div class="grid" id="loraGrid"></div>
+<h3>Qwen only: every seed of the LoRA test</h3>
+<p class="small dim">8 seeds x 5 prompts, v3 above v4, with Claude's score on each. The klein LoRAs have not had this test. Click to enlarge.</p>
+<img src="img/qwen-seeds-all.jpg" alt="Qwen LoRA v3 and v4, eight seeds for each of five prompts, each image labelled with a score" style="max-width:520px" tabindex="0" loading="lazy">
+<h2 id="gaps">What's missing</h2>
+<ul>
+ <li>klein and klein3 LoRA tests over several seeds.</li>
+ <li>A Boogu LoRA, and Boogu's memory use with the Q4 build.</li>
+ <li>Tuned wallpapers for klein3 (next), Qwen and Boogu.</li>
+ <li>A test that draws tulu into a scene from a reference image, without a LoRA.</li>
+</ul>
+<p class="small dim">Sources: <a href="https://github.com/lalli-oni/local-imggen/blob/main/docs/model-comparison.md" style="color:var(--accent)">model comparison</a>, <a href="https://github.com/lalli-oni/local-imggen/blob/main/docs/lora-training.md" style="color:var(--accent)">LoRA training</a> and <a href="https://github.com/lalli-oni/local-imggen/tree/main/docs/prompting" style="color:var(--accent)">prompt guides</a> in the repository.</p>
+</main>
+<dialog id="zoom"><img alt=""></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+fetch('data.json').then(r=>r.json()).then(start).catch(()=>$('#updated').textContent='(data failed to load)');
+function start(D){
+ let saved={};try{saved=JSON.parse(localStorage.getItem('view'))||{}}catch{}
+ const S={on:saved.on||['klein','klein3','qwen','boogu'],scene:saved.scene||0,seed:saved.seed||0,edit:saved.edit||0,lora:saved.lora||0};
+ const shown=()=>D.models.filter(m=>S.on.includes(m.id));
+ const idx=m=>D.models.indexOf(m);
+ $('#updated').textContent=D.updated;
+ function chips(box,labels,pressed,click){
+  const keep=[...box.children].filter(c=>c.tagName!=='BUTTON');
+  const focus=[...box.querySelectorAll('button')].indexOf(document.activeElement);
+  box.replaceChildren(...keep,...labels.map((l,i)=>{const b=el('button',l);b.type='button';b.setAttribute('aria-pressed',pressed(i));b.onclick=()=>{click(i);render()};return b}));
+  if(focus>=0)box.querySelectorAll('button')[focus]?.focus();
+ }
+ function fig(src,m,note,missing,sq){
+  const f=el('figure');
+  if(src){const i=el('img');i.src=src;i.alt=m.name+', '+note;i.tabIndex=0;f.append(i)}else f.append(el('div',missing,'none'+(sq?' sq':'')));
+  const c=el('figcaption');c.append(el('b',m.name),document.createTextNode(note?' · '+note:''));f.append(c);return f;
+ }
+ function render(){
+  try{localStorage.setItem('view',JSON.stringify(S))}catch{}
+  const ms=shown();
+  chips($('#models'),D.models.map(m=>m.name),i=>S.on.includes(D.models[i].id),i=>{const id=D.models[i].id;
+   if(!S.on.includes(id))S.on.push(id);else if(S.on.length>1)S.on=S.on.filter(x=>x!==id)});
+  for(const g of ['cards','sceneGrid','editGrid','loraGrid'])$('#'+g).style.setProperty('--n',Math.min(ms.length,g==='sceneGrid'?2:4));
+  $('#cards').replaceChildren(...ms.map(m=>{const c=el('div',null,'card');c.append(el('h3',m.name));
+   for(const [k,t] of [['good','Good'],['bad','Weak']]){const u=el('ul',null,'small');u.append(...m[k].map(x=>el('li',x)));c.append(el('b',t,'k'),u)}return c}));
+  $('#tables').replaceChildren(...D.tables.flatMap(t=>{
+   const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+   head.append(el('th',''),...ms.map(m=>el('th',m.name)));
+   for(const r of t.rows){const tr=body.insertRow();tr.append(el('th',r[0]),...ms.map(m=>el('td',r[idx(m)+1])))}
+   const w=el('div',null,'scroll');w.append(table);
+   return [el('h3',t.title),...(t.note?[el('p',t.note,'small dim')]:[]),w,...(t.foot?[el('p',t.foot,'small dim')]:[])]}));
+  const sc=D.scenes[S.scene];
+  chips($('#sceneTabs'),D.scenes.map(s=>s.name),i=>i===S.scene,i=>S.scene=i);
+  chips($('#seedTabs'),['Seed 1','Seed 2','Seed 3','Seed 4'],i=>i===S.seed,i=>S.seed=i);
+  $('#prompt').textContent=`"${sc.prompt}" · ${sc.style} · seed ${sc.seeds[S.seed]}`;
+  $('#sceneGrid').replaceChildren(...ms.map(m=>{const n=D.sceneModels[m.id];
+   return fig(n&&`img/${sc.id}-${m.id}-${S.seed+1}.jpg`,m,n,'No image')}));
+  const ed=D.edits[S.edit];
+  chips($('#editTabs'),D.edits.map(e=>e.name),i=>i===S.edit,i=>S.edit=i);
+  $('#editText').textContent=ed.text;
+  $('#editGrid').replaceChildren(...ms.map(m=>{const d=el('div',null,'card');d.append(el('h3',m.name),el('p',ed.v[idx(m)],'small'));
+   for(const s of [1,2])d.append(fig(`img/edit-${ed.id}-${m.id}-${s}.jpg`,m,'seed '+s));return d}));
+  chips($('#loraTabs'),D.loraPrompts,i=>i===S.lora,i=>S.lora=i);
+  $('#loraGrid').replaceChildren(...ms.map(m=>{const n=D.loraModels[m.id];
+   return fig(n&&`img/lora-${S.lora}-${m.id}.jpg`,m,n,m.id==='boogu'?'No LoRA trained yet':'No LoRA (skipped)',true)}));
+ }
+ render();
+}
+const z=$('#zoom'),zi=z.querySelector('img');
+function open(i){zi.src=i.src;zi.alt=i.alt;z.className=i.naturalWidth>1500?'big':'';z.showModal()}
+document.addEventListener('click',e=>{if(e.target===zi||e.target===z)z.close();else if(e.target.tagName==='IMG')open(e.target)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='IMG'&&!z.open){e.preventDefault();open(e.target)}});
+</script>
+</body>
+</html>
