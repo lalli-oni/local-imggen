@@ -657,6 +657,28 @@ resolution = 1024
 steps = 25
 cfg = 1.0
 
+# The Qwen-Image 2.1 tulu LoRA (#134) on the qwen preset's graph and settings, opt-in. Run 3 (trained on 768 + 1024 px),
+# step 4000; level with run 4 on 8 seeds per prompt (docs/lora-training.md). Copy the file into ~/comfyui/models/loras/
+# first (docs/lora-wallpapers.md).
+[presets.qwen_lora]
+description = "Qwen-Image 2.1 + the tulu LoRA (trigger tulu_lora), experimental"
+character = "tulu"
+trigger = "tulu_lora"
+model = "Qwen-Image 2.1 + tulu LoRA"
+workflow = "qwen_image_21_lora_t2i.json"
+download = "qwen-image-2.1.sh"
+unet = "qwen_image_2.1_bf16.safetensors"
+weight_dtype = "fp8_e4m3fn"
+text_encoder = "qwen3vl_8b_bf16.safetensors"
+vae = "qwen_image_2.1_vae_bf16.safetensors"
+lora = "tulu_qwen21_v3.safetensors"
+lora_strength = 1.0
+width = 1024
+height = 1024
+resolution = 1024
+steps = 25
+cfg = 1.0
+
 # #51: the same model with the fp8 Qwen3-VL text encoder (10.6 GB instead of 16 GB), so it fits in WSL's RAM
 # without swapping (the bf16 one locked up Windows during a video). Becomes `qwen` if the bake-off shows no loss.
 [presets.qwen_lite]
