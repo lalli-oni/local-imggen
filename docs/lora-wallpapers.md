@@ -74,12 +74,18 @@ journalctl -u comfyui --since "15 min ago" | grep -ci "lora key not loaded"
 ```
 To use an earlier checkpoint, copy it over the same name (`tulu_klein3_v2_000003000.safetensors` is step 3000).
 
-## Qwen-Image 2.1 (`qwen_lora_v3`, `qwen_lora_v4`)
-The `qwen` preset (1024 x 1024, 25 steps) plus a tulu LoRA, text-to-image only. Two presets while training runs 3 and 4 are compared on
-several seeds ([lora-training.md](lora-training.md)). They need the `qwen` model files and the same character words.
+## Qwen-Image 2.1 (`qwen_lora`)
+The `qwen` preset (1024 x 1024, 25 steps) plus the tulu LoRA from training run 3, text-to-image only. It needs the `qwen` model files and
+the same character words. ComfyUI **does load** the ai-toolkit file (tested 2027-01-01: strength 0 draws a fluffy mole, 1 draws lil tulu).
 ```
-cp ~/lora-runs/tulu_qwen21_v3/tulu_qwen21_v3.safetensors ~/lora-runs/tulu_qwen21_v4/tulu_qwen21_v4.safetensors ~/comfyui/models/loras/
+cp ~/lora-runs/tulu_qwen21_v3/tulu_qwen21_v3.safetensors ~/comfyui/models/loras/
 ```
 ```
 sudo systemctl restart comfyui
 ```
+```
+gen "scowling, standing on a beach at sunset, front view, chubby round body like a stuffed toy" -p qwen_lora -n 4
+```
+About 2 to 3 minutes an image on tulu when it is free, 5 to 6 while the PC is in use. Draw several and pick: in the 8-seed test 12 of 40 images had a clear flaw, mostly
+merged hands or tentacles. "Sitting behind a wooden desk with both hands on the desk top" works much better than "sitting at a desk".
+Run 4 was level in that test ([lora-training.md](lora-training.md)); to use it, copy `tulu_qwen21_v4.safetensors` and change `lora` in `[presets.qwen_lora]`.

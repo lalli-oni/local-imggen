@@ -322,7 +322,7 @@ trained yet. Recipe and run-by-run results: [lora-training.md](lora-training.md)
 |---|---|---|---|---|
 | FLUX.2 klein 4B | yes (ai-toolkit) | yes | run v7, step 2000 | Accepted by Þór as good enough; wallpaper flow tuned, generation and edit rounds skipped |
 | FLUX 3 klein 5.6B | yes (ai-toolkit) | yes | run v2, step 4000 | Trained and tried on `klein3`; no flow tuned yet |
-| Qwen-Image 2.1 | yes (ai-toolkit + `training/run-low-ram.py`) | not tried | run v3 or v4, step 4000 (open) | Four runs; needs several seeds at 1024 px, not tried in ComfyUI yet |
+| Qwen-Image 2.1 | yes (ai-toolkit + `training/run-low-ram.py`) | yes (standard model, not distilled) | run v3, step 4000 | Four runs; v3 and v4 level on 8 seeds per prompt at 1024 px. No wallpaper or edit flow tuned yet |
 | Boogu 0.1 | not tried | not tried | | Next |
 
 Training samples at the chosen steps, five fixed prompts, from the **base** models (top: klein 4B step 2000, bottom: klein3 step 4000):
@@ -343,8 +343,8 @@ Training samples at the chosen steps, five fixed prompts, from the **base** mode
   and 1 clearly differ). New scenes often give tulu hair or a human body unless the prompt describes head, hands and feet. Edits of the main ref into
   outfits mostly stay on-model (3 of 4), with or without the LoRA. Details: [prompting/klein3.md](prompting/klein3.md).
 
-### Qwen-Image 2.1 (v1 and v2, step 4000)
-Training samples, same five prompts, run 1 (top) and run 2 with corrected captions (bottom):
+### Qwen-Image 2.1 (v3, step 4000)
+Training samples of the first two runs, same five prompts, run 1 (top) and run 2 with corrected captions (bottom):
 
 ![tulu LoRA Qwen samples](model-comparison/lora-qwen21-samples.jpg)
 
@@ -352,6 +352,13 @@ Training samples, same five prompts, run 1 (top) and run 2 with corrected captio
 - Wings, tail, round body and four separate tentacles hold in all five prompts (Claude's read). Left in run 1: hands run into the feet when seated, on the desk
   instead of at it, a scowl where the prompt says calm, uneven fingers when waving. Run 2 fixed the last two and got other hand and toe flaws instead.
 - Runs 3 (1024 px training) and 4 (half the learning rate): less bleeding between hands and tentacles, each in different images. Part of it came from the 768 px test size. Per-save notes: [lora-training.md](lora-training.md).
+- On the `qwen` preset in ComfyUI (2027-01-02, 5 prompts x 8 seeds, 1024 px, Claude's scores, Þór has not reviewed them): v3 and v4 are level, 28 of 40 images each without a clear
+  flaw. v3 has 3 ruined images, v4 has 6. Standing poses are safe (beach: 16 of 16), waving and sitting at a desk fail about half the time through merged hands, tentacles or toes.
+  This says nothing about Qwen against klein: the klein LoRAs have not had the same test.
+
+Every image, v3 above v4 for each prompt, seeds 100 to 107 from left to right (the label is Claude's score):
+
+![tulu LoRA Qwen, v3 against v4 on 8 seeds](model-comparison/lora-qwen21-seeds.jpg)
 
 ## Decision
 Not made yet. Record the pick, the reason and the date here, then switch the presets (#64 A-C, explore stage,

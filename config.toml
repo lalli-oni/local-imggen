@@ -657,14 +657,14 @@ resolution = 1024
 steps = 25
 cfg = 1.0
 
-# The Qwen-Image 2.1 tulu LoRAs (#134) on the qwen preset's graph and settings, opt-in. Two while they are compared on
-# several seeds: run 3 (trained on 768 + 1024 px) and run 4 (half the learning rate), both step 4000. Copy the files into
-# ~/comfyui/models/loras/ first (docs/lora-wallpapers.md).
-[presets.qwen_lora_v3]
-description = "Qwen-Image 2.1 + the tulu LoRA run 3 (768 + 1024 px; trigger tulu_lora), experimental"
+# The Qwen-Image 2.1 tulu LoRA (#134) on the qwen preset's graph and settings, opt-in. Run 3 (trained on 768 + 1024 px),
+# step 4000; level with run 4 on 8 seeds per prompt (docs/lora-training.md). Copy the file into ~/comfyui/models/loras/
+# first (docs/lora-wallpapers.md).
+[presets.qwen_lora]
+description = "Qwen-Image 2.1 + the tulu LoRA (trigger tulu_lora), experimental"
 character = "tulu"
 trigger = "tulu_lora"
-model = "Qwen-Image 2.1 + tulu LoRA v3"
+model = "Qwen-Image 2.1 + tulu LoRA"
 workflow = "qwen_image_21_lora_t2i.json"
 download = "qwen-image-2.1.sh"
 unet = "qwen_image_2.1_bf16.safetensors"
@@ -672,25 +672,6 @@ weight_dtype = "fp8_e4m3fn"
 text_encoder = "qwen3vl_8b_bf16.safetensors"
 vae = "qwen_image_2.1_vae_bf16.safetensors"
 lora = "tulu_qwen21_v3.safetensors"
-lora_strength = 1.0
-width = 1024
-height = 1024
-resolution = 1024
-steps = 25
-cfg = 1.0
-
-[presets.qwen_lora_v4]
-description = "Qwen-Image 2.1 + the tulu LoRA run 4 (half the learning rate; trigger tulu_lora), experimental"
-character = "tulu"
-trigger = "tulu_lora"
-model = "Qwen-Image 2.1 + tulu LoRA v4"
-workflow = "qwen_image_21_lora_t2i.json"
-download = "qwen-image-2.1.sh"
-unet = "qwen_image_2.1_bf16.safetensors"
-weight_dtype = "fp8_e4m3fn"
-text_encoder = "qwen3vl_8b_bf16.safetensors"
-vae = "qwen_image_2.1_vae_bf16.safetensors"
-lora = "tulu_qwen21_v4.safetensors"
 lora_strength = 1.0
 width = 1024
 height = 1024

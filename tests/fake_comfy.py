@@ -68,7 +68,7 @@ class FakeComfy:
                                        "hidream_o1_image_fp8_scaled.safetensors"],
                        "upscale_models": ["RealESRGAN_x4plus.pth"],
                        "loras": ["tulu_klein4b_v7.safetensors", "tulu_klein3_v2.safetensors",
-                                 "tulu_qwen21_v3.safetensors", "tulu_qwen21_v4.safetensors"],
+                                 "tulu_qwen21_v3.safetensors"],
                        "diffusion_models": ["flux1-dev-kontext_fp8_scaled.safetensors",
                                             "flux-2-klein-4b-fp8.safetensors", "qwen_image_2.1_bf16.safetensors",
                                             "flux3-image-klein-bf16.safetensors",

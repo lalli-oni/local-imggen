@@ -33,7 +33,7 @@ The folder is not model-specific: a model switch later costs training time, not 
 |---|---|---|---|---|
 | klein 4B | ai-toolkit (Base) | Official support; smoke-run target | yes | yes, on distilled fp8 |
 | klein3 5.6B | ai-toolkit / BFL recipe | Train on Base, use on distilled without conversion, rank 32, about 4000 steps; gated licence | yes | yes, on distilled bf16 |
-| Qwen-Image 2.1 | ai-toolkit (`qwen_image_2`) | Trains and samples on the same model as the `qwen` preset. Others report quality loss with more steps and no effect in ComfyUI ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163), a different trainer); the training samples here show no such loss up to 4000 steps | yes, with `training/run-low-ram.py` | not tried |
+| Qwen-Image 2.1 | ai-toolkit (`qwen_image_2`) | Trains and samples on the same model as the `qwen` preset. Others report quality loss with more steps and no effect in ComfyUI ([musubi-tuner #1163](https://github.com/kohya-ss/musubi-tuner/issues/1163), a different trainer); the training samples here show no such loss up to 4000 steps | yes, with `training/run-low-ram.py` | yes, on bf16 loaded as fp8 (`qwen_lora`) |
 | Boogu 0.1 | DiffSynth-Studio / ai-toolkit | Community quants; check trainer supports the checkpoint | | |
 | HiDream-O1 | | Skipped (Obsolete in #75) | n/a | n/a |
 
@@ -79,7 +79,7 @@ instead of 3.75. On tulu it then loaded without filling the RAM.
 Second try (2026-12-29): out of GPU memory (12.6 GiB peak, then 2.85 more wanted) while decoding the first sample, before any training step. The decoder ran next
 to the image model. The launcher now parks the image model in RAM for each decode, and a sample that still does not fit no longer ends the run. Use it instead of ai-toolkit's `run.py` for Qwen.
 
-Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below](#qwen-image-21-tulu-2026-12-30-to-31-trained-v1-or-v2--4000-still-open).
+Third try (2026-12-30): all 4000 steps and all samples finished. Result: [below](#qwen-image-21-tulu-2026-12-30-to-2027-01-02-trained-use-v3--4000).
 
 1. `training/configs/qwen21-check.yaml`: 20 steps and one sample, goes through every memory peak. Optional.
 2. `training/configs/qwen21-v1.yaml`: klein3-v2's recipe (4000 steps). Differences: `timestep_type: shift` (ai-toolkit's setting for this model), samples at
@@ -94,8 +94,8 @@ What each model was trained with. Training captions and the prompt used afterwar
 |---|---|---|---|
 | klein 4B v7 | v7 (tuned over runs 5 to 7) | 2000 | trigger + features |
 | klein3 v2 | v7, unchanged | 4000 | trigger + features, plus "smooth bald round green head, green webbed hands and feet" ([klein3.md](prompting/klein3.md)) |
-| Qwen-Image 2.1 v1 | v7, unchanged | 4000 | not tried in ComfyUI yet |
-| Qwen-Image 2.1 v2, v3 (768 + 1024 px), v4 (lr 5e-5) | v7 with 02, 08, 14 and 26 corrected | 4000 | not tried in ComfyUI yet |
+| Qwen-Image 2.1 v1 | v7, unchanged | 4000 | not tried in ComfyUI |
+| Qwen-Image 2.1 v2, v3 (768 + 1024 px), v4 (lr 5e-5) | v7 with 02, 08, 14 and 26 corrected | 4000 | v3 and v4: trigger + features + "chubby round body like a stuffed toy" (the only wording tried); v2 not tried in ComfyUI |
 
 ### klein 4B (FLUX.2 klein base 4B), tulu, 2026-12-22: done, use v7 @ 2000
 
@@ -146,7 +146,7 @@ keep that word in its test prompts. To move an existing dataset to the new word,
 sed -i 's/tulutoy/tulu_lora/g' <project>/lora-dataset/*.txt
 ```
 
-### Qwen-Image 2.1, tulu, 2026-12-30 to 31: trained, v1 or v2 @ 4000 still open
+### Qwen-Image 2.1, tulu, 2026-12-30 to 2027-01-02: trained, use v3 @ 4000
 Same 27 images, trigger and v7 captions as the klein runs, rank 32, lr 1e-4 cosine, 4000 steps. Config: `training/configs/qwen21-v1.yaml`, run with
 `training/run-low-ram.py`. Five fixed prompts, one image each per save, so small differences between saves can be chance.
 Time on tulu: 2 h 50 min from the first to the last sample (4000 steps plus 45 samples, without loading). Klein 4B took about 1.5 h for 2000 steps, so the time per step is about the same.
@@ -158,7 +158,7 @@ Time on tulu: 2 h 50 min from the first to the last sample (4000 steps plus 45 s
   scowls, and the fingers of the waving hand are uneven.
 - 2500: a black mouth corner beside the tentacles, an unfinished wrist outline on the waving hand. 3000: a dark smudge on the cheek. 3500: a misshapen waving hand.
   4000: only a smudged cheek and a small wing-on-head overlap in the side view, so it has the fewest flaws, by a small margin.
-- Not tried yet: the LoRA in ComfyUI on the `qwen` preset, scenes, edits.
+- Not tried yet: edits, wallpaper scenes.
 
 **Run 2 (`qwen21-v2.yaml`, 2026-12-31).** Three of run 1's flaws trace back to the dataset, not to the model:
 - Images 14 and 26 are captioned "calm face" but show a scowl, so "calm" from the side taught a scowl. Now captioned "scowling".
@@ -191,3 +191,23 @@ Result (Claude's read, step 4000; one image per prompt, so small differences can
 - v4 trained on 512 and 768 px and is still cleaner at 1024 than at 768, so the small test images cause part of the bleeding. Runs 1 and 2 have no 1024 px samples.
 - Each prompt has its own seed, the same in every run. Steps of one run share those seeds, so they are not independent images. Choosing between v3 and v4, or judging
   Qwen against klein, needs several seeds per prompt at the size we really use.
+
+**v3 against v4 on 8 seeds in ComfyUI (2027-01-02).** Five of the training prompts (no back view), seeds 100 to 107, 1024 x 1024, 25 steps, strength 1: 40 images per LoRA.
+Claude scored all 80 from shuffled sheets without labels (it had seen five of the ten labelled sheets before, so only partly blind): clean, minor flaw, clear flaw or ruined.
+
+| Prompt | v3: clean / minor / clear / ruined | v4: clean / minor / clear / ruined |
+|---|---|---|
+| Surprised, waving | 1 / 3 / 3 / 1 | 0 / 4 / 2 / 2 |
+| Scowling on a beach | 5 / 3 / 0 / 0 | 3 / 5 / 0 / 0 |
+| Sitting at a desk | 0 / 3 / 4 / 1 | 0 / 3 / 3 / 2 |
+| Sitting behind a wooden desk, both hands on the desk top | 3 / 3 / 1 / 1 | 2 / 4 / 0 / 2 |
+| Side view | 3 / 4 / 1 / 0 | 4 / 3 / 1 / 0 |
+| **All** | **12 / 16 / 9 / 3** | **9 / 19 / 6 / 6** |
+
+- **Level.** 28 of 40 images have no clear flaw in both. Seed by seed, v3 is better 11 times, v4 7 times and 22 are equal, which is well within chance.
+- Images with each flaw, v3 and v4: hands or arms 10 and 12, tentacles 13 and 13, toes 6 and 1. v3's toe flaws are nearly all in the "at a desk" prompt.
+- Surprised eyes: v3 usually draws small pupils in large white eyes, as in training image 25 (the only surprised face). v4 keeps the big amber eyes of the other images.
+- **Use v3**, by a small margin: half as many ruined images and closer to the training image for the surprised face. Training longer (352 against 202 min) bought nothing measurable.
+- Bleeding depends on the pose: none of the 16 beach images has a clear flaw, 10 of the 16 "at a desk" images do. Wording fixes part of it (the behind-a-desk prompt: 4 of 16).
+- Same seed, nearly the same picture from both LoRAs, so a bad seed is bad for both (seed 100 is ruined in both for waving and behind the desk). One seed per prompt could not have shown this.
+
